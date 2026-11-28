@@ -7,7 +7,19 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from . import analisis as an
-from .constantes import COLAS, COLAS_GRIETA, FLEXIBLE, GRIETA, LIGA_COLA, MODOS, MODOS_GRIETA, NOMBRE_LIGA, SOLO_DUO, modo_de
+from .constantes import (
+    COLAS,
+    COLAS_GRIETA,
+    DE_CINCO,
+    FLEXIBLE,
+    GRIETA,
+    LIGA_COLA,
+    MODOS,
+    MODOS_GRIETA,
+    NOMBRE_LIGA,
+    SOLO_DUO,
+    modo_de,
+)
 from .tipos import Aviso, Etiqueta, Json, LigaUI, Linea, Panel, Partida
 
 if TYPE_CHECKING:
@@ -156,11 +168,13 @@ class Sesion:
     def _t_ids(self, j: Json) -> None:
         cache = self.app.cache
         n = self.app.cfg["partidas_por_jugador"]
-        cola = self.cola if self.cola in LIGA_COLA else None
-        clave = f"ids:{j['puuid']}:{cola or 0}:{n}"
+        cola = self.cola if self.cola in (SOLO_DUO, FLEXIBLE) else None
+        # En Clasificatorias de 5 muchos rivales aún tienen pocas partidas en esa cola: se miran todas sus clasificatorias.
+        tipo = "ranked" if self.cola == DE_CINCO else None
+        clave = f"ids:{j['puuid']}:{cola or tipo or 0}:{n}"
         ids = cache.kv_get(clave, max_edad=300)
         if ids is None:
-            ids = self.app.cliente.ids_partidas(j["puuid"], cola=cola, n=n, cancelada=self._cancelada)
+            ids = self.app.cliente.ids_partidas(j["puuid"], cola=cola, tipo=tipo, n=n, cancelada=self._cancelada)
             if self.cancelada:
                 return
             cache.kv_set(clave, ids)
@@ -280,7 +294,7 @@ class Sesion:
             return self._panel
 
     def _liga_ui(self, ligas: list[Json] | None) -> dict[str, LigaUI | None] | None:
-        """Rango de solo/dúo siempre (es el que dice el nivel real); en flexible, además el de flex."""
+        """Rango de solo/dúo siempre (es el que dice el nivel real); en flexible o de 5, además el de esa cola."""
         if ligas is None:
             return None
 
@@ -301,7 +315,13 @@ class Sesion:
                 "d": e.get("losses", 0),
             }
 
-        return {"solo": una(LIGA_COLA[SOLO_DUO]), "flex": una(LIGA_COLA[FLEXIBLE]) if self.cola == FLEXIBLE else None}
+        out: dict[str, LigaUI | None] = {
+            "solo": una(LIGA_COLA[SOLO_DUO]),
+            "flex": una(LIGA_COLA[FLEXIBLE]) if self.cola == FLEXIBLE else None,
+        }
+        if self.cola == DE_CINCO:
+            out["cinco"] = una(LIGA_COLA[DE_CINCO])
+        return out
 
     def _montar(self) -> Panel:
         app = self.app

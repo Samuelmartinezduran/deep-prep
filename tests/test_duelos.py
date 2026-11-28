@@ -2,14 +2,23 @@
 
 import gzip
 import json
+import sqlite3
+import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from deepprep import analisis as an
+from deepprep import base_duelos
 from deepprep import duelos as du
+from deepprep import recolector as rec
+from deepprep.almacen import empaquetar
 from deepprep.base_duelos import BaseDuelos
+from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
+DIA = 86400
 
 
 def cargar(nombre):
@@ -155,12 +164,138 @@ class Base(unittest.TestCase):
         self.assertEqual(len(b.de({"yo"}, 131, "JUNGLE")), 1)
         self.assertEqual(b.resumen(), {"partidas": 2, "miradas": 2})
 
+    def test_podar_lo_viejo_menos_lo_tuyo(self):
+        b = BaseDuelos(":memory:")
+        ahora = time.time()
+        viejo, limite = ahora - 50 * DIA, ahora - 45 * DIA
+        b.guardar("VIEJA", [dict(registro(True), puuid="otro")], cuando=viejo)
+        b.guardar("MIA", [dict(registro(True), puuid="yo")], cuando=viejo)
+        b.guardar("NUEVA", [dict(registro(False), puuid="otro")], cuando=ahora - DIA)
+        b.marcar("INUTIL", False)
+        b.marcar("INUTIL_RECIENTE", False)
+        # Las partidas se miran después de jugarse: estas tres se miraron hace 50 días.
+        b._db.execute("UPDATE vista SET ts=? WHERE id IN ('VIEJA', 'MIA', 'INUTIL')", (viejo,))
+        self.assertEqual(b.podar(limite, {"yo"}), (1, 2))
+        self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 2)
+        self.assertEqual(len(b.de({"yo"}, 131, "JUNGLE")), 1)  # lo tuyo no caduca
+        self.assertFalse(b.vista("VIEJA") or b.vista("INUTIL"))  # el recolector ya no las pide: no hace falta recordarlas
+        self.assertTrue(b.vista("MIA") and b.vista("NUEVA") and b.vista("INUTIL_RECIENTE"))
+        self.assertEqual(b.podar(limite, {"yo"}), (0, 0))
+        b.cerrar()
+
+    def test_reducir_una_base_de_antes_de_la_fecha(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "duelos.db"
+            vieja = sqlite3.connect(ruta)  # el esquema hasta la 2.1.1: los diez registros, sin fecha
+            vieja.executescript(
+                """CREATE TABLE reg (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL,
+                       PRIMARY KEY (id, pos, a));
+                   CREATE INDEX ix_duelo ON reg (a, pos, b);
+                   CREATE INDEX ix_puuid ON reg (puuid, a, pos);
+                   CREATE TABLE vista (id TEXT PRIMARY KEY, util INTEGER, ts REAL);"""
+            )
+
+            def fila(id_, puuid, a=131, b=64, pos="JUNGLE"):
+                vieja.execute("INSERT INTO reg VALUES (?,?,?,?,?,?)", (id_, pos, a, b, puuid, empaquetar(registro(True))))
+                vieja.execute("INSERT OR REPLACE INTO vista VALUES (?,1,?)", (id_, 1000.0))
+
+            fila("M1", "master")  # Diana de jungla: en tu pool
+            fila("M1", "rival", a=64, b=131)  # la otra cara del duelo: no la lee nada
+            fila("M2", "master", a=11)  # Master Yi: fuera de tu pool
+            fila("TUYA", "yo", a=11)  # tuyo, aunque no sea de tu pool
+            fila("TUYA", "de-tu-elo")  # Diana en tu partida: no es de Master+
+            fila("REF", "ref", a=11)  # de tu referencia
+            vieja.execute("INSERT INTO vista VALUES ('NADA', 0, 2000.0)")
+            vieja.commit()
+            vieja.close()
+
+            b = BaseDuelos(ruta)
+            b.guardar("NUEVA", [dict(registro(True), puuid="otro", a=11)], cuando=3000.0)  # ya guardada con fecha
+            self.assertFalse(b.reducir(set(), {"yo"}, set()))  # sin pool no se sabe qué se lee
+            self.assertTrue(b.reducir({(131, "JUNGLE")}, {"yo"}, {"ref"}))
+            quedan = b._db.execute("SELECT id, puuid, t FROM reg ORDER BY id").fetchall()
+            self.assertEqual(
+                quedan, [("M1", "master", 1000.0), ("NUEVA", "otro", 3000.0), ("REF", "ref", 1000.0), ("TUYA", "yo", 1000.0)]
+            )
+            self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 1)
+            self.assertTrue(b.vista("NADA"))  # lo ya mirado se sigue recordando
+            self.assertFalse(b.reducir({(131, "JUNGLE")}, {"yo"}, {"ref"}))  # solo una vez
+            self.assertEqual(b._db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            b.cerrar()
+
+    def test_reducir_devuelve_el_espacio_aunque_se_cortara_antes(self):
+        with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(base_duelos, "COMPACTAR_DESDE", 0):
+            ruta = Path(carpeta) / "duelos.db"
+            b = BaseDuelos(ruta)
+            for i in range(300):  # duelos de Master Yi, fuera de tu pool
+                b.guardar(f"M{i}", [dict(registro(True), a=11, puuid=f"p{i}")])
+            b._db.execute("UPDATE reg SET t = NULL")  # como si fueran de antes de la 2.1.1
+            b._db.commit()
+            b._reconstruir({(131, "JUNGLE")}, ["yo"], [])  # y la app se hubiera cerrado justo después
+            libres = b._db.execute("PRAGMA freelist_count").fetchone()[0]
+            self.assertGreater(libres, 0)
+            self.assertFalse(b.reducir({(131, "JUNGLE")}, {"yo"}, set()))  # ya no queda nada viejo...
+            self.assertEqual(b._db.execute("PRAGMA freelist_count").fetchone()[0], 0)  # ...pero sí se compacta
+            self.assertTrue(b.kv_get(base_duelos.MARCA_REDUCIDA))
+            b.cerrar()
+
+    def test_una_base_nueva_no_tiene_nada_que_reducir(self):
+        b = BaseDuelos(":memory:")
+        b.guardar("EUW1_1", [dict(registro(True), puuid="otro")])
+        self.assertFalse(b.reducir({(131, "JUNGLE")}, {"yo"}, set()))
+        self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 1)
+        b.cerrar()
+
+    def test_fecha_de_la_partida(self):
+        self.assertEqual(du.fecha({"info": {"gameStartTimestamp": 1_700_000_000_500, "gameCreation": 1}}), 1_700_000_000.5)
+        self.assertEqual(du.fecha({"info": {"gameCreation": 1_700_000_000_000}}), 1_700_000_000)
+        self.assertIsNone(du.fecha({"info": {}}))
+
     def test_pool(self):
         def m(i, campeon, pos):
             return {"id": str(i), "remake": False, "jug": [{"puuid": "yo", "campeon": campeon, "pos": pos}]}
 
         partidas = [m(i, 131, "JUNGLE") for i in range(6)] + [m(10 + i, 11, "JUNGLE") for i in range(2)]
         self.assertEqual(an.pool_de(partidas, {"yo"}), [(131, "JUNGLE")])
+
+
+class Recogida(unittest.TestCase):
+    """Lo que el recolector guarda y cuándo limpia la base."""
+
+    def recolector(self, pool=((131, "JUNGLE"),), libre=True):
+        base = BaseDuelos(":memory:")
+        self.addCleanup(base.cerrar)
+        return rec.Recolector(
+            base,
+            str,
+            set(),
+            pool=lambda: list(pool),
+            mis_puuids=lambda: {"yo"},
+            cuota_libre=lambda: libre,
+            referencias=lambda: [{"puuid": "ref", "region": "europe", "campeon": None}],
+        )
+
+    def test_solo_guarda_lo_que_se_lee(self):
+        r = self.recolector()
+        registros = [
+            dict(registro(True), puuid="master"),  # Diana de jungla: tu pool
+            dict(registro(False), a=64, b=131, puuid="rival"),  # la otra cara del duelo
+            dict(registro(True), a=11, puuid="ref"),  # tu referencia, con lo que juegue
+            dict(registro(True), a=11, puuid="yo"),
+        ]
+        self.assertEqual([x["puuid"] for x in r._lo_que_se_lee(registros, mia=False)], ["master", "ref"])
+        self.assertEqual([x["puuid"] for x in r._lo_que_se_lee(registros, mia=True)], ["yo"])
+
+    def test_limpia_solo_cuando_sabe_que_se_lee_y_con_la_cuota_libre(self):
+        self.assertFalse(self.recolector(pool=()).limpiar())
+        self.assertFalse(self.recolector(libre=False).limpiar())
+        r = self.recolector()
+        r.base.guardar("VIEJA", [dict(registro(True), puuid="otro")], cuando=time.time() - (rec.DIAS + 1) * DIA)
+        r.base.guardar("NUEVA", [dict(registro(True), puuid="otro")])
+        with registro_de("deepprep.recolector") as log:
+            self.assertTrue(r.limpiar())
+        self.assertEqual(len(r.base.duelo(131, "JUNGLE", 64)), 1)
+        self.assertIn("fuera 1 registros", log.getvalue())
 
 
 if __name__ == "__main__":

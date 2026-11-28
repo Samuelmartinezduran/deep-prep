@@ -224,6 +224,7 @@ class Modos(unittest.TestCase):
         casos = {
             (420, 11): "clasificatoria",
             (440, 11): "flexible",
+            (710, 11): "de_cinco",
             (400, 11): "normales",
             (430, 11): "normales",
             (480, 11): "normales",

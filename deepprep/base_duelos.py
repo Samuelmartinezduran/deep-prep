@@ -2,9 +2,15 @@
 
 La llena el recolector (y la revisión, con tus partidas) y la leen el comparador y los ajustes. El análisis de un
 duelo, con funciones puras, está en duelos.py.
+
+Cada registro lleva la fecha de su partida (t, en segundos) y el recolector quita los de hace más de unos días
+(podar). Hasta la 2.1.1 se guardaban los diez duelos de cada partida y para siempre: unos 95 MB al día, y casi
+nueve de cada diez registros no los leía nada. Esos registros viejos no tienen fecha; reducir() los deja, una vez,
+en lo que se lee.
 """
 
 import json
+import sqlite3
 import time
 from collections.abc import Collection, Iterable
 from pathlib import Path
@@ -14,22 +20,39 @@ from .almacen import BaseSQLite, desempaquetar, empaquetar
 from .tipos import Registro
 
 RUTA_DB = config.DATOS / "duelos.db"
+MARCA_REDUCIDA = "reducida_v1"  # en kv: los registros sin fecha ya se han reducido (o no había)
+COMPACTAR_DESDE = 64 * 2**20  # bytes libres en la base a partir de los que vale la pena un VACUUM
+
+TABLA_REG = """
+    CREATE TABLE IF NOT EXISTS {} (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL, t REAL,
+        PRIMARY KEY (id, pos, a));
+"""
+INDICES_REG = """
+    CREATE INDEX IF NOT EXISTS ix_duelo ON reg (a, pos, b);
+    CREATE INDEX IF NOT EXISTS ix_puuid ON reg (puuid, a, pos);
+"""
 
 
 class BaseDuelos(BaseSQLite):
     """Los registros de duelos de Master+ (y los tuyos), qué partidas ya se han mirado y el clave/valor."""
 
-    ESQUEMA = """
-        CREATE TABLE IF NOT EXISTS reg (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL,
-            PRIMARY KEY (id, pos, a));
-        CREATE INDEX IF NOT EXISTS ix_duelo ON reg (a, pos, b);
-        CREATE INDEX IF NOT EXISTS ix_puuid ON reg (puuid, a, pos);
+    ESQUEMA = f"""
+        {TABLA_REG.format("reg")}
+        {INDICES_REG}
         CREATE TABLE IF NOT EXISTS vista (id TEXT PRIMARY KEY, util INTEGER, ts REAL);
     """
 
     def __init__(self, ruta: str | Path = RUTA_DB) -> None:
         # El recolector y la app la usan a la vez desde dos procesos (con el recolector suelto): se espera más.
         super().__init__(ruta, espera=30)
+        with self._lock:
+            if "t" not in {fila[1] for fila in self._db.execute("PRAGMA table_info(reg)")}:
+                # Una base de antes de la 2.1.2. Añadir la columna no reescribe la tabla: es instantáneo.
+                try:
+                    self._db.execute("ALTER TABLE reg ADD COLUMN t REAL")
+                    self._db.commit()
+                except sqlite3.OperationalError:  # el recolector suelto la ha añadido a la vez
+                    pass
 
     def vista(self, id_: str) -> bool:
         with self._lock:
@@ -40,14 +63,94 @@ class BaseDuelos(BaseSQLite):
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, int(util), time.time()))
             self._db.commit()
 
-    def guardar(self, id_: str, registros: list[Registro]) -> None:
+    def guardar(self, id_: str, registros: list[Registro], cuando: float | None = None) -> None:
+        """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora)."""
+        t = time.time() if cuando is None else cuando
         with self._lock:
             self._db.executemany(
-                "INSERT OR REPLACE INTO reg VALUES (?,?,?,?,?,?)",
-                [(id_, r["pos"], r["a"], r["b"], r.pop("puuid", ""), empaquetar(r)) for r in registros],
+                "INSERT OR REPLACE INTO reg (id, pos, a, b, puuid, datos, t) VALUES (?,?,?,?,?,?,?)",
+                [(id_, r["pos"], r["a"], r["b"], r.pop("puuid", ""), empaquetar(r), t) for r in registros],
             )
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, 1, time.time()))
             self._db.commit()
+
+    # --- lo que ocupa ---------------------------------------------------------------------------
+    def podar(self, limite: float, conservar: Collection[str]) -> tuple[int, int]:
+        """Quita los registros de partidas de antes de 'limite' (en segundos), salvo los de 'conservar' (tus
+        cuentas), y las partidas miradas antes de esa fecha que ya no tienen registros. El recolector no vuelve a
+        pedirlas, porque solo pide partidas de después del límite. Devuelve (registros, partidas) quitados.
+
+        Los registros sin fecha (de antes de la 2.1.1) no se tocan: son cosa de reducir().
+        """
+        marcas = ",".join("?" * len(conservar))
+        with self._lock:
+            registros = self._db.execute(
+                f"DELETE FROM reg WHERE t < ? AND puuid NOT IN ({marcas})", (limite, *conservar)
+            ).rowcount
+            vistas = self._db.execute(
+                "DELETE FROM vista WHERE ts < ? AND NOT EXISTS (SELECT 1 FROM reg WHERE reg.id = vista.id)", (limite,)
+            ).rowcount
+            self._db.commit()
+        return registros, vistas
+
+    def reducir(self, pool: Collection[tuple[int, str]], mias: Collection[str], otros: Collection[str]) -> bool:
+        """Una sola vez: deja en lo que se lee los registros guardados antes de la 2.1.1 (los que no tienen fecha) y
+        devuelve a Windows el espacio que queda libre. Devuelve True si había algo que reducir.
+
+        Se quedan los tuyos (mias), los de tus referencias (otros) y, de las partidas de Master+, los duelos de tu
+        pool [(campeón, posición)]. De tus partidas, solo los tuyos: los otros nueve jugadores no son de Master+.
+        Como fecha se les pone la de cuando se miró la partida, que nunca es anterior a la de la partida.
+        Sin pool no se sabe qué se lee, así que no se hace nada.
+        """
+        if not pool or self.kv_get(MARCA_REDUCIDA):
+            return False
+        with self._lock:
+            viejos = self._db.execute("SELECT 1 FROM reg WHERE t IS NULL LIMIT 1").fetchone() is not None
+            if viejos:
+                self._reconstruir(pool, list(mias), list(otros))
+            self._db.executescript("CREATE INDEX IF NOT EXISTS ix_t ON reg (t);")
+            # La marca, al final: si la app se cierra antes de compactar, la próxima vez se compacta.
+            self._compactar_si_sobra()
+            self.kv_set(MARCA_REDUCIDA, True)
+        return viejos
+
+    def _compactar_si_sobra(self) -> None:
+        """VACUUM si más de una cuarta parte de la base (y más de COMPACTAR_DESDE) está libre. SQLite no devuelve a Windows el
+        espacio de lo que se borra: lo reutiliza. Tras podar no hace falta, porque lo libre se vuelve a llenar."""
+        libres = self._db.execute("PRAGMA freelist_count").fetchone()[0]
+        total = self._db.execute("PRAGMA page_count").fetchone()[0]
+        pagina = self._db.execute("PRAGMA page_size").fetchone()[0]
+        if libres * 4 < total or libres * pagina < COMPACTAR_DESDE:
+            return
+        self._db.execute("VACUUM")
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def _reconstruir(self, pool: Collection[tuple[int, str]], mias: list[str], otros: list[str]) -> None:
+        """Copia a una tabla nueva lo que se queda y cambia una por otra. Es mucho más rápido que borrar casi
+        toda la tabla, que reescribiría cada página de la base en el WAL."""
+        en_pool = " OR ".join("(r.a = ? AND r.pos = ?)" for _ in pool)
+        m, o = ",".join("?" * len(mias)), ",".join("?" * len(otros))
+        try:
+            self._db.execute("DROP TABLE IF EXISTS reg_nueva")
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute(TABLA_REG.format("reg_nueva"))
+            self._db.execute(
+                f"""INSERT INTO reg_nueva (id, pos, a, b, puuid, datos, t)
+                    SELECT r.id, r.pos, r.a, r.b, r.puuid, r.datos, COALESCE(r.t, v.ts, ?)
+                    FROM reg r LEFT JOIN vista v ON v.id = r.id
+                    WHERE r.t IS NOT NULL OR r.puuid IN ({m}) OR r.puuid IN ({o})
+                       OR (({en_pool}) AND r.id NOT IN (SELECT id FROM reg WHERE puuid IN ({m})))""",
+                (time.time(), *mias, *otros, *(x for par in pool for x in par), *mias),
+            )
+            self._db.execute("DROP TABLE reg")
+            self._db.execute("ALTER TABLE reg_nueva RENAME TO reg")
+            for indice in INDICES_REG.split(";"):
+                if indice.strip():
+                    self._db.execute(indice)
+            self._db.commit()
+        except BaseException:
+            self._db.rollback()
+            raise
 
     def duelo(self, a: int, pos: str, b: int, excluir: Collection[str] = ()) -> list[Registro]:
         """Registros de a contra b en pos (de cualquiera menos de las cuentas en excluir); '_p' es el jugador."""

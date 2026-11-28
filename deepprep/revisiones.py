@@ -17,7 +17,7 @@ from . import revision as rv
 from .base_duelos import BaseDuelos
 from .cache import Cache
 from .comparador import Comparador
-from .constantes import LIGA_COLA, SOLO_DUO
+from .constantes import DE_CINCO, FLEXIBLE, LIGA_COLA, SOLO_DUO
 from .ddragon import Datos
 from .grabacion import buscar_ffmpeg, inicio_de_series
 from .partidas import Partidas
@@ -169,7 +169,8 @@ class Revisor:
         }
         out: Json = {"lp": despues["lp"], "nivel": despues["nivel"].lower(), "rank": despues["rank"]}
         yo = next((f for f in ((panel or {}).get("equipos") or {}).get("aliado", []) if f.get("soy_yo")), None)
-        antes = ((yo or {}).get("liga") or {}).get("solo" if cola == SOLO_DUO else "flex")
+        clave = {SOLO_DUO: "solo", FLEXIBLE: "flex", DE_CINCO: "cinco"}.get(cola, "")
+        antes = ((yo or {}).get("liga") or {}).get(clave)
         if antes and "rank" in antes and despues["v"] + despues["d"] - antes["v"] - antes["d"] == 1:
             a = an.valor_liga(antes["nivel"], antes["rank"], antes["lp"])
             b = an.valor_liga(despues["nivel"], despues["rank"], despues["lp"])
@@ -270,10 +271,10 @@ class Revisor:
         except (KeyError, TypeError, IndexError):
             return None
         mio = next((r for r in registros if r.get("puuid") == puuid), None)
-        if registros:
-            self.duelos.guardar(crudo["metadata"]["matchId"], [dict(r) for r in registros])
         if not mio:
             return None
+        # Solo el tuyo: los otros nueve jugadores no son de Master+ y se mezclarían con los que sí lo son.
+        self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo))
         ref, nombre = self.comparador.referencia(mio["a"], mio["pos"], mio["b"])
         return du.comparar([mio], ref, mio["pos"], nombre, minimo=3)
 

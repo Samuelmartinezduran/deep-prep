@@ -64,6 +64,13 @@ def extraer(partida: Json, linea: Json, legendarios: Collection[int]) -> list[Re
     return [_registro(pos, a, b, info, version, frames, eventos, pid_equipo) for pos, a, b in parejas]
 
 
+def fecha(partida: Json) -> float | None:
+    """Cuándo empezó una partida de Riot, en segundos (None si no lo dice)."""
+    info = partida.get("info") or {}
+    ms = info.get("gameStartTimestamp") or info.get("gameCreation")
+    return ms / 1000 if ms else None
+
+
 def _parejas(jug: list[Json]) -> list[tuple[str, Json, Json]]:
     """(posición, jugador, su rival) de cada posición con un jugador por equipo, desde los dos lados."""
     por_pos: dict[tuple[int, str], list[Json]] = {}

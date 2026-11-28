@@ -81,6 +81,7 @@ Lo que corre en cada momento:
 | `fondo` (20 s) | Baja tus clasificatorias de la temporada | `partidas.py` |
 | `trabajo-0` a `trabajo-5` | Peticiones de la partida en vivo, por prioridad | `trabajo.py`, `sesion.py` |
 | `recolector-<región>` | Duelos de Master+ | `recolector.py` |
+| `recolector-limpieza` (6 h) | Quita de `duelos.db` los duelos de hace más de 45 días | `recolector.py`, `base_duelos.py` |
 | `overlay` (30 ms) | Enseña o esconde la ventana encima del juego | `overlay.py` |
 | `revision`, `clips` | Revisión al acabar y recortes de las muertes | `revisiones.py` |
 | `actualizador` (6 h) | Busca, baja e instala versiones nuevas | `actualizador.py` |
@@ -208,6 +209,8 @@ Las tareas de fondo (`fondo=True`) tienen un tope dentro de la ventana de 2 minu
 ### 4.7 El recolector de Master+ y el reparto de cuota
 
 El duelo de tu campeón contra el rival de tu posición se mide en partidas de Master o más de los últimos 45 días. De cada partida con su línea de tiempo salen diez registros, uno por jugador contra su rival de posición (`duelos.extraer`), y `duelos.analizar` calcula peleas por nivel, ventaja al minuto 10, si escala, qué hacen distinto los que ganan, dónde se muere y la build. Por debajo de unos mínimos (12 partidas, 10 peleas, 8 por grupo) un dato no se enseña.
+
+De esos diez se guardan solo los que se leen (`Recolector._lo_que_se_lee`): los duelos de tu pool, los de tus referencias y, de tus partidas, solo el tuyo, porque los otros nueve jugadores no son de Master+. Cada registro lleva la fecha de su partida y cada 6 horas se quitan los de hace más de 45 días, salvo los tuyos (`BaseDuelos.podar`), junto con las partidas ya miradas de antes de esa fecha, que el recolector no vuelve a pedir. Hasta la 2.1.1 se guardaban los diez y para siempre: unos 95 MB al día, y nueve de cada diez registros no los leía nada. Una base de entonces se reduce una vez a lo que se lee (`BaseDuelos.reducir`, copiando lo que se queda a una tabla nueva, que es mucho más rápido que borrar casi todo) y un VACUUM devuelve el espacio a Windows: con 3,2 GB de un mes, quedan 478 MB en unos 20 s. **Coste:** si entra un campeón nuevo en tu pool, sus duelos empiezan de cero en vez de estar ya guardados.
 
 El recolector (`recolector.py`) parte de las ligas Challenger, Gran Maestro y Master de cada plataforma (guardadas 24 h), mira 4 partidas recientes de jugadores al azar y, cuando sale alguien con un campeón de tu pool en su posición, lo sigue y mira sus 20 últimas partidas. La tabla `vista` evita mirar dos veces la misma partida. Va un hilo por región (Europa, Corea, Norteamérica y Asia-Pacífico). Las que no son la tuya tienen cuota propia y van a toda velocidad sin quitarle nada al panel. La tuya comparte cuota con el panel: solo se usa con el cliente quieto (`App._cuota_libre`: clave válida, sin partida cerca ni en curso, sin sesión cargando y con tu historial ya bajado), con `fondo=True` y cancelándose en cuanto el panel necesita la cuota. Un cerrojo (`recolector.lock`) impide dos recolectores a la vez, el de la app y el suelto (`py -m deepprep.recolector`).
 

@@ -179,6 +179,17 @@ class Piezas(unittest.TestCase):
         )
         self.assertNotIn("%", compacto["linea2"])
         self.assertNotIn("Flex", compacto["linea2"])
+        de5 = vistas.rango(
+            {
+                "liga": {
+                    "solo": {"nivel": "diamond", "txt": "Diamante IV", "lp": 18, "v": 72, "d": 65},
+                    "flex": None,
+                    "cinco": {"txt": "Esmeralda III"},
+                }
+            }
+        )
+        self.assertIn("5v5 Esmeralda III", de5["linea2"])
+        self.assertNotIn("5v5", vistas.rango({"liga": {"solo": None, "cinco": {"txt": "Esmeralda III"}}}, True)["linea2"])
 
     def test_lo_de_la_app_se_escapa_en_el_richtext(self):
         f = vistas.filas_vs([{"n": 3, "v": 1, "n_mio": 1, "v_mio": 0, "nombre": "<b>x</b>", "icono": None}], "Diana<script>")
@@ -480,6 +491,7 @@ class AjustesYDemo(unittest.TestCase):
             {
                 "clasificatoria": True,
                 "flexible": True,
+                "de_cinco": True,
                 "normales": True,
                 "clash": True,
                 "aram": False,

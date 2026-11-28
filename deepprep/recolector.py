@@ -24,7 +24,7 @@ from . import duelos as du
 from .base_duelos import BaseDuelos
 from .constantes import DURACION_MINIMA_S, SOLO_DUO
 from .riot import ClaveInvalida, Cliente, ErrorRiot
-from .tipos import Cancelada, Json, Partida
+from .tipos import Cancelada, Json, Partida, Registro
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ TODAS = [("euw1", "europe"), ("kr", "asia"), ("na1", "americas"), ("vn2", "sea")
 LIGAS = ("challengerleagues", "grandmasterleagues", "masterleagues")
 DIAS = 45  # solo partidas recientes: el juego cambia con los parches
 PARTIDAS_SEMILLA = 4  # de cada jugador cualquiera se miran pocas; de uno que juega tu campeón, todas
+CADA_LIMPIEZA_S = 6 * 3600  # se quitan los duelos de más de DIAS días
+REINTENTO_LIMPIEZA_S = 300  # sin tu pool todavía, o con la partida cerca
 
 
 def de_fuera(region: str) -> list[tuple[str, str]]:
@@ -94,7 +96,46 @@ class Recolector:
         if self.cliente_propio:
             propio = self.cliente_propio
             threading.Thread(target=self._bucle, args=(propio, True), name=f"recolector-{propio.region}", daemon=True).start()
+        threading.Thread(target=self._limpieza, name="recolector-limpieza", daemon=True).start()
         return True
+
+    # --- lo que ocupa la base -------------------------------------------------------------------
+    def _limpieza(self) -> None:
+        while not self.parar.is_set():
+            try:
+                pausa = CADA_LIMPIEZA_S if self.limpiar() else REINTENTO_LIMPIEZA_S
+            except Exception as e:  # sin limpieza la base crece, pero la recogida sigue
+                # Sin prisa: si falla (p. ej. con el disco lleno), reintentarlo cada 5 min sería peor.
+                logger.exception("Limpieza de la base de duelos: %r", e)
+                pausa = CADA_LIMPIEZA_S
+            self.parar.wait(pausa)
+
+    def limpiar(self) -> bool:
+        """Quita los duelos de más de DIAS días (menos los tuyos) y, la primera vez, lo que ya no se lee de los que
+        se guardaron antes de la 2.1.1. False si aún no se puede: sin tu pool ni tus cuentas no se sabe qué se
+        lee, y con la partida cerca no se ocupa la base, que la necesita el panel."""
+        pool, mias = set(self.pool()), self.mis_puuids()
+        if not pool or not mias or not self.cuota_libre():
+            return False
+        inicio = time.time()
+        if self.base.reducir(pool, mias, self._puuids_referencias()):
+            logger.info("Base de duelos reducida a lo que se lee en %.0f s", time.time() - inicio)
+        registros, partidas = self.base.podar(time.time() - DIAS * 86400, mias)
+        if registros or partidas:
+            logger.info("Base de duelos: fuera %d registros y %d partidas de hace más de %d días", registros, partidas, DIAS)
+        return True
+
+    def _puuids_referencias(self) -> set[str]:
+        return {r["puuid"] for r in self.referencias()}
+
+    def _lo_que_se_lee(self, registros: list[Registro], mia: bool) -> list[Registro]:
+        """De tus partidas, solo tu registro: los otros nueve jugadores no son de Master+. De las de Master+, los
+        duelos de tu pool y los de tus referencias; los demás no los lee nada."""
+        if mia:
+            mias = self.mis_puuids()
+            return [r for r in registros if r.get("puuid") in mias]
+        pool, otros = set(self.pool()), self._puuids_referencias()
+        return [r for r in registros if (r["a"], r["pos"]) in pool or r.get("puuid") in otros]
 
     def _bucle(self, cliente: Cliente, propia: bool) -> None:
         """propia: es el cliente de tu región (el del panel): espera a que la cuota esté libre y mira antes lo tuyo."""
@@ -212,12 +253,12 @@ class Recolector:
             self.base.marcar(id_, False)
             return
         try:
-            registros = du.extraer(partida, linea, self.legendarios)
+            registros = self._lo_que_se_lee(du.extraer(partida, linea, self.legendarios), mia)
         except (KeyError, TypeError, IndexError) as e:
             logger.warning("Partida %s con formato inesperado: %r", id_, e)
             registros = []
         if registros:
-            self.base.guardar(id_, registros)
+            self.base.guardar(id_, registros, du.fecha(partida))
             self.estado["nuevas"] += 1
         else:
             self.base.marcar(id_, False)

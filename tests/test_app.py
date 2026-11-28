@@ -65,6 +65,7 @@ class RiotFalso:
         return [
             {"queueType": "RANKED_SOLO_5x5", "tier": "DIAMOND", "rank": "IV", "leaguePoints": 18, "wins": 72, "losses": 65},
             {"queueType": "RANKED_FLEX_SR", "tier": "PLATINUM", "rank": "II", "leaguePoints": 50, "wins": 10, "losses": 8},
+            {"queueType": "RANKED_PREMADE_5x5", "tier": "EMERALD", "rank": "III", "leaguePoints": 20, "wins": 9, "losses": 7},
         ]
 
     def maestrias(self, puuid, cancelada=None):
@@ -480,6 +481,9 @@ class RevisionYAjustes(unittest.TestCase):
         rev = app.revisor.revisar(123, diana["puuid"], {"gank": None, "lineas": []}, None, intentos=1, pausa=0)
         self.assertEqual(riot.pedida, "EUW1_123")
         self.assertTrue(app.duelos.vista(riot.crudo["metadata"]["matchId"]))  # la partida también entra en tus duelos
+        # pero solo tu registro, con la fecha de la partida: los otros nueve no son de Master+
+        filas = app.duelos._db.execute("SELECT puuid, t FROM reg").fetchall()
+        self.assertEqual(filas, [(diana["puuid"], riot.crudo["info"]["gameStartTimestamp"] / 1000)])
         self.assertEqual(len(rev["muertes"]), diana["deaths"])
         id_ = riot.crudo["metadata"]["matchId"]
         self.assertEqual(app.ultima_revision, id_)
@@ -661,6 +665,40 @@ class ModosDeJuego(unittest.TestCase):
         self.assertTrue(app.guardar_ajustes({"rol": "MIDDLE", "modos": {"aram": False, "inventado": True}})["ok"])
         self.assertEqual((app.cfg["rol"], app.cfg["modos"]), ("MIDDLE", {"aram": False}))
         self.assertEqual(app.ajustes()["rol"], "MIDDLE")
+
+    def test_clasificatorias_de_5(self):
+        app, riot, lol = montar()
+        riot.juego.update(gameQueueConfigId=710, mapId=11)
+        lol.cola_id, lol.mapa_id = 710, 11
+        pedidos: list[tuple[int | None, str | None]] = []
+
+        def ids_partidas(puuid, cola=None, tipo=None, **kw):
+            pedidos.append((cola, tipo))
+            return []
+
+        riot.ids_partidas = ids_partidas
+        lol.fase = "ChampSelect"
+        lol.eleccion = {"mio": 131, "aliados": [], "rivales": [11], "cola": 710, "mapa": 11, "pos": "JUNGLE"}
+        app.vigia.paso()
+        est = app.estado()
+        self.assertIsNone(est["apagada"])
+        self.assertFalse(est["seleccion"]["basico"])
+        self.assertEqual(est["seleccion"]["historial"]["cola_txt"], " de 5")
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        self.assertTrue(esperar(app.sesion))
+        self.assertEqual((app.sesion.modo, app.sesion.completo, app.grabador.armados), ("de_cinco", True, 1))
+        self.assertTrue(pedidos and all(p == (None, "ranked") for p in pedidos))
+        panel = app.estado()["panel"]
+        self.assertEqual((panel["cola"], panel["modo"], panel["completo"]), ("Clasificatorias de 5", "de_cinco", True))
+        yo = next(f for f in panel["equipos"]["aliado"] if f["soy_yo"])
+        self.assertEqual((yo["liga"]["solo"]["txt"], yo["liga"]["cinco"]["txt"]), ("Diamante IV", "Esmeralda III"))
+        # Cambio de LP tras la partida con la liga de RANKED_PREMADE_5x5.
+        riot.ligas = lambda puuid, cancelada=None: [
+            {"queueType": "RANKED_PREMADE_5x5", "tier": "EMERALD", "rank": "III", "leaguePoints": 42, "wins": 10, "losses": 7}
+        ]
+        lp = app.revisor.cambio_lp("puuid-yo", panel, 710)
+        self.assertEqual(lp["cambio"], 22)
 
 
 class TuRol(unittest.TestCase):

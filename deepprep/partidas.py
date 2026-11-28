@@ -90,7 +90,7 @@ class Partidas:
     def mis_partidas(self, cola: int | None = None) -> list[Partida]:
         """Clasificatorias propias de la temporada, de la más reciente a la más antigua.
 
-        Con cola 420 o 440 devuelve solo las de esa cola.
+        Con cola 420, 440 o 710 devuelve solo las de esa cola.
         """
         mias = self.todas_mis_partidas()
         return [m for m in mias if m["cola"] == cola] if cola in LIGA_COLA else mias

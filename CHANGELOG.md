@@ -2,7 +2,19 @@
 
 Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [versionado semántico](https://semver.org/lang/es/). Hasta la 1.0.2 la app se llamaba Porofesor.
 
-## [2.1.1] - sin publicar
+## [2.1.2] - 2026-11-28
+
+### Añadido
+
+- **Clasificatorias de 5** (cola 710, `RANKED_PREMADE_5x5`): reconocida como modo completo de la Grieta (encendido de fábrica en *Ajustes > Modos de juego*), con selección, panel completo, overlay, grabación, revisión, LP ganados/perdidos y rango de 5v5 al lado del de solo/dúo.
+
+### Arreglado
+
+- La base de duelos (`duelos.db`) ya no crece sin parar. Guardaba los diez duelos de cada partida de Master+, y para siempre: unos 95 MB al día, y nueve de cada diez registros no los leía nada. Ahora guarda los de tu pool, los tuyos y los de tus referencias, y cada 6 horas quita los de partidas de hace más de 45 días (los tuyos se quedan). La primera vez reduce lo que ya había y devuelve el espacio a Windows: una base de 3,2 GB se queda en 478 MB en unos 20 s, con la app quieta (fuera de cola, selección y partida).
+- Los duelos de Master+ son de verdad de los últimos 45 días: hasta ahora ese límite solo se miraba al recogerlos, y los de parches viejos seguían contando.
+- De tus partidas solo se guarda tu duelo. Los de los otros nueve jugadores, que no son de Master+, se mezclaban con los de Master+.
+
+## [2.1.1] - 2026-11-18
 
 ### Añadido
 

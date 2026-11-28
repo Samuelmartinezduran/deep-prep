@@ -615,6 +615,7 @@
   "modos": {
    "clasificatoria": true,
    "flexible": true,
+   "de_cinco": true,
    "normales": true,
    "clash": true,
    "aram": true,

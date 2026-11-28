@@ -200,16 +200,22 @@ def elegir_rol(r: Mapping[str, Any] | None) -> Json | None:
 
 
 def rango(f: Mapping[str, Any], compacto: bool = False) -> Json:
-    """El rango de solo/dúo de una fila: oculto, cargando, sin rango o con rango (y el de flex si cabe)."""
+    """El rango de solo/dúo de una fila: oculto, cargando, sin rango o con rango (y el de flex o 5v5 si cabe)."""
     if f.get("oculto"):
         return {"estado": "oculto", "linea2": "Perfil oculto"}
     l = f.get("liga")
     if not l:
         return {"estado": "cargando"}
     s = l.get("solo")
-    flex = f" · Flex {l['flex']['txt']}" if l.get("flex") and not compacto else ""
+    extra = (
+        f" · Flex {l['flex']['txt']}"
+        if l.get("flex") and not compacto
+        else f" · 5v5 {l['cinco']['txt']}"
+        if l.get("cinco") and not compacto
+        else ""
+    )
     if not s:
-        return {"estado": "sin", "icono": icono_rango("unranked"), "txt": "Sin rango", "linea2": esc("en solo/dúo" + flex)}
+        return {"estado": "sin", "icono": icono_rango("unranked"), "txt": "Sin rango", "linea2": esc("en solo/dúo" + extra)}
     total = s["v"] + s["d"]
     detalle = esc(f"{s['lp']} LP")
     if not compacto and total:
@@ -218,7 +224,7 @@ def rango(f: Mapping[str, Any], compacto: bool = False) -> Json:
         "estado": "ok",
         "icono": icono_rango(s["nivel"]),
         "txt": s["txt"],
-        "linea2": f"<span style=\"font-family:'{MONO}'\">{detalle}</span>{esc(flex)}",
+        "linea2": f"<span style=\"font-family:'{MONO}'\">{detalle}</span>{esc(extra)}",
         "titulo": f"{s['v']}V {s['d']}D en solo/dúo" if total else "",
     }
 
