@@ -526,7 +526,9 @@ def historial(h: Mapping[str, Any] | None) -> Json | None:
     mi = h.get("mi_campeon", "")
     conocidos = []
     for k in h.get("conocidos") or []:
-        cuando = f"hace {k['dias']} d" if k.get("dias") else "hoy"
+        # dias cuenta periodos de 24 h (analisis._conocidos): 0 es «en las últimas 24 h», no «hoy» (una partida de
+        # anoche, vista por la tarde, también es 0; «hoy» empieza a las 6:00, como en vistas.hoy).
+        cuando = f"hace {k['dias']} d" if k.get("dias") else "en las últimas 24 h"
         veces = f", {k['veces']} veces" if k.get("veces", 0) > 1 else ""
         conocidos.append(
             f"Ya jugaste {'con' if k.get('contigo') else 'contra'} {b(k.get('nombre', ''))} {cuando} "

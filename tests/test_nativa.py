@@ -92,6 +92,9 @@ class OroDeLaPartida(unittest.TestCase):
         self.assertEqual(oro.k(5000), "+5k")
         self.assertEqual(oro.k(10_000), "+10k")
         self.assertEqual(oro.k(0), "0")
+        for poco in (20, -30, 49, -49.9):  # lo que redondeado a miles es 0,0: ni «+0k» ni «−0k»
+            self.assertEqual(oro.k(poco), "0", poco)
+        self.assertEqual((oro.k(50), oro.k(-499)), ("+0,1k", "−0,5k"))
         self.assertEqual(oro.k(-2500, signo=False), "2,5k")
 
     def test_grafico_de_una_partida(self):
@@ -237,6 +240,36 @@ class Piezas(unittest.TestCase):
         c = vistas.tarjetas(j, compacto=True)
         self.assertIsNone(c[0]["gank"])
         self.assertEqual(c[1]["detalle"], "")
+
+
+class Historial(unittest.TestCase):
+    def test_con_quien_ya_has_jugado(self):
+        """dias cuenta periodos de 24 h: una partida de anoche vista por la tarde es 0, y no es de «hoy» (que empieza
+        a las 6:00, como en vistas.hoy)."""
+        h = vistas.historial(
+            {
+                "n": 40,
+                "alcance": "temporada",
+                "cola_txt": " de solo/dúo",
+                "campeon": {"n": 0},
+                "mi_campeon": "Diana",
+                "conocidos": [
+                    {"nombre": "<b>Raro</b>", "contigo": False, "ganaste": True, "dias": 0, "veces": 1},
+                    {"nombre": "Otro", "contigo": True, "ganaste": False, "dias": 3, "veces": 2},
+                ],
+            }
+        )
+        assert h is not None
+        uno, otro = h["conocidos"]
+        self.assertIn("en las últimas 24 h (ganaste).", uno)
+        self.assertNotIn("hoy", uno)
+        self.assertIn("&lt;b&gt;Raro&lt;/b&gt;", uno)  # el nombre, escapado: va en RichText
+        self.assertIn("con", otro)
+        self.assertTrue(otro.endswith("hace 3 d (perdiste), 2 veces."))
+        self.assertEqual(h["sub"], "tus 40 clasificatorias de solo/dúo de la temporada")
+        self.assertEqual(h["sin"], "Sin partidas con Diana.")
+        self.assertIn("se están descargando", vistas.historial({"n": 0})["vacio"])  # type: ignore[index]
+        self.assertIsNone(vistas.historial(None))
 
 
 class Duelo(unittest.TestCase):

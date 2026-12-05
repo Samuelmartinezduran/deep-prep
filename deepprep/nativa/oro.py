@@ -78,8 +78,10 @@ def escala(minimo: float, maximo: float) -> tuple[int, int, int]:
 
 
 def k(v: float, signo: bool = True) -> str:
-    """12400 -> '+12,4k'; -800 -> '−0,8k'; 0 -> '0'. Con el menos tipográfico, como el resto del panel."""
-    if round(v) == 0:
+    """12400 -> '+12,4k'; -800 -> '−0,8k'; 0 -> '0'. Con el menos tipográfico, como el resto del panel.
+
+    Lo que se queda en «0,0k» al redondear (menos de 50 de oro) es '0', y no «+0k» o «−0k»."""
+    if abs(v) < 50:
         return "0"
     miles = abs(v) / 1000
     txt = f"{miles:.1f}".rstrip("0").rstrip(".").replace(".", ",") + "k"
