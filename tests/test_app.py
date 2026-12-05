@@ -15,7 +15,7 @@ from deepprep import recolector as rec
 from deepprep.app import App
 from deepprep.base_duelos import BaseDuelos
 from deepprep.cache import Cache
-from deepprep.riot import ClaveInvalida, Limitador
+from deepprep.riot import ClaveInvalida, ErrorRiot, Limitador
 from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
@@ -57,6 +57,11 @@ class RiotFalso:
         self.juego = juego
         self.limitador = Limitador()
         self.clave_mala = False
+
+    def comprobar(self):
+        if self.clave_mala:
+            raise ClaveInvalida("caducada")
+        return {"id": "EUW1"}
 
     def cuenta_por_riot_id(self, nombre, tag):
         if self.clave_mala:
@@ -849,6 +854,110 @@ class RecolectorPorRegion(unittest.TestCase):
                 self.assertEqual(len(fuera), len(rec.TODAS) - 1)
                 self.assertNotIn(f"{region}.api.riotgames.com", fuera)  # la tuya no va dos veces
                 self.assertEqual(rec.de_fuera(region), [(p, x) for p, x in rec.TODAS if x != region])
+
+
+class Arranque(unittest.TestCase):
+    """Lo que hace la app al arrancar y sus hilos de fondo, sin lanzarlos de verdad."""
+
+    def test_arrancar(self):
+        app, riot, _ = montar()
+        hilos: list[str] = []
+        with (
+            mock.patch(
+                "deepprep.app.threading.Thread", side_effect=lambda **kw: mock.Mock(start=lambda: hilos.append(kw["name"]))
+            ),
+            mock.patch.object(rec.config, "cargar", dict),
+            mock.patch.object(rec.Recolector, "arrancar", return_value=True),
+        ):
+            app.arrancar()
+        self.assertEqual(hilos, ["vigia", "fondo"])
+        self.assertIsNotNone(app.recolector)  # con cuentas ya se sabe la región
+        # Con la clave rechazada al arrancar, se dice en el panel y la app sigue.
+        app, riot, _ = montar()
+        riot.clave_mala = True
+        with mock.patch("deepprep.app.threading.Thread"), mock.patch.object(rec.Recolector, "arrancar", return_value=False):
+            app.arrancar()
+        self.assertEqual(app.estado()["clave"], {"ok": False, "error": "caducada"})
+        self.assertIsNone(app.recolector)  # otro recolector en marcha (el suelto): este no
+
+    def test_el_recolector_espera_al_cliente_si_no_hay_cuentas(self):
+        cfg = dict(config.POR_DEFECTO, revisar=False, grabar=False)
+        app = crear(cfg, RiotFalso(None), LolFalso())
+        with (
+            mock.patch("deepprep.app.threading.Thread"),
+            mock.patch.object(rec.Recolector, "arrancar", return_value=True) as arrancar,
+        ):
+            app._al_ver_cliente()  # antes de arrancar la app, nada
+            app.arrancar()
+            arrancar.assert_not_called()
+            with mock.patch.object(rec.config, "cargar", dict):
+                app._al_ver_cliente()
+        arrancar.assert_called_once()
+        app.cfg["recolectar"] = False
+        app.recolector = None
+        app._arrancar_recolector()
+        self.assertIsNone(app.recolector)
+
+    def test_los_hilos_de_fondo_no_mueren_por_un_fallo(self):
+        class Fin(BaseException):
+            pass
+
+        app, _, _ = montar()
+        for error in (ClaveInvalida("caducada"), ErrorRiot("503"), KeyError("raro")):
+            with (
+                mock.patch("deepprep.app.time.sleep", side_effect=Fin),
+                registro_de("deepprep.app") as log,
+                self.assertRaises(Fin),
+            ):
+                app._bucle(mock.Mock(side_effect=error), 1)
+            if isinstance(error, ClaveInvalida):
+                self.assertEqual(app.error_clave, "caducada")
+            else:
+                self.assertIn("503" if isinstance(error, ErrorRiot) else "Fallo suelto", log.getvalue())
+
+    def test_una_tarea_rota(self):
+        app, _, _ = montar()
+        with registro_de("deepprep.app") as log:
+            app._fallo_tarea(ErrorRiot("429 en /x"))
+            app._fallo_tarea(KeyError("info"))
+            app._fallo_tarea(ClaveInvalida("caducada"))
+        self.assertIn("429 en /x", log.getvalue())
+        self.assertIn("Tarea rota", log.getvalue())
+        self.assertEqual(app.error_clave, "caducada")
+
+    def test_la_cuota_libre_para_el_recolector(self):
+        app, _, lol = montar()
+        self.assertTrue(app._cuota_libre())
+        lol.fase = "ChampSelect"
+        app.vigia.paso()
+        self.assertFalse(app._cuota_libre())
+        lol.fase = "Lobby"
+        app.vigia.paso()
+        app.partidas.sync = {"hechas": 1, "total": 5}  # aún bajando tu historial
+        self.assertFalse(app._cuota_libre())
+
+    def test_lo_que_cambia_al_guardar_los_ajustes(self):
+        app, _, lol = montar()
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        s = app.sesion
+        assert s is not None
+        s._sucio = False
+        with mock.patch("deepprep.app.threading.Thread") as hilo:
+            app._ajustes_guardados({"grabar": False, "cuentas": ["Otra#EUW"]})
+        self.assertIsNone(app.grabador)
+        self.assertEqual(hilo.call_args.kwargs["args"], ("Otra#EUW",))
+        self.assertTrue(s._sucio)  # las notas y las reglas nuevas salen ya en el panel
+        app._ajustes_guardados({"grabar": True})
+        self.assertIsNotNone(app.grabador)
+
+    def test_salir(self):
+        app, _, _ = montar()
+        self.assertFalse(app.salir()["ok"])  # sin ventanas ni nadie que la cierre
+        cerrar = threading.Event()
+        app.al_salir = cerrar.set
+        self.assertEqual(app.salir(), {"ok": True})
+        self.assertTrue(cerrar.wait(5))
 
 
 class BusquedaManual(unittest.TestCase):
