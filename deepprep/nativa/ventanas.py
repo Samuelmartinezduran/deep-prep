@@ -180,7 +180,7 @@ class VentanasQt(QObject):
         # FFmpeg de Qt (unos 20 MB), y Windows ya lee los .mkv en H.264 que graba la app.
         os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
         motor = self.motor = QQmlApplicationEngine()
-        self._imagenes = ImagenesDdragon(self.app.datos.version)
+        self._imagenes = ImagenesDdragon(lambda: self.app.datos.version)
         motor.addImageProvider("ddragon", self._imagenes)
         ctx = motor.rootContext()
         ctx.setContextProperty("puente", self.puente)

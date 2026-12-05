@@ -43,6 +43,11 @@ class DatosFalsos:
     def runa(self, id_):
         return f"Runa {id_}"
 
+    refrescados = 0
+
+    def refrescar(self, cache):
+        self.refrescados += 1
+
 
 class RiotFalso:
     region = "europe.api.riotgames.com"
@@ -570,6 +575,24 @@ class RevisionYAjustes(unittest.TestCase):
         with mock.patch.object(app.cache, "podar") as podar:
             app._fondo()
         podar.assert_not_called()  # hasta mañana
+
+    def test_los_datos_de_data_dragon_se_miran_cada_hora(self):
+        """La app está días abierta: un parche con un campeón nuevo tiene que llegar sin cerrarla."""
+        app, _, lol = montar()
+        datos = app.datos
+        assert isinstance(datos, DatosFalsos)
+        app._fondo()
+        self.assertEqual(datos.refrescados, 0)
+        app._datos_mirados -= 3601
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        app._fondo()
+        self.assertEqual(datos.refrescados, 0)  # en partida, no
+        lol.fase = "EndOfGame"
+        app.vigia.paso()
+        app._fondo()
+        app._fondo()
+        self.assertEqual(datos.refrescados, 1)
 
     def test_recuerda_la_cuenta_secundaria(self):
         app, _, lol = montar()

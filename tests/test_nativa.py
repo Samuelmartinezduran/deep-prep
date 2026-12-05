@@ -858,6 +858,25 @@ class VentanasConQt(unittest.TestCase):
 
         QTest.qWait(ms)
 
+    def test_las_imagenes_con_el_parche_de_ahora(self):
+        """La app está días abierta: si sale un parche, los retratos se piden con el nuevo (un campeón nuevo no está en
+        el de cuando se abrió la ventana)."""
+        from PySide6.QtCore import QSize
+
+        from deepprep.nativa.puente import ImagenesDdragon
+
+        version = ["16.23.1"]
+        imagenes = ImagenesDdragon(lambda: version[0])
+        with mock.patch("deepprep.ddragon.imagen", return_value=None) as imagen:
+            respuestas = [imagenes.requestImageResponse("campeon/Diana", QSize())]
+            version[0] = "16.24.1"
+            respuestas.append(imagenes.requestImageResponse("campeon/Nuevo", QSize()))
+            imagenes.parar()
+        self.assertEqual(
+            sorted(c.args for c in imagen.call_args_list), [("campeon", "Diana", "16.23.1"), ("campeon", "Nuevo", "16.24.1")]
+        )
+        self.assertEqual(len(respuestas), 2)
+
     def test_de_mid_y_en_aram_sin_avisos(self):
         from deepprep.nativa.ventanas import VentanasQt
 

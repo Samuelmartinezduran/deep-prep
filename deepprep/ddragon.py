@@ -102,6 +102,12 @@ class Datos:
         datos.campeones = {int(k): dict(v) for k, v in campeones.items()}
         return datos
 
+    def refrescar(self, cache: "Cache") -> None:
+        """Vuelve a cargarlos si ya son viejos (más de 12 horas los de Data Dragon, 7 días los roles). La app está días
+        abierta («siempre en marcha»): si no, un campeón que sale con un parche nuevo era «Campeón N», sin retrato,
+        hasta cerrarla y volverla a abrir."""
+        self._cargar(cache)
+
     def _cargar(self, cache: "Cache") -> None:
         guardado = cache.kv_get("ddragon", max_edad=DIA / 2)
         if not guardado or "objetos" not in guardado:

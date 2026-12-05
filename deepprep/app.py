@@ -45,6 +45,8 @@ logger = logging.getLogger(__name__)
 CADA_PODA_S = 24 * 3600
 DIAS_PARTIDAS_AJENAS = 90  # las partidas de otros jugadores, de su historial en partidas tuyas ya pasadas
 DIAS_KV = 2  # lo que caduca en horas (ligas, maestrías, listas de partidas)
+# Cada cuánto se mira si hay datos nuevos de Data Dragon (si no han caducado, no se pide nada: ddragon.Datos.refrescar).
+CADA_DATOS_S = 3600
 
 
 def sin_arranque_windows(encendido: bool) -> str:
@@ -126,6 +128,7 @@ class App:
         self._ventana_juego: tuple[float, str | None] = (0.0, None)  # (cuándo se leyó, WindowMode del juego)
         self._arranco = False  # arrancar() ya se llamó (las pruebas usan la app sin arrancarla)
         self._podada = 0.0  # última vez que se podó cache.db
+        self._datos_mirados = time.time()  # última vez que se miró si había datos nuevos de Data Dragon
 
     def _crear_piezas(self, arranque_windows: Callable[[bool], str]) -> None:
         """Las piezas de la app, cada una con lo que necesita de las demás."""
@@ -289,6 +292,9 @@ class App:
         if self.cuentas and self.fase not in EN_JUEGO:
             self.revisor.rellenar()
             self.revisor.rellenar_oro()
+        if self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._datos_mirados > CADA_DATOS_S:
+            self._datos_mirados = time.time()
+            self.datos.refrescar(self.cache)
         if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._podada > CADA_PODA_S:
             self._podada = time.time()
             self.podar_cache()

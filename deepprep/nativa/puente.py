@@ -286,9 +286,12 @@ class _Carga(QRunnable):
 
 class ImagenesDdragon(QQuickAsyncImageProvider):
     """image://ddragon/<tipo>/<clave>. Cada imagen en su hilo (hasta 6 a la vez): con la caché vacía, las que hay que
-    bajar no frenan al resto de imágenes de la interfaz, que Qt carga en una sola cola."""
+    bajar no frenan al resto de imágenes de la interfaz, que Qt carga en una sola cola.
 
-    def __init__(self, version: str) -> None:
+    version() da el parche de Data Dragon de ahora: la app está días abierta y cambia al salir uno nuevo (con la de
+    cuando se abrió la ventana, el retrato de un campeón nuevo no está y se queda en blanco)."""
+
+    def __init__(self, version: Callable[[], str]) -> None:
         super().__init__()
         self._version = version
         self._hilos = QThreadPool()
@@ -296,7 +299,7 @@ class ImagenesDdragon(QQuickAsyncImageProvider):
 
     def requestImageResponse(self, id_: str, pedido: QSize) -> QQuickImageResponse:
         r = _Respuesta()
-        self._hilos.start(_Carga(r, id_, self._version))
+        self._hilos.start(_Carga(r, id_, self._version()))
         return r
 
     def parar(self, espera_ms: int = 5000) -> None:

@@ -65,6 +65,26 @@ class Datos(unittest.TestCase):
             self.assertEqual(ddragon.Datos(self.cache).nombre(131), "Diana")
         self.assertEqual((hechas, otra.call_count), (5, 0))
 
+    def test_refrescar_trae_el_parche_nuevo_cuando_caduca(self):
+        with mock.patch.object(ddragon, "_descargar", side_effect=descargar):
+            d = ddragon.Datos(self.cache)
+        nuevo = {**CAMPEONES["data"], "Nuevo": {"key": "950", "id": "Nuevo", "name": "Nuevo"}}
+
+        def parche_nuevo(url: str) -> Any:
+            if url == ddragon.URL_VERSIONES:
+                return ["16.24.1", *VERSIONES]
+            if url.endswith("champion.json"):
+                return {"data": nuevo}
+            return descargar(url)
+
+        with mock.patch.object(ddragon, "_descargar", side_effect=parche_nuevo) as pedir:
+            d.refrescar(self.cache)  # aún no ha caducado: nada
+            pedir.assert_not_called()
+            self.cache._db.execute("UPDATE kv SET ts = 0 WHERE clave = 'ddragon'")
+            d.refrescar(self.cache)
+        self.assertEqual((d.version, d.nombre(950)), ("16.24.1", "Nuevo"))
+        self.assertEqual(d.icono(950), "/ddragon/campeon/Nuevo.png")
+
     def test_sin_red_sigue_con_lo_ultimo_guardado(self):
         with mock.patch.object(ddragon, "_descargar", side_effect=descargar):
             ddragon.Datos(self.cache)
