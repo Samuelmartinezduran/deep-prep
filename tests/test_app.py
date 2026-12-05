@@ -16,6 +16,7 @@ from deepprep.app import App
 from deepprep.base_duelos import BaseDuelos
 from deepprep.cache import Cache
 from deepprep.riot import ClaveInvalida, Limitador
+from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
 
@@ -896,6 +897,23 @@ class CanalDeControl(unittest.TestCase):
         propio = {"Origin": f"http://127.0.0.1:{self.PUERTO}"}
         # Sin ventanas no hay nada que enseñar.
         self.assertEqual(self.pedir("/api/mostrar", {}, propio), (200, b'{"ok": false}'))
+
+    def test_sin_ventanas_tambien_se_cierra_desde_el_canal(self):
+        """El instalador pide con /api/salir que se cierre la copia en marcha antes de copiar encima: sin ventanas
+        (--sin-ventana, o si Qt no arranca) también tiene que cerrarse."""
+        from deepprep import __main__ as arranque
+
+        app, _, _ = montar()
+        app.cfg["siempre_en_marcha"] = True
+        hilo = threading.Thread(target=arranque._seguir_mientras_haga_falta, args=(app,), daemon=True)
+        with registro_de("deepprep"):
+            hilo.start()
+            limite = time.time() + 5
+            while app.al_salir is None and time.time() < limite:
+                time.sleep(0.01)
+            self.assertEqual(app.salir(), {"ok": True})
+            hilo.join(5)
+        self.assertFalse(hilo.is_alive())
 
     def crudo(self, largo, cuerpo=b""):
         """Un POST a mano, con el Content-Length que se quiera (urllib pone el de verdad)."""

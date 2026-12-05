@@ -123,13 +123,20 @@ def _ventanas(app: "AppDelPanel", demo: bool = False) -> bool:
 
 def _seguir_mientras_haga_falta(app: "App") -> None:
     """Sin ventanas, la app sigue mientras alguien lea su estado, el cliente del LoL esté abierto o esté 'siempre en
-    marcha'."""
+    marcha', y hasta que se le pida salir: el instalador (/api/salir) o una actualización (app.al_salir). Sin esto, la
+    copia sin ventanas contestaba «no puedo cerrarme» y el instalador copiaba encima del programa en marcha."""
+    salida = threading.Event()
+    app.al_salir = salida.set
     try:
-        while (
-            app.cfg.get("siempre_en_marcha") or time.time() - app.ultima_consulta < MINUTOS_SIN_PANEL * 60 or app.fase is not None
-        ):
-            time.sleep(5)
-        logger.info("Nadie mira y el cliente está cerrado; cierro.")
+        while not salida.wait(5):
+            if not (
+                app.cfg.get("siempre_en_marcha")
+                or time.time() - app.ultima_consulta < MINUTOS_SIN_PANEL * 60
+                or app.fase is not None
+            ):
+                logger.info("Nadie mira y el cliente está cerrado; cierro.")
+                return
+        logger.info("Me piden que me cierre; cierro.")
     except KeyboardInterrupt:
         pass
 
