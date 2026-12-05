@@ -103,9 +103,13 @@ def _marcar_version(carpeta: str | Path) -> None:
 
 
 def _version_instalada() -> str:
-    """La versión instalada: la de la copia en marcha si la hay; si no, la que dejó apuntada al instalarse."""
+    """La versión instalada: la de la copia en marcha si la hay; si no, la que dejó apuntada al instalarse.
+
+    A la copia en marcha se le pregunta por /api/estado (desde la 2.1 el canal de control no tiene /api/ajustes, que
+    contestaba 404 y dejaba siempre la de version.txt), como el overlay: leerlo no cuenta como mirar el panel.
+    """
     try:
-        with urllib.request.urlopen(_url_de_la_instalada() + "api/ajustes", timeout=5) as r:
+        with urllib.request.urlopen(_url_de_la_instalada() + "api/estado?vista=overlay", timeout=5) as r:
             instalada: str = json.loads(r.read())["version"]["version"]
             return instalada
     except (OSError, ValueError, KeyError, TypeError):
@@ -346,8 +350,7 @@ class Actualizador:
                 if time.time() - ultima > CADA:
                     ultima = time.time()
                     self.comprobar()
-                if self.estado["lista"] and self.puede_instalar():
-                    self.aplicar()
+                if self.estado["lista"] and self.puede_instalar() and self.aplicar():
                     return
             except Exception as e:  # noqa: BLE001  sin red o GitHub caído: se reintenta más tarde
                 self.estado["error"] = str(e)[:200]
@@ -359,6 +362,8 @@ class Actualizador:
         nueva = rel.get("tag_name", "")
         if version(nueva) <= version(__version__):
             return False
+        if self.estado["lista"] and version(nueva) <= version(self.estado["nueva"]):
+            return False  # ya está bajada, esperando a poder instalarse: no se vuelven a bajar 70 MB cada 6 horas
         activos = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
         zip_nombre = next((n for n in activos if n.endswith(".zip")), None)
         if not zip_nombre or f"{zip_nombre}.sha256" not in activos:
@@ -371,14 +376,20 @@ class Actualizador:
             raise RuntimeError(f"La descarga de {nueva} no coincide con su huella; no se instala")
         zip_ruta.write_bytes(datos)
         destino = CARPETA_DESCARGA / "nueva"
-        shutil.rmtree(destino, ignore_errors=True)
-        with zipfile.ZipFile(zip_ruta) as z:
-            z.extractall(destino)
-        zip_ruta.unlink(missing_ok=True)
-        exe = next(destino.rglob(EXE), None)
-        if not exe:
-            raise RuntimeError(f"La versión {nueva} no trae {EXE}")
-        self._carpeta_nueva = exe.parent
+        # Con el cerrojo de aplicar: «Actualizar ahora» no puede lanzar el .exe de una carpeta a medio descomprimir.
+        with self._cerrojo:
+            if self._aplicada:
+                return False
+            self._carpeta_nueva = None
+            self.estado["lista"] = False  # hasta que esté entera la nueva
+            shutil.rmtree(destino, ignore_errors=True)
+            with zipfile.ZipFile(zip_ruta) as z:
+                z.extractall(destino)
+            zip_ruta.unlink(missing_ok=True)
+            exe = next(destino.rglob(EXE), None)
+            if not exe:
+                raise RuntimeError(f"La versión {nueva} no trae {EXE}")
+            self._carpeta_nueva = exe.parent
         try:
             NOVEDADES.write_text(
                 json.dumps({"version": nueva.lstrip("vV"), "notas": rel.get("body") or ""}, ensure_ascii=False), encoding="utf-8"
@@ -441,20 +452,30 @@ class Actualizador:
         threading.Timer(0.5, self.aplicar, kwargs={"mostrar": True}).start()
         return {"ok": True}
 
-    def aplicar(self, mostrar: bool = False) -> None:
+    def aplicar(self, mostrar: bool = False) -> bool:
         """Arranca la versión nueva (desde la descarga) para que espere a que esta se cierre y se instale ella.
-        mostrar: la nueva se abre a la vista; si no, escondida (la instalación sola, con la ventana cerrada)."""
+        mostrar: la nueva se abre a la vista; si no, escondida (la instalación sola, con la ventana cerrada).
+
+        Devuelve True si la ha lanzado. Si Windows no deja abrirla (el antivirus se la ha llevado, por ejemplo), la app
+        sigue como estaba y la descarga se repite en la siguiente comprobación."""
         with self._cerrojo:  # el botón y el bucle podrían llegar a la vez: solo se lanza una
             carpeta = self._carpeta_nueva
             if carpeta is None or self._aplicada:  # sin versión descargada no se llega aquí
-                return
+                return False
             self._aplicada = True
         nueva = carpeta / EXE
-        subprocess.Popen(
-            [str(nueva), "--actualizar", str(os.getpid()), str(CARPETA_PROGRAMA), "--mostrar" if mostrar else "--oculta"],
-            cwd=str(carpeta),
-            creationflags=DESLIGADO,
-        )
+        try:
+            subprocess.Popen(
+                [str(nueva), "--actualizar", str(os.getpid()), str(CARPETA_PROGRAMA), "--mostrar" if mostrar else "--oculta"],
+                cwd=str(carpeta),
+                creationflags=DESLIGADO,
+            )
+        except OSError as e:
+            logger.error("No se pudo abrir la versión %s descargada (%s): %r", self.estado["nueva"], nueva, e)
+            with self._cerrojo:
+                self._aplicada, self._carpeta_nueva = False, None
+            self.estado.update({"lista": False, "error": f"No se pudo abrir la versión nueva: {e}"[:200]})
+            return False
         logger.info(
             "Instalando la versión %s%s; la app se reabre sola", self.estado["nueva"], " (pedida a mano)" if mostrar else ""
         )
@@ -462,3 +483,4 @@ class Actualizador:
             self.app.al_salir()
         else:
             os._exit(0)
+        return True

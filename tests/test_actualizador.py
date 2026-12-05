@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -13,6 +14,7 @@ from typing import Any
 from unittest import mock
 
 from deepprep import actualizador as act
+from tests import registro_de
 
 
 def zip_con_exe():
@@ -195,9 +197,57 @@ class Actualizador(unittest.TestCase):
     def test_desde_el_codigo_no_se_instala(self):
         self.assertFalse(act.instalar_si_hace_falta())
 
+    def test_no_vuelve_a_bajar_la_que_ya_tiene(self):
+        """Con la nueva ya bajada y esperando a poder instalarse, la comprobación de cada 6 horas no la vuelve a bajar
+        (ni a descomprimir encima de la que puede estar abriendo «Actualizar ahora»)."""
+        a = self.lista(AppFalsa())
+        pedidos = []
+        github = self.github("v9.9.9", zip_con_exe())
 
-if __name__ == "__main__":
-    unittest.main()
+        def contar(url, binario=False):
+            pedidos.append(url)
+            return github(url, binario)
+
+        with mock.patch.object(act, "_get", contar):
+            self.assertFalse(a.comprobar())
+        self.assertEqual(len(pedidos), 1)  # solo la lista de versiones
+        self.assertTrue(a.estado["lista"])
+
+    def test_si_no_se_puede_abrir_la_nueva_la_app_sigue(self):
+        app = AppFalsa()
+        app.al_salir = mock.Mock()
+        a = self.lista(app)
+        with (
+            mock.patch.object(act.subprocess, "Popen", side_effect=PermissionError("el antivirus")) as popen,
+            registro_de("deepprep.actualizador") as log,
+        ):
+            self.assertFalse(a.aplicar())
+            self.assertFalse(a.aplicar())
+        popen.assert_called_once()
+        self.assertIn("No se pudo abrir la versión 9.9.9", log.getvalue())
+        app.al_salir.assert_not_called()
+        self.assertFalse(a.estado["lista"])  # se vuelve a bajar en la siguiente comprobación
+        self.assertIn("antivirus", a.estado["error"])
+        with mock.patch.object(act, "_get", self.github("v9.9.9", zip_con_exe())):
+            self.assertTrue(a.comprobar())
+        with mock.patch.object(act.subprocess, "Popen") as popen:
+            self.assertTrue(a.aplicar())
+        app.al_salir.assert_called_once()
+
+    def test_la_version_de_la_copia_en_marcha(self):
+        """Al abrir un zip viejo con una copia en marcha se le pregunta su versión por el canal de control."""
+        from deepprep import servidor
+
+        en_marcha = mock.Mock()
+        en_marcha.estado.return_value = {"version": {"version": "7.7.7"}}
+        srv = servidor.crear(en_marcha, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = f"http://127.0.0.1:{srv.server_address[1]}/"
+        with mock.patch.object(act, "_url_de_la_instalada", return_value=url):
+            self.assertEqual(act._version_instalada(), "7.7.7")
+        en_marcha.estado.assert_called_once_with(contar=False)  # preguntar no cuenta como mirar el panel
 
 
 class Novedades(unittest.TestCase):
@@ -227,3 +277,7 @@ class Novedades(unittest.TestCase):
                 self.assertEqual(a._faltan_novedades(), __version__ != "1.0.0")
             finally:
                 act.NOVEDADES, act.VISTA = original, vista
+
+
+if __name__ == "__main__":
+    unittest.main()
