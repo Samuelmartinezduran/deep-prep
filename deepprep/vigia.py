@@ -166,6 +166,8 @@ class Vigia:
         self.modo = "previa"
         self.reloj: float | None = None  # segundos de partida según el propio juego (None hasta que empieza)
         self._reloj_en_carga: float | None = None  # la primera lectura del reloj en la pantalla de carga
+        # actualizar_modo lo llaman el vigía y el overlay, cada uno desde su hilo: uno solo a la vez.
+        self._cerrojo_modo = threading.Lock()
         self.cuenta_activa: str | None = None  # puuid de la cuenta abierta en el cliente
         self.modo_partida: str | None = None  # el modo de la cola en la que estás (constantes.MODOS), si se sabe
         self.ultimo_sondeo = 0.0  # última vez que se preguntó a Riot por la partida en vivo
@@ -276,11 +278,24 @@ class Vigia:
         Que el reloj conteste no basta: en la pantalla de carga ya contesta, parado (RELOJ_CAMBIO_S). Una vez
         empezada, la partida no vuelve a 'carga' aunque el reloj falle un momento o se pare en una pausa: la vista
         de carga lleva conclusiones (plan, duelo) que Riot no deja enseñar durante la partida.
+
+        Lo llaman el vigía y el overlay, cada uno en su hilo. Sin cerrojo, uno podía decidir 'carga' con lo que había
+        antes y escribirlo justo después de que el otro pusiera 'juego'. Si el otro ya está leyendo el reloj (hasta 1 s
+        si el juego no contesta), este no espera: ya lo pone al día el otro.
         """
         if self.fase not in EN_JUEGO:
-            self.modo, self.reloj, self._reloj_en_carga = "previa", None, None
+            with self._cerrojo_modo:
+                self.modo, self.reloj, self._reloj_en_carga = "previa", None, None
             return
-        lectura = self.lcu.reloj()
+        if not self._cerrojo_modo.acquire(blocking=False):
+            return
+        try:
+            if self.fase in EN_JUEGO:  # puede haber acabado mientras se esperaba el cerrojo
+                self._modo_con_el_reloj(self.lcu.reloj())
+        finally:
+            self._cerrojo_modo.release()
+
+    def _modo_con_el_reloj(self, lectura: float | None) -> None:
         if self.modo != "juego" and lectura is not None:
             if self._reloj_en_carga is None:
                 self._reloj_en_carga = lectura

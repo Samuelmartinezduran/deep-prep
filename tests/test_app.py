@@ -1,6 +1,7 @@
 """Pruebas del núcleo con un cliente del LoL y una API de Riot de mentira."""
 
 import json
+import threading
 import time
 import unittest
 import urllib.error
@@ -247,6 +248,33 @@ class Modo(unittest.TestCase):
         lol.segundos = 0.4
         app.actualizar_modo()
         self.assertEqual((app.modo, app.reloj), ("juego", 0.4))
+
+    def test_el_vigia_y_el_overlay_no_lo_cambian_a_la_vez(self):
+        """El vigía y el overlay lo ponen al día desde dos hilos. Si uno está leyendo el reloj, el otro no espera ni lo
+        lee otra vez: así ninguno puede escribir lo que decidió con un modo de antes."""
+        app, _, lol = montar()
+        lol.fase, lol.segundos = "InProgress", 0.0
+        app.vigia.paso()
+        dentro, seguir = threading.Event(), threading.Event()
+        lecturas = []
+
+        def reloj_lento():
+            lecturas.append(threading.current_thread().name)
+            dentro.set()
+            seguir.wait(5)
+            return 0.05
+
+        with mock.patch.object(lol, "reloj", reloj_lento):
+            vigia = threading.Thread(target=app.actualizar_modo, name="vigia")
+            vigia.start()
+            self.assertTrue(dentro.wait(5))
+            inicio = time.monotonic()
+            app.actualizar_modo()  # el overlay, mientras el vigía espera al juego
+            self.assertLess(time.monotonic() - inicio, 1)
+            seguir.set()
+            vigia.join(5)
+        self.assertEqual(lecturas, ["vigia"])
+        self.assertEqual(app.modo, "carga")
 
     def test_empezada_no_vuelve_a_la_carga(self):
         app, _, lol = montar()
