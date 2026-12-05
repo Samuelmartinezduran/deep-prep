@@ -1,0 +1,197 @@
+"""El revisor de la partida al acabar (revisiones.Revisor): lo que guarda, junto a la grabación y en la caché, los LP, los
+clips de tus muertes y los rellenos de las revisiones de antes. Con una partida real anonimizada y Riot de mentira."""
+
+import copy
+import gzip
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from deepprep import revisiones
+from deepprep.riot import ErrorRiot
+from tests import registro_de
+from tests.test_app import DATOS, RiotFalso, montar
+
+
+def cargar(nombre: str) -> Any:
+    with gzip.open(DATOS / nombre, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+PARTIDA, LINEA = cargar("partida.json.gz"), cargar("linea.json.gz")
+DIANA = next(p for p in PARTIDA["info"]["participants"] if p["championId"] == 131)
+ID = PARTIDA["metadata"]["matchId"]
+
+
+class Revisor(unittest.TestCase):
+    def setUp(self):
+        self.app, self.riot, _ = montar()
+        self.riot.crudo, self.riot.crudo_linea = copy.deepcopy(PARTIDA), copy.deepcopy(LINEA)
+        self.revisor = self.app.revisor
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.carpeta = Path(d.name) / "2026-11-30_partida1"
+        self.carpeta.mkdir()
+
+    def revisar(self, carpeta=None, panel=None, intentos=1):
+        return self.revisor.revisar(123, DIANA["puuid"], panel or {"gank": None, "lineas": []}, carpeta, intentos, pausa=0)
+
+    def test_con_grabacion_guarda_junto_al_video_y_hace_los_clips(self):
+        inicio = PARTIDA["info"]["gameStartTimestamp"] / 1000
+        (self.carpeta / "r01_seg_000.mkv").write_bytes(b"")
+        (self.carpeta / "series.json").write_text(json.dumps({"1": inicio - 30}), encoding="utf-8")
+        hechos = threading.Event()
+        with mock.patch.object(revisiones.Revisor, "hacer_clips", side_effect=lambda *a: hechos.set()) as clips:
+            rev = self.revisar(self.carpeta, panel={"gank": None, "lineas": [], "equipos": {}})
+            self.assertTrue(hechos.wait(5))
+        self.assertEqual(clips.call_args.args, (ID, {1: 30}))  # 30 s de pantalla de carga grabados
+        self.assertEqual((rev["desfase"], rev["carpeta"]), ({"1": 30}, str(self.carpeta)))
+        guardada = json.loads((self.carpeta / "revision.json").read_text(encoding="utf-8"))
+        self.assertEqual((guardada["id"], guardada["desfase"]), (ID, {"1": 30}))
+        self.assertEqual(json.loads((self.carpeta / "panel.json").read_text(encoding="utf-8"))["equipos"], {})
+
+    def test_si_no_se_puede_escribir_junto_al_video_la_revision_sigue(self):
+        with registro_de("deepprep.revisiones") as log:
+            rev = self.revisar(self.carpeta / "ya-no-existe")
+        self.assertEqual(self.revisor.una(ID)["id"], rev["id"])
+        self.assertIn("No se pudo guardar la revisión junto a la grabación", log.getvalue())
+        self.assertIn("No se pudo guardar el panel junto a la grabación", log.getvalue())
+
+    def test_si_riot_falla_se_reintenta(self):
+        llamadas = []
+        original = RiotFalso.partida
+
+        def partida(riot, id_, **kw):
+            llamadas.append(id_)
+            if len(llamadas) == 1:
+                raise ErrorRiot("503 en /lol/match/v5")
+            return original(riot, id_, **kw)
+
+        with mock.patch.object(RiotFalso, "partida", partida), registro_de("deepprep.revisiones") as log:
+            rev = self.revisar(intentos=2)
+        self.assertEqual((rev["id"], len(llamadas)), (ID, 2))
+        self.assertIn("503", log.getvalue())
+        self.assertEqual(self.revisor.revisando, 0)
+
+    def test_un_remake_no_se_revisa(self):
+        for p in self.riot.crudo["info"]["participants"]:
+            p["gameEndedInEarlySurrender"] = True
+        self.assertIsNone(self.revisar())
+        self.assertIsNone(self.revisor.una(ID))
+
+    def test_lp_ganados_o_perdidos(self):
+        antes = {"nivel": "diamond", "rank": "IV", "lp": 0, "v": 72, "d": 64}  # una partida antes que la de Riot
+        panel = {"equipos": {"aliado": [{"soy_yo": False}, {"soy_yo": True, "liga": {"solo": antes}}]}}
+        self.assertEqual(self.revisor.cambio_lp("yo", panel, 420), {"lp": 18, "nivel": "diamond", "rank": "IV", "cambio": 18})
+        # Sin la de antes, o de hace más de una partida, sin cambio: solo la liga de ahora.
+        self.assertNotIn("cambio", self.revisor.cambio_lp("yo", None, 420) or {})
+        lejos = {"equipos": {"aliado": [{"soy_yo": True, "liga": {"solo": dict(antes, d=60)}}]}}
+        self.assertNotIn("cambio", self.revisor.cambio_lp("yo", lejos, 420) or {})
+        self.assertIsNone(self.revisor.cambio_lp("yo", panel, 400))  # una normal no tiene LP
+        with mock.patch.object(RiotFalso, "ligas", return_value=[]):
+            self.assertIsNone(self.revisor.cambio_lp("yo", panel, 420))  # sin clasificar en esa cola
+        with mock.patch.object(RiotFalso, "ligas", side_effect=ErrorRiot("caído")), registro_de("deepprep.revisiones"):
+            self.assertIsNone(self.revisor.cambio_lp("yo", panel, 420))
+
+    def test_los_clips_esperan_a_que_acabe_otra_partida(self):
+        rev = self.revisar()
+        rev["carpeta"] = str(self.carpeta)
+        self.revisor.guardar(rev)
+        jugando = iter([True, True, False])
+        self.revisor._en_partida = lambda: next(jugando, False)
+        clip = self.carpeta / "muertes" / "01.mp4"
+        hechos: list[int] = []
+
+        def recortar(ffmpeg, carpeta, i, muerte, desfase):
+            hechos.append(i)
+            return clip if i == 0 else None
+
+        with (
+            mock.patch.object(revisiones, "buscar_ffmpeg", return_value="ffmpeg.exe"),
+            mock.patch.object(revisiones.clips, "recortar", side_effect=recortar),
+            mock.patch.object(revisiones.time, "sleep") as dormir,
+        ):
+            self.revisor.hacer_clips(ID, {1: 30})
+        self.assertEqual(dormir.call_count, 2)  # dos veces esperó a que acabara la otra partida
+        self.assertEqual(hechos, list(range(len(rev["muertes"]))))
+        guardada = self.revisor.una(ID)
+        self.assertEqual(guardada["muertes"][0]["clip"], str(clip))
+        self.assertNotIn("clip", guardada["muertes"][1])
+
+    def test_sin_ffmpeg_o_sin_revision_no_hay_clips(self):
+        with (
+            mock.patch.object(revisiones, "buscar_ffmpeg", return_value=None),
+            mock.patch.object(revisiones.clips, "recortar") as r,
+        ):
+            self.revisor.hacer_clips(ID, {1: 0})
+        with (
+            mock.patch.object(revisiones, "buscar_ffmpeg", return_value="ffmpeg.exe"),
+            mock.patch.object(revisiones.clips, "recortar") as r,
+        ):
+            self.revisor.hacer_clips("NO_EXISTE", {1: 0})
+        r.assert_not_called()
+
+    def test_abrir_un_clip_o_la_carpeta(self):
+        rev = self.revisar()
+        clip = self.carpeta / "01.mp4"
+        clip.write_bytes(b"mp4")
+        rev["muertes"][0]["clip"] = str(clip)
+        rev["carpeta"] = str(self.carpeta)
+        self.revisor.guardar(rev)
+        with mock.patch.object(revisiones.os, "startfile", create=True) as abrir:
+            self.assertEqual(self.revisor.abrir_clip(ID, 0), {"ok": True})
+            self.assertEqual(self.revisor.abrir_carpeta(ID), {"ok": True})
+            for malo in (1, -1, 99, "0", None):  # sin clip, fuera de la lista o que no es un número
+                self.assertFalse(self.revisor.abrir_clip(ID, malo)["ok"], malo)
+            self.assertFalse(self.revisor.abrir_clip("NO_EXISTE", 0)["ok"])
+            self.assertFalse(self.revisor.abrir_carpeta("NO_EXISTE")["ok"])
+        self.assertEqual([c.args[0] for c in abrir.call_args_list], [clip, self.carpeta])
+
+    def test_rellenar_las_revisiones_de_antes(self):
+        """Las de antes del mapa de muertes no guardaban dónde moriste, y las de antes de la 2.1 la diferencia de oro."""
+        self.app.cuentas[DIANA["puuid"]] = "Diana#DEMO"  # tu cuenta: la que jugó la partida
+        rev = self.revisar()
+        completa = copy.deepcopy(rev)
+        del rev["equipo"], rev["dif_oro"]
+        for m in rev["muertes"]:
+            m.pop("x", None)
+            m.pop("y", None)
+        self.app.cache.kv_set(f"revision:{ID}", rev)
+        for marca in ("relleno_muertes_v1", "relleno_oro_v1"):
+            self.app.cache.kv_set(marca, False)
+        with mock.patch.object(RiotFalso, "linea", side_effect=ErrorRiot("sin cuota")), registro_de("deepprep.revisiones"):
+            self.revisor.rellenar()
+        self.assertFalse(self.app.cache.kv_get("relleno_muertes_v1"))  # sin red no cuenta como hecho
+        self.revisor.rellenar()
+        self.revisor.rellenar_oro()
+        rellena = self.revisor.una(ID)
+        self.assertEqual(rellena["equipo"], completa["equipo"])
+        self.assertEqual([(m["x"], m["y"]) for m in rellena["muertes"]], [(m["x"], m["y"]) for m in completa["muertes"]])
+        self.assertEqual(rellena["dif_oro"], completa["dif_oro"])
+        self.assertTrue(self.app.cache.kv_get("relleno_muertes_v1") and self.app.cache.kv_get("relleno_oro_v1"))
+        with mock.patch.object(RiotFalso, "linea") as linea:  # hecho una vez, no se vuelve a pedir nada
+            self.revisor.rellenar()
+            self.revisor.rellenar_oro()
+        linea.assert_not_called()
+
+    def test_la_referencia_de_una_partida_rara_no_rompe_la_revision(self):
+        self.assertIsNone(self.revisor._referencia({"info": {}}, LINEA, DIANA["puuid"]))
+        self.assertIsNone(self.revisor._referencia(PARTIDA, LINEA, "puuid-de-nadie"))
+
+    def test_desfase(self):
+        self.assertIsNone(revisiones.desfase(None, 1))
+        self.assertIsNone(revisiones.desfase(self.carpeta, None))
+        self.assertIsNone(revisiones.desfase(self.carpeta, 1_000_000))  # sin trozos
+        (self.carpeta / "r01_seg_000.mkv").write_bytes(b"")
+        (self.carpeta / "r02_seg_000.mkv").write_bytes(b"")
+        (self.carpeta / "series.json").write_text(json.dumps({"1": 940, "2": 1300}), encoding="utf-8")
+        # La segunda serie empezó ya jugando (ffmpeg se relanzó): su desfase es negativo.
+        self.assertEqual(revisiones.desfase(self.carpeta, 1_000_000), {1: 60, 2: -300})
+
+
+if __name__ == "__main__":
+    unittest.main()
