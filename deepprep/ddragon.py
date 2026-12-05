@@ -2,9 +2,12 @@
 
 import json
 import logging
+import os
 import re
+import threading
 import urllib.request
 from collections.abc import Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
 from . import config
@@ -43,17 +46,34 @@ def imagen(tipo: str, clave: str, version: str) -> bytes | None:
     if tipo not in URL_IMAGEN or not NOMBRE_SEGURO.match(clave):
         return None
     destino = RUTA_IMAGENES / tipo / (version if tipo == "campeon" else "") / (clave + EXT_IMAGEN[tipo])
-    if destino.is_file():
-        return destino.read_bytes()
+    try:
+        if destino.is_file():
+            return destino.read_bytes()
+    except OSError:
+        pass  # justo la está guardando otro hilo: se baja otra vez
     try:
         pet = urllib.request.Request(URL_IMAGEN[tipo].format(v=version, n=clave), headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(pet, timeout=10) as r:
             datos: bytes = r.read()
     except OSError:
         return None
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_bytes(datos)
-    return datos
+    if datos:
+        _guardar(destino, datos)
+    return datos or None
+
+
+def _guardar(destino: Path, datos: bytes) -> None:
+    """Guarda la imagen entera o nada: primero en un temporal y luego se cambia por la de verdad. Escrita directamente,
+    una que se cortara a medias (la app se cierra, el disco se llena) se quedaba rota en la caché para siempre, porque
+    lo que ya está en disco no se vuelve a bajar. Si no se puede guardar, se sigue sin guardarla."""
+    temporal = destino.with_name(f".{destino.name}.{threading.get_ident()}.tmp")
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        temporal.write_bytes(datos)
+        os.replace(temporal, destino)
+    except OSError as e:
+        logger.warning("No se pudo guardar la imagen %s: %r", destino.name, e)
+        temporal.unlink(missing_ok=True)
 
 
 def _descargar(url: str) -> Any:
