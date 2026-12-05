@@ -45,6 +45,10 @@ SEGUNDOS_SIN_CRECER = 20
 CLASE_JUEGO = "RiotWindowClass"
 # ffmpeg graba por debajo de la prioridad normal: el juego va primero.
 PRIORIDAD_BAJA = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+# Si ffmpeg se corta nada más arrancar estas veces seguidas (una serie de menos de SERIE_CORTA_S), no va a grabar esta
+# partida: se deja, en vez de relanzarlo cada pocos segundos durante toda la partida.
+FALLOS_SEGUIDOS = 5
+SERIE_CORTA_S = 15
 
 # Ajustes de cada codificador, de mejor a peor opción. El de procesador es el del script de coaching.
 CODIFICADORES = {
@@ -470,11 +474,18 @@ def _grabar(cfg: Cfg, espera_min: float, max_min: float, prueba_seg: float) -> N
                 return time.time() - empezo < prueba_seg
             return bool(ventana_juego()) and not stop.exists() and time.time() - empezo < max_min * 60
 
-        # ffmpeg se corta si cambia la resolución: se relanza mientras dure la partida (cada arranque, otra serie).
+        # ffmpeg se corta si cambia la resolución: se relanza mientras dure la partida (cada arranque, otra serie). Pero si
+        # se corta nada más arrancar una y otra vez (la captura de pantalla no va en este PC, el codificador falla...),
+        # no va a grabar: hasta ahora se relanzaba hasta 199 veces, cada pocos segundos, mientras durara la partida.
+        seguidos = 0
         for arranque in range(1, 200):
             if not seguir():
                 break
-            _grabar_serie(_orden_grabacion(ffmpeg, salida, args, carpeta, arranque), carpeta, arranque, log, seguir)
+            dura = _grabar_serie(_orden_grabacion(ffmpeg, salida, args, carpeta, arranque), carpeta, arranque, log, seguir)
+            seguidos = seguidos + 1 if dura < SERIE_CORTA_S and seguir() else 0
+            if seguidos >= FALLOS_SEGUIDOS:
+                log.write(f"ffmpeg se ha cortado nada más arrancar {seguidos} veces seguidas; esta partida no se graba.\n")
+                break
         borradas = [] if prueba_seg else limpiar(base, cfg.get("grabacion_max_gb", 0), actual=carpeta)
         if borradas:
             log.write(f"Borrado por espacio: {', '.join(borradas)}\n")
@@ -532,8 +543,10 @@ def _orden_grabacion(ffmpeg: str, salida: int, args: list[str], carpeta: Path, a
     ]
 
 
-def _grabar_serie(orden: list[str], carpeta: Path, arranque: int, log: IO[str], seguir: Callable[[], bool]) -> None:
-    """Graba una serie de trozos hasta que ffmpeg se corte o ya no haya que seguir (y entonces lo cierra bien)."""
+def _grabar_serie(orden: list[str], carpeta: Path, arranque: int, log: IO[str], seguir: Callable[[], bool]) -> float:
+    """Graba una serie de trozos hasta que ffmpeg se corte o ya no haya que seguir (y entonces lo cierra bien).
+
+    Devuelve cuántos segundos ha durado la serie."""
     cuando = time.time()
     p = subprocess.Popen(
         orden, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log, creationflags=SIN_VENTANA | PRIORIDAD_BAJA
@@ -551,4 +564,6 @@ def _grabar_serie(orden: list[str], carpeta: Path, arranque: int, log: IO[str], 
                 p.kill()
             break
         time.sleep(2)
+    dura = time.time() - cuando
     time.sleep(3)
+    return dura

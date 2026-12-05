@@ -18,6 +18,42 @@ from deepprep.base_duelos import BaseDuelos
 from tests import registro_de
 
 
+class ProcesoDeGrabacion(unittest.TestCase):
+    """El proceso que graba (deepprep --grabar), con ffmpeg de mentira: cuándo relanza ffmpeg y cuándo lo deja."""
+
+    def grabar(self, duraciones):
+        series: list[int] = []
+
+        def serie(orden, carpeta, arranque, log, seguir):
+            series.append(arranque)
+            return duraciones[len(series) - 1] if len(series) <= len(duraciones) else 1.0
+
+        with tempfile.TemporaryDirectory() as d:
+            for parche in (
+                mock.patch.object(g, "RUTA_LOG", Path(d) / "grabacion.log"),
+                mock.patch.object(g, "carpeta_base", return_value=Path(d) / "LoL-coach"),
+                mock.patch.object(g, "buscar_ffmpeg", return_value="ffmpeg.exe"),
+                mock.patch.object(g, "elegir_codificador", return_value=("procesador", g.CPU)),
+                mock.patch.object(g, "salida_del_juego", return_value=0),
+                mock.patch.object(g, "_grabar_serie", side_effect=serie),
+            ):
+                self.enterContext(parche)
+            g._grabar({}, espera_min=5, max_min=100, prueba_seg=3600)
+            return series, (Path(d) / "grabacion.log").read_text(encoding="utf-8")
+
+    def test_si_ffmpeg_se_corta_nada_mas_arrancar_lo_deja(self):
+        series, log = self.grabar([1.0] * 10)
+        self.assertEqual(series, [1, 2, 3, 4, 5])
+        self.assertIn("5 veces seguidas; esta partida no se graba", log)
+        self.assertIn("TERMINADO", log)
+
+    def test_un_corte_a_media_partida_no_cuenta(self):
+        # Una serie larga (p. ej. hasta que cambió la resolución) vuelve a contar desde cero.
+        series, log = self.grabar([1.0, 1.0, 1.0, 1.0, 600.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+        self.assertEqual(len(series), 10)
+        self.assertIn("GRABANDO en", log)
+
+
 class Limpieza(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
