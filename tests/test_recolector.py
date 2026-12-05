@@ -1,0 +1,210 @@
+"""El recolector de duelos de Master+ con una API de Riot de mentira: a quién mira, qué guarda y qué marca como visto.
+
+La partida es la real anonimizada de tests/datos: Diana (131) de jungla contra Maestro Yi (11), puuid-demo-07 y -02.
+"""
+
+import copy
+import gzip
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from deepprep import recolector as rec
+from deepprep.base_duelos import BaseDuelos
+from deepprep.riot import ClaveInvalida, ErrorRiot
+from tests import registro_de
+
+DATOS = Path(__file__).parent / "datos"
+
+
+def cargar(nombre: str) -> Any:
+    with gzip.open(DATOS / nombre, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+PARTIDA, LINEA = cargar("partida.json.gz"), cargar("linea.json.gz")
+ID = PARTIDA["metadata"]["matchId"]
+DIANA, YI = "puuid-demo-07", "puuid-demo-02"
+
+
+class Riot:
+    """La API de Riot de una región: unas ligas de Master+, el historial de cada jugador y sus partidas."""
+
+    def __init__(self, region: str = "europe", plataforma: str = "euw1") -> None:
+        self.region = f"{region}.api.riotgames.com"
+        self.plataforma = f"{plataforma}.api.riotgames.com"
+        self.ligas = {"challengerleagues": [YI], "grandmasterleagues": [], "masterleagues": ["puuid-master"]}
+        self.historial: dict[str, list[str]] = {YI: [ID], DIANA: [ID], "puuid-master": ["OTRA"]}
+        self.partidas = {ID: copy.deepcopy(PARTIDA), "OTRA": self.otra()}
+        self.lineas = {ID: LINEA}
+        self.pedidas: list[str] = []
+
+    @staticmethod
+    def otra() -> Any:
+        """Una partida sin nadie de tu pool (todos con otros campeones)."""
+        p = copy.deepcopy(PARTIDA)
+        p["metadata"]["matchId"] = "OTRA"
+        for x in p["info"]["participants"]:
+            x["championId"] = 1
+        return p
+
+    def liga_de_elite(self, liga, fondo=False, cancelada=None):
+        return {"entries": [{"puuid": p} for p in self.ligas[liga]]}
+
+    def ids_partidas(self, puuid, cola=None, n=20, desde=None, fondo=False, **kw):
+        return self.historial.get(puuid, [])
+
+    def partida(self, id_, fondo=False, cancelada=None):
+        self.pedidas.append(id_)
+        return copy.deepcopy(self.partidas.get(id_))
+
+    def linea(self, id_, fondo=False, cancelada=None):
+        self.pedidas.append(f"{id_}/linea")
+        return self.lineas.get(id_)
+
+
+class Recogida(unittest.TestCase):
+    def setUp(self):
+        self.base = BaseDuelos(":memory:")
+        self.addCleanup(self.base.cerrar)
+        self.pool = [(131, "JUNGLE")]
+        self.mias: list[Any] = []
+        self.refs: list[Any] = []
+        self.r = rec.Recolector(
+            self.base,
+            str,
+            set(),
+            pool=lambda: self.pool,
+            mis_partidas=lambda: self.mias,
+            mis_puuids=lambda: {"puuid-yo"},
+            cuota_libre=lambda: True,
+            referencias=lambda: self.refs,
+        )
+        self.riot = Riot()
+        self.cliente: Any = self.riot
+
+    def test_una_vuelta_por_master(self):
+        """De cada jugador de Master+ mira sus partidas recientes. Si sale alguien con un campeón de tu pool, guarda su
+        duelo y sigue a ese jugador; lo que no sirve queda como visto, para no pedirlo otra vez."""
+        self.r._vuelta(self.cliente, propia=False)
+        self.assertEqual({r["_p"] for r in self.base.duelo(131, "JUNGLE", 11)}, {DIANA})  # solo lo de tu pool
+        self.assertEqual(self.base.duelo(11, "JUNGLE", 131), [])
+        self.assertEqual(self.r.estado["nuevas"], 1)
+        self.assertTrue(self.base.vista(ID) and self.base.vista("OTRA"))
+        self.assertEqual(self.riot.pedidas.count(ID), 1)  # la de Diana, que la sigue, ya estaba vista
+        self.assertEqual(self.base.niveles(), {YI: "CHALLENGER", "puuid-master": "MASTER"})
+        self.assertEqual(self.base.resumen(), {"partidas": 1, "miradas": 2})
+
+    def test_las_ligas_de_master_valen_un_dia(self):
+        self.assertEqual(sorted(self.r._semillas(self.cliente, propia=False)), sorted([YI, "puuid-master"]))
+        self.riot.ligas["masterleagues"] = ["otro"]
+        self.assertNotIn("otro", self.r._semillas(self.cliente, propia=False))
+
+    def test_sin_pool_espera(self):
+        self.pool = []
+        with mock.patch.object(self.r.parar, "wait", side_effect=lambda s: self.r.parar.set()):
+            self.r._vuelta(self.cliente, propia=False)
+        self.assertEqual(self.riot.pedidas, [])
+
+    def test_una_partida_corta_no_sirve(self):
+        self.riot.partidas[ID]["info"]["gameDuration"] = 14 * 60
+        self.r._vuelta(self.cliente, propia=False)
+        self.assertTrue(self.base.vista(ID))
+        self.assertEqual(self.base.duelo(131, "JUNGLE", 11), [])
+        self.assertNotIn(f"{ID}/linea", self.riot.pedidas)  # ni se pide la línea de tiempo, que es lo caro
+
+    def test_tus_partidas_primero_y_solo_tu_duelo(self):
+        self.mias = [
+            {"id": ID, "remake": False, "jug": [{"puuid": "puuid-yo", "campeon": 131, "pos": "JUNGLE"}]},
+            {"id": "REMAKE", "remake": True, "jug": [{"puuid": "puuid-yo", "campeon": 131, "pos": "JUNGLE"}]},
+            {"id": "OTRO_CAMPEON", "remake": False, "jug": [{"puuid": "puuid-yo", "campeon": 11, "pos": "JUNGLE"}]},
+        ]
+        self.riot.partidas[ID]["info"]["participants"][6]["puuid"] = "puuid-yo"  # Diana eres tú
+        self.r._mias(self.cliente)
+        self.assertEqual([r["_p"] for r in self.base.duelo(131, "JUNGLE", 11)], ["puuid-yo"])
+        self.assertEqual(self.riot.pedidas, [ID, f"{ID}/linea"])
+
+    def test_tus_referencias_cada_seis_horas(self):
+        self.refs = [{"puuid": YI, "region": "europe", "campeon": 11}, {"puuid": "de-corea", "region": "asia", "campeon": None}]
+        self.pool = []  # lo de las referencias se guarda aunque no sea de tu pool
+        self.r._referencias(self.cliente, propia=False)
+        self.assertEqual([r["_p"] for r in self.base.duelo(11, "JUNGLE", 131)], [YI])
+        self.assertEqual(self.base.kv_get(f"ref_al_dia:{YI}"), 1)
+        self.assertIsNone(self.base.kv_get("ref_al_dia:de-corea"))  # de otra región: la mira su recolector
+        self.riot.pedidas.clear()
+        self.r._referencias(self.cliente, propia=False)
+        self.assertEqual(self.riot.pedidas, [])  # al día
+
+    def test_de_tu_referencia_solo_con_su_campeon(self):
+        self.refs = [{"puuid": YI, "region": "europe", "campeon": 64}]
+        self.r._referencias(self.cliente, propia=False)
+        self.assertTrue(self.base.vista(ID))
+        self.assertEqual(self.base.duelo(11, "JUNGLE", 131), [])
+
+    def test_los_fallos_no_paran_la_recogida(self):
+        """Clave rechazada, Riot caído o un fallo raro: se apunta, se espera y se sigue (aquí, se para al esperar)."""
+        errores = []
+        for error, espera in ((ClaveInvalida("caducada"), 300), (ErrorRiot("503"), 30), (KeyError("info"), 60)):
+            r = rec.Recolector(self.base, str, set(), pool=lambda: self.pool)
+            with (
+                mock.patch.object(r, "_vuelta", side_effect=error),
+                mock.patch.object(r.parar, "wait", side_effect=lambda s, r=r: r.parar.set()) as esperar,
+                registro_de("deepprep.recolector"),
+            ):
+                r._bucle(self.cliente, propia=False)
+            esperar.assert_called_once_with(espera)
+            errores.append(r.estado["error"])
+        self.assertEqual(errores, ["caducada", "", ""])  # la clave rechazada se enseña en Ajustes
+
+    def test_tu_region_espera_a_que_el_panel_no_necesite_la_cuota(self):
+        libre = iter([False])
+        r = rec.Recolector(self.base, str, set(), pool=lambda: self.pool, cuota_libre=lambda: next(libre, True))
+        with (
+            mock.patch.object(r, "_vuelta", side_effect=lambda *a: r.parar.set()) as vuelta,
+            mock.patch.object(r.parar, "wait") as esperar,
+        ):
+            r._bucle(self.cliente, propia=True)
+        esperar.assert_called_once_with(30)
+        vuelta.assert_called_once()
+
+    def test_solo_un_recolector_a_la_vez(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(rec, "RUTA_CERROJO", Path(d) / "recolector.lock"):
+            uno = rec.Recolector(self.base, str, set(), pool=list)
+            otro = rec.Recolector(self.base, str, set(), pool=list)
+            try:
+                self.assertTrue(uno.arrancar())
+                with registro_de("deepprep.recolector") as log:
+                    self.assertFalse(otro.arrancar())
+                self.assertIn("Ya hay otro recolector", log.getvalue())
+            finally:
+                uno.parar.set()
+                if uno._cerrojo:
+                    uno._cerrojo.close()
+
+    def test_la_limpieza_se_reintenta_si_falla(self):
+        r = rec.Recolector(self.base, str, set(), pool=lambda: self.pool)
+        esperas: list[float] = []
+
+        def esperar(s):
+            esperas.append(s)
+            if len(esperas) == 2:
+                r.parar.set()
+
+        with (
+            mock.patch.object(r, "limpiar", side_effect=[OSError("disco lleno"), False]),
+            mock.patch.object(r.parar, "wait", side_effect=esperar),
+            registro_de("deepprep.recolector"),
+        ):
+            r._limpieza()
+        self.assertEqual(esperas, [rec.CADA_LIMPIEZA_S, rec.REINTENTO_LIMPIEZA_S])
+
+    def test_de_fuera(self):
+        self.assertEqual([p for p, _ in rec.de_fuera("europe")], ["kr", "na1", "vn2"])
+        self.assertEqual(len(rec.de_fuera("ninguna")), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
