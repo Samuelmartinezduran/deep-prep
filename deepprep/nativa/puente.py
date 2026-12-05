@@ -304,11 +304,3 @@ class ImagenesDdragon(QQuickAsyncImageProvider):
         guardarse en la carpeta de datos después de borrarla (la de la demo, al salir)."""
         self._hilos.clear()
         self._hilos.waitForDone(espera_ms)
-
-
-def precargar(urls: Sequence[str], version: str) -> None:
-    """Baja a la caché las imágenes que se van a ver, antes de abrir la ventana (para las capturas)."""
-    for u in urls:
-        tipo, _, clave = u.removeprefix("image://ddragon/").partition("/")
-        if tipo and clave:
-            ddragon.imagen(tipo, clave, version)

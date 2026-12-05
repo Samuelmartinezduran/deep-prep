@@ -148,18 +148,8 @@ class Controlador:
 # --- Windows ------------------------------------------------------------------------------------
 # user32 de Windows (fuera de Windows, None: así el módulo se puede importar para probar Controlador).
 _u32: Any = ctypes.windll.user32 if hasattr(ctypes, "windll") else None
-GWL_EXSTYLE = -20
-WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x20, 0x80, 0x80000, 0x8000000
-SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x1, 0x2, 0x10, 0x40
-SW_HIDE, SW_SHOWNOACTIVATE = 0, 4
-LWA_ALPHA = 0x2
-HWND_TOPMOST = wt.HWND(-1)
 
 if _u32:
-    _u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
-    _u32.GetWindowLongPtrW.argtypes = [wt.HWND, ctypes.c_int]
-    _u32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-    _u32.SetWindowLongPtrW.argtypes = [wt.HWND, ctypes.c_int, ctypes.c_ssize_t]
     _u32.FindWindowW.restype = wt.HWND
     _u32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
     _u32.GetForegroundWindow.restype = wt.HWND
@@ -194,34 +184,3 @@ def juego_delante_win32() -> bool:
         return False
     juego, delante = _u32.FindWindowW(CLASE_JUEGO, None), _u32.GetForegroundWindow()
     return bool(juego and delante) and (delante == juego or _proceso(delante) == _proceso(juego))
-
-
-class VentanaWin32:
-    """Ventana de Windows ya creada (la del overlay): siempre encima, sin foco, transparente al ratón."""
-
-    def __init__(self, hwnd: int, ancho: int, alto: int, opacidad: float) -> None:
-        self.hwnd = wt.HWND(hwnd)
-        self.ancho, self.alto = ancho, alto
-        ex = _u32.GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE)
-        _u32.SetWindowLongPtrW(
-            self.hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-        )
-        self.opacidad(opacidad)
-
-    def opacidad(self, valor: float) -> None:
-        _u32.SetLayeredWindowAttributes(self.hwnd, 0, max(60, min(255, int(255 * valor))), LWA_ALPHA)
-
-    def _colocar(self) -> None:
-        # Centrada sobre el juego, algo por debajo del borde de arriba (deja ver el marcador del juego).
-        juego = rect_del_juego() or (0, 0, _u32.GetSystemMetrics(0), _u32.GetSystemMetrics(1))
-        x = juego[0] + (juego[2] - self.ancho) // 2
-        y = juego[1] + max(0, int(juego[3] * 0.07))
-        _u32.SetWindowPos(self.hwnd, HWND_TOPMOST, x, y, self.ancho, self.alto, SWP_NOACTIVATE)
-
-    def mostrar(self) -> None:
-        self._colocar()
-        _u32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
-        _u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
-
-    def ocultar(self) -> None:
-        _u32.ShowWindow(self.hwnd, SW_HIDE)

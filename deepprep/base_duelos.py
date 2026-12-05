@@ -200,11 +200,6 @@ class BaseDuelos(BaseSQLite):
             ).fetchall()
         return [desempaquetar(d) for (d,) in filas]
 
-    def cuantos(self, a: int, pos: str) -> dict[int, int]:
-        """Partidas guardadas de ese campeón en esa posición, por rival."""
-        with self._lock:
-            return dict(self._db.execute("SELECT b, COUNT(*) FROM reg WHERE a=? AND pos=? GROUP BY b", (a, pos)).fetchall())
-
     def resumen(self) -> dict[str, int]:
         with self._lock:
             partidas = self._db.execute("SELECT COUNT(*) FROM vista WHERE util=1").fetchone()[0]

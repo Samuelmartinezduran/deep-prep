@@ -601,8 +601,6 @@ class AjustesYDemo(unittest.TestCase):
     def test_escenas_de_la_demo(self):
         self.assertEqual([e["id"] for e in vistas.ESCENAS], ["seleccion", "carga", "juego", "revisiones", "ajustes"])
         self.assertEqual([e["id"] for e in vistas.ESCENAS if e["overlay"]], ["carga", "juego"])
-        self.assertEqual(vistas.escena_actual({"escena": "juego"}, "partida"), "juego")
-        self.assertEqual(vistas.escena_actual({"escena": "juego"}, "ajustes"), "ajustes")
 
 
 class Interfaz(unittest.TestCase):
@@ -849,7 +847,7 @@ class VentanasConQt(unittest.TestCase):
         self.assertTrue(flotante.isVisible())
         self.assertAlmostEqual(flotante.opacity(), 0.5, places=2)
         self.assertEqual((flotante.width(), flotante.height()), (ANCHO_OVERLAY, ALTO_OVERLAY))
-        w.opacidad(0.0)  # nunca del todo invisible: como mínimo, la de overlay.VentanaWin32
+        w.opacidad(0.0)  # nunca del todo invisible: como mínimo, 60/255 (la de la ventana de Win32 de la 2.0)
         w.ocultar()
         self.esperar(100)
         self.assertFalse(flotante.isVisible())

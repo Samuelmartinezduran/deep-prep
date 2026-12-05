@@ -1242,11 +1242,6 @@ ESCENAS: list[Json] = [
 ]
 
 
-def escena_actual(demo: Mapping[str, Any], vista: str) -> str:
-    """La escena que se está viendo: la pestaña abierta o, en Partida, la de la partida de ejemplo."""
-    return str(demo.get("escena", "")) if vista == "partida" else vista
-
-
 # --- lo común a todas las pestañas --------------------------------------------------------------------------
 def comun(e: Mapping[str, Any]) -> Json:
     """Barra lateral (estado, cuenta, consultas a Riot, grabación), aviso de la clave y de la versión nueva."""
