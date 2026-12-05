@@ -99,6 +99,9 @@ class Cliente:
         try:
             with urllib.request.urlopen(pet, timeout=3, context=self._ssl) as resp:
                 return json.loads(resp.read() or b"null")
+        except urllib.error.HTTPError as e:  # p. ej. 404 de la selección fuera de ella: lleva la conexión abierta
+            e.close()
+            return None
         except (urllib.error.URLError, OSError, ValueError):
             return None
 
@@ -124,6 +127,9 @@ class Cliente:
         try:
             with urllib.request.urlopen("https://127.0.0.1:2999/liveclientdata/gamestats", timeout=1, context=self._ssl) as resp:
                 datos = json.loads(resp.read() or b"null")
+        except urllib.error.HTTPError as e:
+            e.close()
+            return None
         except (urllib.error.URLError, OSError, ValueError):
             return None
         t = datos.get("gameTime") if isinstance(datos, dict) else None
