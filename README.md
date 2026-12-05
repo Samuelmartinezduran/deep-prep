@@ -35,7 +35,7 @@ Una ventana aparte, encima del juego, que deja pasar los clics y no coge el foco
 
 ### 3. Después de la partida
 
-Graba cada partida en la Grieta y, cuando Riot la publica, la revisa: la diferencia de oro entre los equipos minuto a minuto, con los objetivos y tus muertes encima; cada muerte con quién la causó, dónde y si costó un objetivo; oro, CS y experiencia contra tu rival al 10 y al 15; qué acertó y qué falló el panel; los LP ganados o perdidos, y un clip de cada muerte (20 s antes y 4 s después) recortado de la grabación. Con las revisiones salen tus tendencias de la temporada (por hora, por duración y después de ganar o de perder) y un mapa de dónde mueres, con las muertes de la partida que estás viendo en violeta.
+Graba cada partida en la Grieta y, cuando Riot la publica, la revisa: la diferencia de oro entre los equipos minuto a minuto, con los objetivos y tus muertes encima; cada muerte con quién la causó, dónde y si costó un objetivo; oro, CS y experiencia contra tu rival al 10 y al 15; qué acertó y qué falló el panel; los LP ganados o perdidos, y un clip de cada muerte (20 s antes y 4 s después) recortado de la grabación. La partida entera se ve en el reproductor de la app, en el reloj de la partida, con tus muertes y los objetivos marcados en la barra de tiempo; desde la revisión, cada muerte se abre 15 s antes. La pestaña Grabaciones dice cuánto ocupan frente al tope, y al pasarlo las más viejas pierden el vídeo entero pero conservan su revisión y sus clips. Con las revisiones salen tus tendencias de la temporada (por hora, por duración y después de ganar o de perder) y un mapa de dónde mueres, con las muertes de la partida que estás viendo en violeta.
 
 ![Revisiones: tus tendencias, el mapa de dónde mueres con las muertes de la partida elegida en violeta y la revisión de una derrota con la diferencia de oro minuto a minuto](docs/img/revision.png)
 
@@ -86,6 +86,7 @@ El recorte se hace en un solo sitio del backend (`app.para_el_modo`), antes de e
 - **SQLite con JSON comprimido.** Una partida terminada no cambia: se guarda para siempre, reducida a lo que se usa (de los ~850 KB de una línea de tiempo quedan posiciones y oro por minuto hasta el 15, kills y objetivos) y comprimida con zlib. Solo van en columnas los campos por los que se busca.
 - **Base de duelos propia.** Un recolector recorre las ligas Challenger, Gran Maestro y Master de cuatro regiones con tu clave y guarda los duelos de tu pool de los últimos 45 días; lo más viejo se borra solo. No hay servidor del autor por medio.
 - **Grabación en un proceso aparte.** ffmpeg captura la pantalla con DXGI (`ddagrab`), con NVENC, AMF, QSV o `libx264`, en trozos MKV de 5 minutos que se pueden leer aunque se corte la grabación. Los clips se recortan después, a prioridad mínima.
+- **Reproductor sin juntar archivos.** Qt Multimedia, con Media Foundation de Windows, encadena los trozos como un solo vídeo y salta los huecos entre series; nada se copia ni se recodifica.
 - **Actualizador propio.** PyInstaller y GitHub Releases, con huella SHA-256. Las copias de Porofesor 1.0.x se pasan solas a Deep Prep con una versión puente que muda datos, carpeta y accesos directos.
 
 Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
@@ -104,7 +105,7 @@ Medido el 14 de noviembre de 2026 sobre la rama `interfaz-nativa` (la 2.1.0):
 | Lint y formato | ruff, 0 avisos | `ruff check .` y `ruff format --check .` |
 | CI | GitHub Actions: Windows con Python 3.14 (formato, lint, tipos, pruebas y cobertura) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
-Las pruebas usan falsos de la API de Riot, del cliente del LoL y del grabador, y bases SQLite en memoria; `test_partida_propia_de_principio_a_fin` recorre el vigía desde la sala hasta el final de la partida. `tests/test_nativa.py` carga la interfaz entera sin pantalla (Qt en «offscreen»), con todas las escenas de la demo, jugando de mid y en ARAM, y falla si Qt da un solo aviso. Antes de reordenar el código se fijó con pruebas de caracterización lo que salía de las funciones grandes, y con esa red se partió la clase `App` (unas 1 000 líneas) en piezas y ninguna función pasa de 50 líneas. La lógica pura pasa del 93 % de cobertura (`analisis` 93,3 %, `duelos` 94,1 %, `revision` 97,3 %, `nativa/vistas` 93,3 %); lo que habla con Windows o con la red se queda por debajo (`lcu` 18,5 %, `grabacion` 36,9 %, `nativa/marco` 50,2 %) y se prueba a mano con el cliente real.
+Las pruebas usan falsos de la API de Riot, del cliente del LoL y del grabador, y bases SQLite en memoria; `test_partida_propia_de_principio_a_fin` recorre el vigía desde la sala hasta el final de la partida. `tests/test_nativa.py` carga la interfaz entera sin pantalla (Qt en «offscreen»), con todas las escenas de la demo, jugando de mid y en ARAM y con el reproductor encadenando dos vídeos de verdad, y falla si Qt da un solo aviso. Antes de reordenar el código se fijó con pruebas de caracterización lo que salía de las funciones grandes, y con esa red se partió la clase `App` (unas 1 000 líneas) en piezas y ninguna función pasa de 50 líneas. La lógica pura pasa del 93 % de cobertura (`analisis` 93,3 %, `duelos` 94,1 %, `revision` 97,3 %, `nativa/vistas` 94,0 %, `grabaciones` 90,1 %); lo que habla con Windows o con la red se queda por debajo (`lcu` 18,5 %, `grabacion` 48,0 %, `nativa/marco` 50,2 %) y se prueba a mano con el cliente real.
 
 ## Estructura del repositorio
 
@@ -118,6 +119,7 @@ deep-prep/
 │   ├── riot.py, lcu.py    API de Riot con su limitador y cliente del LoL
 │   ├── cache.py, ...      SQLite, configuración, Data Dragon
 │   ├── overlay.py, grabacion.py, clips.py   Windows: overlay, grabación y recortes
+│   ├── grabaciones.py     tus partidas grabadas: lista, tope de espacio y lo que necesita el reproductor
 │   ├── servidor.py        canal de control en 127.0.0.1 (otra copia, el instalador)
 │   ├── demo/              modo demo: AppDemo y la partida de ejemplo en JSON
 │   ├── nativa/            interfaz con Qt Quick: vistas.py (lo que se escribe), puente.py, ventanas.py, marco.py y qml/
@@ -160,7 +162,7 @@ La clave de Riot se pega en el panel la primera vez (se pide gratis en [develope
 
 ## Historia
 
-Empezó como **Porofesor**, una app que el autor hizo para uso propio y de unos amigos. La 1.0.0 (14 de octubre de 2026) traía el panel de partida, los duelos de Master+, las revisiones, la grabación y el actualizador; la 1.0.1 (29 de octubre) rehízo la interfaz y añadió tu pool en la selección de campeón, el mapa del jungla rival y los clips de cada muerte, y la 1.0.2 (el mismo día) arregló el actualizador. Para publicar el código pasó a llamarse **Deep Prep** (2.0.0, 6 de noviembre de 2026) y se rehízo por dentro sin cambiar lo que ve el jugador: de 99 pruebas a 208, tipos, registro con `logging`, el panel en módulos, CI y el modo demo. Las copias de Porofesor se actualizan solas a Deep Prep y se llevan sus datos. La 2.1.0 cambia el panel web por una interfaz nativa con Qt Quick, con menos de la mitad de memoria, y deja de ser solo para junglas: tu rol, tu rival de línea y en qué modos de juego sale el panel. El detalle, en el [CHANGELOG](CHANGELOG.md).
+Empezó como **Porofesor**, una app que el autor hizo para uso propio y de unos amigos. La 1.0.0 (14 de octubre de 2026) traía el panel de partida, los duelos de Master+, las revisiones, la grabación y el actualizador; la 1.0.1 (29 de octubre) rehízo la interfaz y añadió tu pool en la selección de campeón, el mapa del jungla rival y los clips de cada muerte, y la 1.0.2 (el mismo día) arregló el actualizador. Para publicar el código pasó a llamarse **Deep Prep** (2.0.0, 6 de noviembre de 2026) y se rehízo por dentro sin cambiar lo que ve el jugador: de 99 pruebas a 208, tipos, registro con `logging`, el panel en módulos, CI y el modo demo. Las copias de Porofesor se actualizan solas a Deep Prep y se llevan sus datos. La 2.1.0 cambia el panel web por una interfaz nativa con Qt Quick, con menos de la mitad de memoria, y deja de ser solo para junglas: tu rol, tu rival de línea y en qué modos de juego sale el panel. La 2.2.0 trae el reproductor de las partidas grabadas y un tope de espacio que ya no se puede quitar. El detalle, en el [CHANGELOG](CHANGELOG.md).
 
 Hecho por Samuel Martínez Durán ([Samuelmartinezduran](https://github.com/Samuelmartinezduran) en GitHub).
 

@@ -39,7 +39,7 @@ Pon el LoL en **ventana sin bordes**: Opciones → Vídeo → Modo de ventana �
 
 ## Grabaciones
 
-Cada partida en la Grieta se graba en **Vídeos\LoL-coach** (unos 2 GB por partida). Al pasar de 50 GB se borran las más viejas; en Ajustes puedes cambiar el límite, grabar con la gráfica o el procesador, o apagar la grabación.
+Cada partida en la Grieta se graba en **Vídeos\LoL-coach** (unos 2-3 GB por partida). Se ven enteras en la pestaña **Grabaciones**, y desde la revisión se abre cada muerte un poco antes de que pase. Al pasar de 50 GB, las partidas más viejas pierden el vídeo entero, pero su revisión y los clips de tus muertes se quedan. En Ajustes puedes cambiar el límite (de 5 GB en adelante), grabar con la gráfica o el procesador, o apagar la grabación.
 
 ## ¿Cumple las normas de Riot?
 

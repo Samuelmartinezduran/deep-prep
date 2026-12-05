@@ -301,7 +301,8 @@ class AppDemo:
         return {"lista": lista, "tendencias": self._tendencias, "muertes": rv.mapa_muertes(revisiones)}
 
     def revision(self, id_: str) -> Revision | None:
-        return self._revisiones.get(id_)
+        rev = self._revisiones.get(id_)
+        return dict(rev, video="") if rev else None  # en la demo no hay vídeos que ver
 
     def ajustes(self) -> Json:
         return self._ajustes.leer()
@@ -323,6 +324,19 @@ class AppDemo:
         return {"ok": False, "error": SIN_GRABACIONES}
 
     def abrir_clip(self, id_: str, i: Any) -> Resultado:
+        return {"ok": False, "error": SIN_GRABACIONES}
+
+    def lista_grabaciones(self) -> Json:
+        uso = {"total": 0, "video": 0, "partidas": 0, "con_video": 0}
+        return {"lista": [], "uso": uso, "max_gb": self.cfg.get("grabacion_max_gb"), "grabar": False, "demo": True}
+
+    def video(self, nombre: str) -> Json:
+        return {"ok": False, "error": SIN_GRABACIONES}
+
+    def borrar_video(self, nombre: str) -> Resultado:
+        return {"ok": False, "error": SIN_GRABACIONES}
+
+    def abrir_grabacion(self, nombre: str) -> Resultado:
         return {"ok": False, "error": SIN_GRABACIONES}
 
     def salir(self) -> Resultado:

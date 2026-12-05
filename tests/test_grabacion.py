@@ -19,21 +19,60 @@ from tests import registro_de
 
 
 class Limpieza(unittest.TestCase):
-    def test_borra_las_mas_viejas_hasta_caber(self):
-        with tempfile.TemporaryDirectory() as d:
-            base = Path(d)
-            for i, nombre in enumerate(["2026-10-01_partida1", "2026-10-02_partida1", "2026-10-03_partida1"]):
-                c = base / nombre
-                c.mkdir()
-                (c / "r01_seg_000.mkv").write_bytes(b"x" * 1024)
-                os.utime(c, (time.time() - 1000 + i, time.time() - 1000 + i))
-            otra = base / "mis cosas"
-            otra.mkdir()  # lo que no es una partida grabada no se toca
-            actual = base / "2026-10-03_partida1"
-            borradas = g.limpiar(base, 2048 / 1024**3, actual=actual)
-            self.assertEqual(borradas, ["2026-10-01_partida1"])
-            self.assertTrue(actual.is_dir() and otra.is_dir())
-            self.assertEqual(g.limpiar(base, 0), [])  # 0 = no borrar nunca
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.base = Path(d.name)
+
+    def partida(self, nombre, video=1024, clips=0):
+        """Una partida grabada: su vídeo (un trozo de video bytes), su revisión y, si clips, un clip de ese tamaño."""
+        c = self.base / nombre
+        c.mkdir()
+        if video:
+            (c / "r01_seg_000.mkv").write_bytes(b"x" * video)
+        (c / "revision.json").write_text('{"id": "EUW1_1"}', encoding="utf-8")
+        if clips:
+            (c / "muertes").mkdir()
+            (c / "muertes" / "01_3-16.mp4").write_bytes(b"x" * clips)
+        return c
+
+    def test_primero_el_video_de_las_mas_viejas_y_se_quedan_la_revision_y_los_clips(self):
+        viejas = [self.partida(f"2026-10-0{i}_partida1", clips=10) for i in (1, 2, 3)]
+        anterior, actual = self.partida("2026-10-04_partida1"), self.partida("2026-10-04_partida2")
+        otra = self.base / "mis cosas"
+        otra.mkdir()  # lo que no es una partida grabada no se toca
+        # 5 partidas de 1 KB (más la revisión y los clips): con 3,2 KB de tope, fuera el vídeo de las dos más viejas.
+        hecho = g.limpiar(self.base, 3.2 * 1024 / 1024**3, actual=actual)
+        self.assertEqual(hecho, ["2026-10-01_partida1 (el vídeo)", "2026-10-02_partida1 (el vídeo)"])
+        for c in viejas[:2]:
+            self.assertEqual(g.trozos(c), [])
+            self.assertTrue((c / "revision.json").is_file() and (c / "muertes" / "01_3-16.mp4").is_file())
+        self.assertEqual(len(g.trozos(viejas[2])), 1)
+        self.assertTrue(otra.is_dir() and g.trozos(anterior) and g.trozos(actual))
+
+    def test_si_no_basta_carpetas_enteras_pero_nunca_la_actual_ni_la_anterior(self):
+        vieja = self.partida("2026-10-01_partida1", video=0, clips=4096)  # ya sin vídeo, con muchos clips
+        anterior, actual = self.partida("2026-10-01_partida2"), self.partida("2026-10-01_partida3")
+        self.assertEqual(g.limpiar(self.base, 1 / 1024**3, actual=actual), ["2026-10-01_partida1 (entera)"])
+        self.assertFalse(vieja.exists())
+        self.assertTrue(g.trozos(anterior) and g.trozos(actual))  # aunque siga sin caber
+        self.assertEqual(g.limpiar(self.base, 0), [])  # sin tope (configuraciones de antes de la 2.2), nada
+
+    def test_por_el_nombre_y_no_por_la_fecha_de_la_carpeta(self):
+        # El 30/11 se borraron vídeos a mano y todas las carpetas quedaron con la misma fecha: manda el nombre.
+        nueva = self.partida("2026-11-30_partida10")
+        vieja = self.partida("2026-11-30_partida9")
+        self.partida("2026-12-01_partida1")
+        os.utime(nueva, (time.time() - 10_000, time.time() - 10_000))
+        self.assertEqual([c.name for c in g.partidas_grabadas(self.base)][:2], [vieja.name, nueva.name])
+        self.assertEqual(g.limpiar(self.base, 2.5 * 1024 / 1024**3), ["2026-11-30_partida9 (el vídeo)"])
+
+    def test_trozos_en_orden_de_serie_y_trozo(self):
+        c = self.partida("2026-10-01_partida1", video=0)
+        for n in ("r02_seg_000.mkv", "r01_seg_010.mkv", "r01_seg_002.mkv", "notas.mkv", "r01_seg_001.mp4"):
+            (c / n).write_bytes(b"x")
+        self.assertEqual([f.name for f in g.trozos(c)], ["r01_seg_002.mkv", "r01_seg_010.mkv", "r02_seg_000.mkv"])
+        self.assertEqual(g.trozos(self.base / "no-existe"), [])
 
     def test_cpu_sin_probar_la_grafica(self):
         self.assertEqual(g.elegir_codificador("ffmpeg-que-no-existe", "cpu"), ("procesador", g.CPU))

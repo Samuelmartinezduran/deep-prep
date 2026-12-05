@@ -176,6 +176,9 @@ class VentanasQt(QObject):
         # La caché de QML de Qt, en la carpeta de datos (si no, iría a %LOCALAPPDATA%\Deep Prep, aparte; en la demo,
         # fuera de su carpeta temporal).
         os.environ.setdefault("QML_DISK_CACHE_PATH", str(CACHE_QT / "qmlcache"))
+        # Los vídeos de las partidas grabadas, con Media Foundation de Windows: el paquete no lleva las bibliotecas de
+        # FFmpeg de Qt (unos 20 MB), y Windows ya lee los .mkv en H.264 que graba la app.
+        os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
         motor = self.motor = QQmlApplicationEngine()
         self._imagenes = ImagenesDdragon(self.app.datos.version)
         motor.addImageProvider("ddragon", self._imagenes)

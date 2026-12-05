@@ -2,6 +2,25 @@
 
 Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [versionado semántico](https://semver.org/lang/es/). Hasta la 1.0.2 la app se llamaba Porofesor.
 
+## [2.2.0] - 2026-12-05
+
+Tus partidas grabadas se ven dentro de la app, enteras y en el reloj de la partida, y las grabaciones tienen tope de verdad.
+
+### Añadido
+
+- Pestaña **Grabaciones**: las partidas con el vídeo entero, la más nueva arriba, con el resultado, el campeón, el KDA, cuándo se jugó, cuánto dura el vídeo y cuánto ocupa. Arriba, lo que ocupan todas frente al tope. En cada una: verla, abrir su carpeta o borrar su vídeo (con un segundo clic para confirmar; la revisión y los clips se quedan). El nombre lleva a su revisión.
+- **Reproductor** dentro de la app (Qt Multimedia, con Media Foundation de Windows). Enseña la partida entera como un solo vídeo, aunque se grabe en trozos de 5 minutos y en varias series si ffmpeg se relanzó a media partida (el hueco entre series se salta). Los tiempos van en el reloj de la partida, el mismo de la revisión, con la pantalla de carga en negativo. En la barra de tiempo están tus muertes (arriba) y los objetivos (abajo), y se salta de una muerte a otra. Pausa, ±10 s, 0,5×, 1× y 2×, y teclado: espacio, ← → (5 s; con Mayús, 30 s) y Esc. Si la ventana se esconde, el vídeo se para.
+- En la revisión, «Ver la partida» y, en cada muerte, «Ver»: el reproductor empieza 15 s antes de morir. Sin el vídeo entero queda el clip, como antes.
+- Ajustes > Grabación dice cuánto ocupan ahora las grabaciones y cuántas tienen el vídeo entero.
+- Cada revisión guarda dónde cae el 0:00 de la partida en cada serie del vídeo (`desfase`). En las de antes se saca, exacto, de dónde cae una de tus muertes en el vídeo.
+
+### Cambiado
+
+- El tope de espacio de las grabaciones ya no se puede quitar: va de 5 GB en adelante (de fábrica, 50). Hasta ahora 0 era «sin límite», y con 2-3 GB por partida las grabaciones llenaban el disco; quien lo tenga en 0 pasa a 50.
+- Al pasar del tope, las partidas más viejas pierden primero el vídeo entero: su revisión y los clips de tus muertes, unos megas, se quedan. Solo si con eso no basta se borran carpetas enteras. Nunca la que se está grabando ni la anterior, que puede estar esperando a sus clips.
+- «Las más viejas» se ordenan por el nombre de la carpeta (`AAAA-MM-DD_partidaN`) y no por su fecha, que cambia al borrar algo dentro.
+- La descarga crece 1 MB (73 MB) y la instalación, 5 MB. De los complementos de Qt (PySide6-Addons) solo va Qt Multimedia con su plugin de Windows; el resto, y el FFmpeg de Qt (unos 20 MB), se quita al empaquetar (`publicar.py`, `quitar_complementos`).
+
 ## [2.1.2] - 2026-11-28
 
 ### Añadido

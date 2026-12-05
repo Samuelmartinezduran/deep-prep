@@ -8,6 +8,7 @@ from .comparador import COMPARAR_CON
 from .config import Configuracion
 from .constantes import MODOS
 from .ddragon import Datos
+from .grabaciones import MIN_GB
 from .overlay import parsear_atajo
 from .tipos import Json, Resultado
 
@@ -75,7 +76,11 @@ def _codificador(valor: Any) -> str:
 
 
 def _max_gb(valor: Any) -> int:
-    return max(0, int(float(valor or 0)))
+    """El tope de espacio de las grabaciones: un número entero de GB, de MIN_GB en adelante (ya no hay «sin límite»)."""
+    gb = int(float(str(valor).replace(",", ".").strip() or 0))
+    if gb < MIN_GB:
+        raise _Rechazo(f"El espacio para las grabaciones va de {MIN_GB} GB en adelante: cada partida ocupa unos 2-3 GB.")
+    return gb
 
 
 def _atajo(valor: Any) -> str:

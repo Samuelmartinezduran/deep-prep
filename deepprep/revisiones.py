@@ -118,6 +118,8 @@ class Revisor:
         rev["referencia"] = self._referencia(crudo, linea, puuid)
         rev["lp"] = self.cambio_lp(puuid, panel, red["cola"])
         rev["carpeta"] = str(carpeta) if carpeta else ""
+        # Con esto el reproductor pone el vídeo en el reloj de la partida (grabaciones.desfase_de).
+        rev["desfase"] = {str(n): d for n, d in desfase_s.items()} if desfase_s else None
         rev["icono"] = self.datos.icono(rev["campeon_id"])
         self.guardar(rev)
         if carpeta:

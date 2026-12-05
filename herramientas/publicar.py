@@ -6,7 +6,7 @@ Uso: py herramientas/publicar.py 2.0.1 "Qué cambia" [--puente]   (sin versión:
 1. Pasa lo mismo que la CI: ruff format --check, ruff check, mypy y las pruebas con cobertura (y su mínimo). Si
    algo falla, no publica. ruff, mypy y coverage salen del entorno de desarrollo si lo hay
    (.venv en el proyecto o ~/.venvs/deep-prep); si no, de este mismo python.
-2. Pone la versión en deepprep/__init__.py y empaqueta con PyInstaller + ffmpeg.
+2. Pone la versión en deepprep/__init__.py y empaqueta con PyInstaller + ffmpeg, sin lo que no se usa de Qt.
 3. Comprime en empaquetado/DeepPrep-X.Y.Z.zip con su huella (.sha256).
 4. Crea la versión en el repositorio público de Deep Prep (código y descargas) y sube los dos archivos.
 5. Con --puente, publica también la misma versión en el repositorio de descargas de Porofesor, del que se
@@ -167,6 +167,16 @@ QT_FUERA = [
 ]
 # El OpenSSL de PySide (para el TLS de Qt, que no se usa): Python trae el suyo.
 QT_FUERA_RAIZ = ["libcrypto-3-x64.dll", "libssl-3-x64.dll"]
+# De los complementos de Qt (PySide6-Addons) solo se usa Qt Multimedia, para el reproductor de las partidas grabadas, y
+# con el plugin de Windows (Media Foundation). Lo demás (Qt Quick 3D, gráficas, mapas, web..., y el FFmpeg de Qt, unos
+# 20 MB) lo arrastra PyInstaller con la carpeta qml y no se usa. Rutas dentro de PySide6; las que acaban en / son carpetas.
+COMPLEMENTOS_DENTRO = (
+    "Qt6Multimedia.dll",
+    "Qt6MultimediaQuick.dll",
+    "QtMultimedia.pyd",
+    "qml/QtMultimedia/",
+    "plugins/multimedia/windowsmediaplugin.dll",
+)
 
 
 def recortar_qt(dist):
@@ -187,6 +197,30 @@ def recortar_qt(dist):
         if ruta.is_file():
             quitado += ruta.stat().st_size
             ruta.unlink()
+    return quitado / 2**20
+
+
+def archivos_complementos(python):
+    """Lo que instala PySide6-Addons en el entorno de ese python: rutas dentro de PySide6, con /."""
+    leer = "import importlib.metadata as m\nfor f in m.files('PySide6-Addons') or []: print(f.as_posix())"
+    r = subprocess.run([python, "-c", leer], capture_output=True, text=True, check=True)
+    return {l.removeprefix("PySide6/") for l in r.stdout.splitlines() if l.startswith("PySide6/")}
+
+
+def quitar_complementos(dist, complementos):
+    """Quita de dist lo de los complementos de Qt que no está en COMPLEMENTOS_DENTRO. Devuelve cuántos MB ha quitado."""
+    pyside = dist / "_internal" / "PySide6"
+    quitado = 0
+    for rel in complementos:
+        if any(rel == d or (d.endswith("/") and rel.startswith(d)) for d in COMPLEMENTOS_DENTRO):
+            continue
+        ruta = pyside / rel
+        if ruta.is_file():
+            quitado += ruta.stat().st_size
+            ruta.unlink()
+    for carpeta in sorted((c for c in pyside.rglob("*") if c.is_dir()), key=lambda c: len(c.parts), reverse=True):
+        if not any(carpeta.iterdir()):
+            carpeta.rmdir()  # las que se han quedado vacías (qml/QtQuick3D...)
     return quitado / 2**20
 
 
@@ -220,6 +254,12 @@ def empaquetar(salida=EMP):
             # Los datos de ejemplo de la demo (DeepPrep.exe --demo), junto a deepprep/demo como en el código.
             "--add-data",
             f"{RAIZ / 'deepprep' / 'demo' / '*.json'};deepprep/demo",
+            # El reproductor de las partidas grabadas solo se usa desde QML (import QtMultimedia): sin esto, PyInstaller
+            # no se lleva el plugin de Windows que lee los vídeos (plugins/multimedia).
+            "--hidden-import",
+            "PySide6.QtMultimedia",
+            "--exclude-module",
+            "PySide6.QtMultimediaWidgets",
             "--exclude-module",
             "tkinter",
             "--distpath",
@@ -235,6 +275,7 @@ def empaquetar(salida=EMP):
     )
     paso("Qt: fuera lo que no se usa")
     print(f"{recortar_qt(dist):.0f} MB menos")
+    print(f"{quitar_complementos(dist, archivos_complementos(python_de_herramientas())):.0f} MB menos de los complementos")
     paso("ffmpeg")
     destino = dist / "ffmpeg"
     destino.mkdir(exist_ok=True)

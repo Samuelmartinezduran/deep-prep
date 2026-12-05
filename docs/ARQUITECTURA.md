@@ -2,7 +2,7 @@
 
 Documento técnico de la versión 2.1.0 (rama `interfaz-nativa`, 8 de noviembre de 2026). Explica cómo está hecha la app y por qué. Las cifras de la sección 5 están medidas ese día sobre esa rama.
 
-Deep Prep es una app de escritorio para Windows que acompaña al jugador de League of Legends antes, durante y después de cada partida. Es un paquete de Python 3.14 (`deepprep`, 40 módulos, unas 10 700 líneas) con la interfaz en Qt Quick (`deepprep/nativa`, 57 archivos de QML con unas 7 000 líneas). La interfaz es su única dependencia de ejecución, PySide6-Essentials 6.12. Lo demás es biblioteca estándar (`urllib`, `sqlite3`, `http.server`, `ctypes`) y un `ffmpeg` que va dentro del paquete para grabar. El panel web de la 2.0 (HTML, CSS y 19 módulos de JavaScript en WebView2, con `pywebview`) se quitó en la 2.1. El código y los textos están en español.
+Deep Prep es una app de escritorio para Windows que acompaña al jugador de League of Legends antes, durante y después de cada partida. Es un paquete de Python 3.14 (`deepprep`, 41 módulos, unas 11 500 líneas) con la interfaz en Qt Quick (`deepprep/nativa`, 59 archivos de QML con unas 7 900 líneas). La interfaz es su única dependencia de ejecución: PySide6 6.12, los módulos esenciales y, de los complementos, solo Qt Multimedia. Lo demás es biblioteca estándar (`urllib`, `sqlite3`, `http.server`, `ctypes`) y un `ffmpeg` que va dentro del paquete para grabar. El panel web de la 2.0 (HTML, CSS y 19 módulos de JavaScript en WebView2, con `pywebview`) se quitó en la 2.1. El código y los textos están en español.
 
 ## 1. Qué hace
 
@@ -92,7 +92,7 @@ El código va por capas, de más estable a más pegado a Windows:
 - **Composición.** `app.py`: `App` recibe sus piezas ya hechas (configuración, caché, datos de campeones, cliente de Riot, cliente del LoL, base de duelos, grabador) y las conecta. `crear_app()` crea las de verdad y las pruebas pasan falsos. Hasta el commit `ed193af` `App` tenía unas 1 000 líneas; ahora delega en `Cuentas`, `Partidas`, `Comparador`, `Ajustes`, `Revisor`, `Sesiones`, `Vigia` y `Seleccion`.
 - **Lógica pura**, sin red ni disco: `analisis.py`, `duelos.py`, `revision.py`. Es donde está el valor del producto y donde más se prueba.
 - **Datos:** `riot.py`, `lcu.py`, `ddragon.py`, `almacen.py`, `cache.py`, `base_duelos.py`, `config.py`.
-- **Windows:** `overlay.py`, `grabacion.py`, `clips.py`, `sistema.py`, `inicio_windows.py`, `actualizador.py`.
+- **Windows:** `overlay.py`, `grabacion.py`, `grabaciones.py`, `clips.py`, `sistema.py`, `inicio_windows.py`, `actualizador.py`.
 - **Interfaz:** `deepprep/nativa/`: `vistas.py` (lo que se escribe en pantalla, Python puro), `oro.py` (el gráfico de oro), `puente.py`, `ventanas.py`, `marco.py` (la barra de la ventana) y `qml/`; sus imágenes, en `deepprep/recursos/`. Y `servidor.py`, el canal de control.
 
 ## 3. Una partida de principio a fin
@@ -218,7 +218,7 @@ El recolector (`recolector.py`) parte de las ligas Challenger, Gran Maestro y Ma
 
 ### 4.8 Grabación en un proceso aparte, en trozos MKV
 
-Al empezar una partida en la Grieta (o en un mapa que no se sabe), el vigía lanza `deepprep --grabar`. Ese proceso espera la ventana del juego (`RiotWindowClass`), elige codificador (NVENC, AMF o QSV, probados con 5 fotogramas; si no, `libx264`), busca en qué salida DXGI está el juego y graba a 30 fps en trozos de 5 minutos, con prioridad por debajo de la normal. Para cuando se cierra la ventana del juego (o a los 100 minutos) y borra las grabaciones más viejas por encima de 50 GB.
+Al empezar una partida en la Grieta (o en un mapa que no se sabe), el vigía lanza `deepprep --grabar`. Ese proceso espera la ventana del juego (`RiotWindowClass`), elige codificador (NVENC, AMF o QSV, probados con 5 fotogramas; si no, `libx264`), busca en qué salida DXGI está el juego y graba a 30 fps en trozos de 5 minutos, con prioridad por debajo de la normal. Para cuando se cierra la ventana del juego (o a los 100 minutos) y, si las grabaciones pasan del tope (`grabacion_max_gb`, 50 GB de fábrica), borra el vídeo entero de las más viejas (ver 4.14).
 
 Va aparte para que la grabación siga aunque la app se reinicie o se cierre a media partida, y para que un fallo de ffmpeg o de `ctypes` no tumbe el panel. Se comunica por archivos: un cerrojo (`grabacion.lock`), un registro (`grabacion.log`, con la carpeta en curso) y `series.json`. La app mide cada 5 s cuánto ocupa el vídeo y avisa si lleva 20 s sin crecer. Los trozos son MKV porque un MKV cortado de golpe se sigue pudiendo leer, y un MP4 sin su índice final no; además, un clip solo necesita abrir uno o dos trozos. Si ffmpeg se corta (por ejemplo, al cambiar la resolución), se relanza como otra serie (`r02_seg_*.mkv`) y `series.json` apunta cuándo empezó cada una. `clips.tramo` sitúa cada muerte en su serie y su trozo y la recorta: 20 s antes y 4 s después, a 720p, con 2 hilos y prioridad mínima.
 
@@ -272,6 +272,16 @@ Fuera de la Grieta (ARAM, Arena y el resto) no hay posiciones, así que no se re
 
 **Alternativas:** deducirlo todo sin preguntar (falla en los casos de arriba) o preguntarlo en cada partida (molesta cuando la cola ya lo sabe). Para ARAM, la forma de cada jugador en sus últimas ARAM: costaría tantas consultas como una partida de la Grieta para un dato que en un modo aleatorio dice poco. **Coste:** en Arena el panel no sabe de parejas (separa por `teamId`) y no se ha probado en una partida de verdad; por eso viene apagado.
 
+### 4.14 El reproductor y el tope de las grabaciones
+
+Hasta la 2.1 la grabación solo se veía desde fuera: «Abrir la grabación» abría la carpeta en el Explorador, con el vídeo en trozos de 5 minutos, y había que adivinar en qué trozo caía cada momento. Y el tope de espacio se podía quitar (0, «sin límite»): con 2-3 GB por partida, las grabaciones llenaban el disco.
+
+Ahora la pestaña Grabaciones y la revisión abren un reproductor de la app (`Reproductor.qml`, con Qt Multimedia). `grabaciones.Grabaciones.reproduccion` le da los trozos en orden con dónde empieza cada uno, y el QML los encadena: al acabar uno carga el siguiente, y un salto a otro momento carga el trozo que lo tiene. Cada trozo empieza en el reloj de la partida, con `desfase` (segundos grabados antes del 0:00, por serie), así que los tiempos del reproductor son los de la revisión y las marcas de tus muertes caen donde mueres. Las revisiones de antes no guardaban el desfase: sale de dónde cae una de tus muertes en el vídeo (`revision.en_video`, trozo y segundo), y el de las demás series, de cuándo empezó cada una (`series.json`).
+
+El tope va de 5 GB en adelante (`config.normalizar` pasa el 0 de antes al de fábrica). Al pasarlo, `grabacion.limpiar` borra primero el vídeo entero de las más viejas y deja su revisión y sus clips, que ocupan unos megas y siguen sirviendo en Revisiones; carpetas enteras solo si no basta. El orden sale del nombre de la carpeta, porque su fecha cambia al borrar algo dentro.
+
+**Alternativas:** juntar los trozos en un solo archivo al acabar la partida (con ffmpeg, sin recodificar) y abrirlo con el reproductor de Windows: el doble de disco mientras se copia, y desde fuera no se puede saltar a una muerte. O el reproductor de Qt con su FFmpeg: unos 20 MB más en el paquete, cuando Media Foundation ya lee los MKV en H.264 que graba la app. **Coste:** un trozo recién cargado y en pausa se queda en negro con Media Foundation, así que el reproductor lo reproduce un instante y lo para (`unFotograma`); y el paquete lleva PySide6-Addons solo por Qt Multimedia (`publicar.quitar_complementos` quita el resto).
+
 ## 5. Calidad
 
 | Qué | Cifra | Cómo se mide |
@@ -289,7 +299,7 @@ Fuera de la Grieta (ARAM, Arena y el resto) no hay posiciones, así que no se re
 
 **Interfaz.** `tests/test_nativa.py` prueba sin Qt lo que pinta cada vista (`vistas.py`) y el gráfico de oro, y con Qt sin pantalla (`QT_QPA_PLATFORM=offscreen`) carga la interfaz entera con la demo: todas las pestañas y escenas, jugando de mid y en ARAM. Un `qInstallMessageHandler` recoge lo que dice Qt y la prueba falla con un solo aviso; así salieron un `parent` nulo al cambiar de escena y los avisos del QML que quedaba vivo al cerrar sin desmontar la interfaz (`VentanasQt.desmontar`).
 
-**Dónde falta cobertura.** La lógica pura está alta: `analisis` 93,3 %, `duelos` 94,1 %, `revision` 97,3 %, `nativa/vistas` 93,3 %, `cache` 100 %. Lo que habla con Windows o con la red está bajo: `lcu` 18,5 %, `recolector` 23,4 %, `grabacion` 36,9 %, `ddragon` 52,3 %, `nativa/marco` 50,2 %. Esas partes se prueban a mano, con el cliente real y con `herramientas/simular_propia.py`; es el hueco principal.
+**Dónde falta cobertura.** La lógica pura está alta: `analisis` 93,3 %, `duelos` 94,1 %, `revision` 97,3 %, `nativa/vistas` 94,0 %, `grabaciones` 90,1 %, `cache` 100 %. Lo que habla con Windows o con la red está bajo: `lcu` 18,5 %, `recolector` 29,5 %, `grabacion` 48,0 %, `ddragon` 52,3 %, `nativa/marco` 50,2 %. Esas partes se prueban a mano, con el cliente real y con `herramientas/simular_propia.py`; es el hueco principal.
 
 **CI** (`.github/workflows/ci.yml`). Un trabajo en `windows-latest` con Python 3.14, porque el código importa `msvcrt` y usa `ctypes.windll`: formato, lint, mypy, pruebas con cobertura y el mínimo de `pyproject.toml`; cada paso se ejecuta aunque falle otro.
 

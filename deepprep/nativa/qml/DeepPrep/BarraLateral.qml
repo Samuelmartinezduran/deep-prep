@@ -68,6 +68,10 @@ Rectangle {
                     t: "Revisiones"
                 },
                 {
+                    v: "grabaciones",
+                    t: "Grabaciones"
+                },
+                {
                     v: "ajustes",
                     t: "Ajustes"
                 }

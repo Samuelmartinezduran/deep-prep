@@ -6,6 +6,7 @@ PyInstaller, las comprobaciones y GitHub van de mentira: ninguna prueba construy
 import contextlib
 import io
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -196,3 +197,42 @@ class RecorteDeQt(unittest.TestCase):
                 self.assertTrue((pyside / rel).exists(), rel)
             self.assertFalse((dist / "_internal" / "libcrypto-3-x64.dll").exists())
             self.assertTrue((dist / "_internal" / "libcrypto-3.dll").exists())
+
+    def test_de_los_complementos_solo_qt_multimedia_con_el_plugin_de_windows(self):
+        publicar = cargar_publicar()
+        dentro = [
+            "Qt6Multimedia.dll",
+            "Qt6MultimediaQuick.dll",
+            "qml/QtMultimedia/qmldir",
+            "qml/QtMultimedia/quickmultimediaplugin.dll",
+            "plugins/multimedia/windowsmediaplugin.dll",
+        ]
+        fuera = [
+            "avcodec-63.dll",
+            "plugins/multimedia/ffmpegmediaplugin.dll",
+            "Qt6Quick3D.dll",
+            "qml/QtQuick3D/qmldir",
+            "qml/QtQuick3D/Helpers/qmldir",
+            "QtMultimediaWidgets.pyd",
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            dist = Path(d) / "DeepPrep"
+            pyside = dist / "_internal" / "PySide6"
+            for rel in [*dentro, *fuera, "Qt6Core.dll"]:
+                (pyside / rel).parent.mkdir(parents=True, exist_ok=True)
+                (pyside / rel).write_bytes(b"x" * 1024)
+            # Lo de Essentials (Qt6Core.dll) no está en la lista de los complementos: no se toca.
+            self.assertAlmostEqual(publicar.quitar_complementos(dist, set(dentro + fuera)), 6 / 1024)
+            for rel in fuera:
+                self.assertFalse((pyside / rel).exists(), rel)
+            for rel in [*dentro, "Qt6Core.dll"]:
+                self.assertTrue((pyside / rel).exists(), rel)
+            self.assertFalse((pyside / "qml" / "QtQuick3D").exists())  # sin carpetas vacías
+
+    def test_la_lista_de_los_complementos_sale_del_entorno(self):
+        publicar = cargar_publicar()
+        complementos = publicar.archivos_complementos(sys.executable)
+        if not complementos:
+            self.skipTest("PySide6-Addons no está instalado aquí")
+        self.assertIn("Qt6Multimedia.dll", complementos)
+        self.assertNotIn("Qt6Core.dll", complementos)

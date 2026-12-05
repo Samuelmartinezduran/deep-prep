@@ -137,18 +137,30 @@ Rectangle {
                     }
                 }
             }
-            Boton {
-                id: grabacion
-
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: detalle.r ? detalle.r.grabacion : false
-                texto: "Abrir la grabación"
-                icono: "carpeta"
-                onPulsar: puente.llamar("carpeta", [detalle.r.id], r => {
-                    if (!r.ok)
-                        grabacion.texto = r.error;
-                })
+                spacing: 8
+
+                Boton {
+                    id: grabacion
+
+                    visible: detalle.r ? detalle.r.grabacion : false
+                    texto: "Abrir la carpeta"
+                    icono: "carpeta"
+                    onPulsar: puente.llamar("carpeta", [detalle.r.id], r => {
+                        if (!r.ok)
+                            grabacion.texto = r.error;
+                    })
+                }
+                Boton {
+                    // La partida entera, en el reproductor de la app.
+                    visible: detalle.r ? detalle.r.video !== "" : false
+                    primario: true
+                    texto: "Ver la partida"
+                    icono: "play"
+                    onPulsar: detalle.Window.window.verVideo(detalle.r.video, -1)
+                }
             }
         }
         Item {
@@ -332,11 +344,21 @@ Rectangle {
                     }
                 }
                 Boton {
+                    // Con el vídeo entero, en el reproductor: un rato antes de morir, para ver lo que llevó a ello.
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: detalle.r ? detalle.r.video !== "" : false
+                    pequeno: true
+                    icono: "play"
+                    texto: "Ver"
+                    onPulsar: detalle.Window.window.verVideo(detalle.r.video, muerte.modelData.s - detalle.r.antes)
+                }
+                Boton {
                     id: botonClip
 
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: muerte.modelData.clip
+                    visible: muerte.modelData.clip && detalle.r.video === ""
                     pequeno: true
                     icono: "play"
                     texto: "Ver clip"
@@ -346,8 +368,8 @@ Rectangle {
                     })
                 }
                 Text {
-                    // Sin clip, en qué vídeo y en qué minuto está.
-                    visible: !muerte.modelData.clip && muerte.modelData.video !== ""
+                    // Sin clip ni reproductor, en qué vídeo y en qué minuto está.
+                    visible: !muerte.modelData.clip && muerte.modelData.video !== "" && detalle.r.video === ""
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: muerte.modelData.video

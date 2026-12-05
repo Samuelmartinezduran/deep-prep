@@ -127,7 +127,13 @@ class LolFalso:
 
 def crear(cfg, cliente, cliente_lol, **piezas):
     """La app con piezas de mentira: configuración en memoria (no escribe config.json) y bases en memoria."""
-    piezas = {"cache": Cache(":memory:"), "datos": DatosFalsos(), "duelos": BaseDuelos(":memory:"), **piezas}
+    piezas = {
+        "cache": Cache(":memory:"),
+        "datos": DatosFalsos(),
+        "duelos": BaseDuelos(":memory:"),
+        "videos": Path("C:/no-existe/LoL-coach"),  # tus grabaciones de verdad, ni mirarlas
+        **piezas,
+    }
     return App(config.Configuracion.en_memoria(cfg), cliente=cliente, cliente_lol=cliente_lol, **piezas)
 
 

@@ -12,11 +12,13 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from .. import config
 from ..analisis import NOMBRE_POS
 from ..constantes import MODOS, modo_activo
+from ..grabaciones import ANTES_DE_MORIR_S
 from . import oro
 
 Json = dict[str, Any]
@@ -45,7 +47,7 @@ NOTA_MODO = {
     "arena": "Lo básico: rango y maestría.",
     "otros": "URF, Uno para todos, contra la IA, personalizadas… Lo básico.",
 }
-TITULOS = {"partida": "Partida", "revisiones": "Revisiones", "ajustes": "Ajustes"}
+TITULOS = {"partida": "Partida", "revisiones": "Revisiones", "grabaciones": "Grabaciones", "ajustes": "Ajustes"}
 NIVEL_TXT = {
     "iron": "Hierro",
     "bronze": "Bronce",
@@ -141,6 +143,20 @@ def fecha(ms: float) -> str:
     """Como la escribe Windows en español: 'sáb, 7 nov, 23:10'."""
     d = datetime.fromtimestamp(ms / 1000)
     return f"{DIAS[d.weekday()]}, {d.day} {MESES[d.month - 1]}, {d:%H:%M}"
+
+
+def tamano(n: float) -> str:
+    """Bytes como los dice Windows, con coma: '2,7 GB', '640 MB'."""
+    if n >= 1024**3:
+        return f"{coma(n / 1024**3)} GB"
+    return f"{max(0, math.floor(n / 1024**2 + 0.5))} MB"
+
+
+def duracion(s: float) -> str:
+    """Segundos como un reloj: 2233 -> '37:13'; con horas, '1:02:05'."""
+    s = max(0, int(s))
+    h, m, seg = s // 3600, s % 3600 // 60, s % 60
+    return f"{h}:{m:02d}:{seg:02d}" if h else f"{m}:{seg:02d}"
 
 
 def liga(l: Mapping[str, Any]) -> str:
@@ -929,6 +945,9 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
         "retrato": imagen(r.get("icono")),
         "cabecera": " · ".join(t for t in (fecha(r["fecha"]), liga_txt) if t),
         "lp": lp((r.get("lp") or {}).get("cambio")),
+        # La partida entera en el reproductor de la app, si aún tiene el vídeo; si no, la carpeta (los clips).
+        "video": str(r.get("video") or ""),
+        "antes": ANTES_DE_MORIR_S,
         "grabacion": bool(r.get("carpeta")),
         "metricas": [
             {"que": "KDA", "kda": [str(n) for n in r["kda"]]},
@@ -946,6 +965,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
                 "linea2": f"{m['donde']} · {m['rivales']} rival{'' if m['rivales'] == 1 else 'es'}",
                 "perdido": m.get("perdido") or "",
                 "clip": bool(m.get("clip")),
+                "s": m["ms"] / 1000,  # dónde cae en el reloj de la partida, para verla en el reproductor
                 "video": f"{m['video']['archivo']} · {m['video']['en']}" if not m.get("clip") and m.get("video") else "",
             }
             for m in r["muertes"]
@@ -979,6 +999,116 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
     }
 
 
+# --- grabaciones y reproductor ------------------------------------------------------------------------------
+def titulo_partida(rev: Mapping[str, Any] | None) -> Json:
+    """'Victoria · Graves' en su tono, o 'Sin revisión' (una partida que Riot no publicó, o sin cuenta tuya)."""
+    if not rev:
+        return {"txt": "Sin revisión", "tono": "suave", "campeon": "", "resultado": ""}
+    resultado = "Victoria" if rev.get("gana") else "Derrota"
+    return {
+        "txt": f"{resultado} · {rev.get('campeon', '')}",
+        "tono": "bien" if rev.get("gana") else "mal",
+        "campeon": str(rev.get("campeon", "")),
+        "resultado": resultado,
+    }
+
+
+def grabaciones(d: Mapping[str, Any]) -> Json:
+    """La pestaña Grabaciones: lo que ocupan frente al tope y las partidas con el vídeo entero, la más nueva arriba."""
+    uso = d.get("uso") or {}
+    max_gb = float(d.get("max_gb") or 0)
+    total = float(uso.get("total") or 0)
+    tope = max_gb * 1024**3
+    solo_clips = int(uso.get("partidas") or 0) - int(uso.get("con_video") or 0)
+    lista = []
+    for x in d.get("lista") or []:
+        rev = x.get("revision")
+        t = titulo_partida(rev)
+        partes = [fecha(x["empieza"] * 1000)]
+        if x.get("grabando"):
+            partes.append("grabando ahora")
+        else:
+            partes.append(f"{duracion(x.get('video_s') or 0)} de vídeo")
+        lista.append(
+            {
+                "nombre": x["nombre"],
+                "titulo": t["txt"],
+                "tono": t["tono"],
+                "kda": "/".join(str(n) for n in rev["kda"]) if rev and rev.get("kda") else "",
+                "retrato": imagen(rev.get("icono")) if rev else "",
+                "linea2": " · ".join(partes),
+                "tamano": tamano(x.get("bytes") or 0),
+                "grabando": bool(x.get("grabando")),
+                "revision": str(rev.get("id") or "") if rev else "",
+            }
+        )
+    return {
+        "lista": lista,
+        "uso": {
+            "txt": f"{tamano(total)} de {max_gb:g} GB" if max_gb else tamano(total),
+            "frac": min(1.0, total / tope) if tope else 0.0,
+            "lleno": bool(tope) and total >= tope * 0.9,
+        },
+        "nota": (
+            "Al pasar del tope, las partidas más viejas pierden el vídeo entero; su revisión y los clips de tus muertes "
+            "se quedan. El tope se cambia en Ajustes."
+        ),
+        "solo_clips": (
+            f"Y {solo_clips} partida{'' if solo_clips == 1 else 's'} más solo con los clips de tus muertes, en Revisiones."
+            if solo_clips > 0
+            else ""
+        ),
+        "vacio": (
+            "En la demo no hay grabaciones."
+            if d.get("demo")
+            else "Aún no hay ninguna partida grabada. Se graban solas las partidas en la Grieta."
+            if d.get("grabar")
+            else "La grabación está apagada: se enciende en Ajustes > Grabación."
+        ),
+    }
+
+
+def reproductor(v: Mapping[str, Any]) -> Json:
+    """Lo que necesita el reproductor de la app: los trozos del vídeo (como url), las marcas y la cabecera."""
+    if not v.get("ok"):
+        return {"ok": False, "error": str(v.get("error") or "No se puede ver esa partida.")}
+    rev = v.get("revision")
+    t = titulo_partida(rev)
+    reloj = bool(v.get("reloj"))
+    piezas = [{"url": Path(p["ruta"]).as_uri(), "desde": p["desde"], "dur": p["dur"]} for p in v.get("piezas") or []]
+    sub = [fecha((v.get("empieza") or 0) * 1000)]
+    if rev and rev.get("kda"):
+        sub.append("/".join(str(n) for n in rev["kda"]))
+    if not reloj:
+        sub.append("sin el reloj de la partida: los tiempos son del vídeo")
+    return {
+        "ok": True,
+        "nombre": v["nombre"],
+        "titulo": t["txt"],
+        "tono": t["tono"],
+        "retrato": imagen(rev.get("icono")) if rev else "",
+        "sub": " · ".join(sub),
+        "reloj": reloj,
+        "piezas": piezas,
+        "inicio": min((p["desde"] for p in piezas), default=0.0),
+        "fin": max((p["desde"] + p["dur"] for p in piezas), default=0.0),
+        "muertes": [
+            {
+                "s": m["s"],
+                "t": m["t"],
+                "tip": f"Mueres · {m['t']}",
+                "tip2": " · ".join(x for x in (f"ante {m['asesino']}" if m.get("asesino") else "", m.get("donde", "")) if x),
+            }
+            for m in v.get("muertes") or []
+        ],
+        "objetivos": [
+            {"s": o["s"], "tuyo": o["tuyo"], "tip": f"{o['nombre']} · {o['t']}", "tip2": "tu equipo" if o["tuyo"] else "rival"}
+            for o in v.get("objetivos") or []
+        ],
+        "antes": ANTES_DE_MORIR_S,
+    }
+
+
 # --- ajustes, novedades y demo ----------------------------------------------------------------------------
 def ajustes(a: Mapping[str, Any]) -> Json:
     """El formulario de Ajustes con lo guardado."""
@@ -1007,7 +1137,8 @@ def ajustes(a: Mapping[str, Any]) -> Json:
         "siempre": bool(a.get("siempre_en_marcha")),
         "grabar": bool(a.get("grabar")),
         "codificador": "cpu" if a.get("grabacion_codificador") == "cpu" else "auto",
-        "max_gb": str(a.get("grabacion_max_gb") if a.get("grabacion_max_gb") is not None else 0),
+        "max_gb": str(a.get("grabacion_max_gb") or ""),
+        "uso_grabaciones": uso_grabaciones(a.get("uso_grabaciones")),
         "cuentas": "\n".join(a.get("cuentas") or []),
         "reglas": "\n".join(a.get("recordatorios") or []),
         "comparar": [{"k": k, "v": v} for k, v in (a.get("opciones_comparar") or {}).items()],
@@ -1030,6 +1161,17 @@ def ajustes(a: Mapping[str, Any]) -> Json:
             else ""
         ),
     }
+
+
+def uso_grabaciones(u: Mapping[str, Any] | None) -> str:
+    """'Ahora ocupan 11,2 GB: 5 partidas con el vídeo entero y 77 solo con los clips.' ('' sin datos)."""
+    if not u or not u.get("partidas"):
+        return "Aún no hay partidas grabadas." if u else ""
+    con, solo_clips = u["con_video"], u["partidas"] - u["con_video"]
+    partes = [f"{con} partida{'' if con == 1 else 's'} con el vídeo entero"] if con else []
+    if solo_clips:
+        partes.append(f"{solo_clips} solo con los clips" if con else f"{solo_clips} partidas solo con los clips")
+    return f"Ahora ocupan {tamano(u['total'])}: {' y '.join(partes)}."
 
 
 def leer_filas(filas: Sequence[Sequence[str]], campeones: Sequence[Mapping[str, Any]]) -> dict[str, str]:

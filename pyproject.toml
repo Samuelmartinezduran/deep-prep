@@ -36,8 +36,11 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 dependencies = [
-    # La interfaz (Qt Quick): solo los módulos esenciales de Qt, sin los complementos.
+    # La interfaz (Qt Quick): los módulos esenciales de Qt.
     "PySide6-Essentials==6.12.0",
+    # De los complementos solo se usa Qt Multimedia (el reproductor de las partidas grabadas); el empaquetado quita
+    # el resto (herramientas/publicar.py, recortar_qt).
+    "PySide6-Addons==6.12.0",
 ]
 
 [project.optional-dependencies]

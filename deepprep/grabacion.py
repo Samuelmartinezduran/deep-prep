@@ -5,7 +5,7 @@ pantalla donde está y para sola al acabar la partida, aunque la app se reinicie
 La app solo lo lanza, mira el registro para saber en qué carpeta graba y avisa si el vídeo deja de crecer.
 
 Codificador: "auto" usa el de la gráfica si hay (NVIDIA, AMD o Intel) y si no el procesador; "cpu"
-fuerza el procesador. Las grabaciones más viejas se borran solas al pasar de grabacion_max_gb (0 = nunca).
+fuerza el procesador. Al pasar de grabacion_max_gb, las partidas más viejas pierden el vídeo entero (limpiar).
 """
 
 import ctypes
@@ -35,6 +35,10 @@ RUTA_LOG = config.DATOS / "grabacion.log"
 RUTA_CERROJO = config.DATOS / "grabacion.lock"
 # En la carpeta de cada grabación: cuándo empezó cada serie de trozos (rNN_seg_*.mkv), en hora del reloj.
 SERIES = "series.json"
+# Las partidas grabadas van en Vídeos\LoL-coach, cada una en su carpeta: AAAA-MM-DD_partidaN.
+CARPETA_BASE = "LoL-coach"
+PARTIDA = re.compile(r"(\d{4}-\d{2}-\d{2})_partida(\d+)")
+TROZO = re.compile(r"r(\d+)_seg_(\d+)\.mkv")
 # Si el vídeo lleva este tiempo sin crecer, algo va mal y el panel lo avisa.
 SEGUNDOS_SIN_CRECER = 20
 CLASE_JUEGO = "RiotWindowClass"
@@ -115,6 +119,11 @@ class Grabador:
                 self._crecio = ahora
             self._medida = (ahora, total)
         return {"carpeta": str(carpeta), "parada": ahora - self._crecio > SEGUNDOS_SIN_CRECER}
+
+
+def carpeta_en_curso() -> Path | None:
+    """La carpeta de la grabación que está en marcha ahora (aunque la haya lanzado otra copia de la app), o None."""
+    return _carpeta_del_registro(solo_en_curso=True) if _cerrojo_ocupado() else None
 
 
 def _carpeta_del_registro(solo_en_curso: bool = False) -> Path | None:
@@ -310,23 +319,102 @@ def elegir_codificador(ffmpeg: str, modo: str) -> tuple[str, list[str]]:
     return "procesador", CPU
 
 
+def carpeta_base() -> Path:
+    """Vídeos\\LoL-coach: donde van las partidas grabadas."""
+    return carpeta_videos() / CARPETA_BASE
+
+
+def trozos(carpeta: str | Path) -> list[Path]:
+    """Los trozos del vídeo de una partida (rNN_seg_KKK.mkv), en orden: por serie y, dentro, por trozo."""
+    encontrados: list[tuple[int, int, Path]] = []
+    try:
+        for f in Path(carpeta).iterdir():
+            m = TROZO.fullmatch(f.name)
+            if m and f.is_file():
+                encontrados.append((int(m.group(1)), int(m.group(2)), f))
+    except OSError:
+        return []
+    return [f for _, _, f in sorted(encontrados)]
+
+
+def partidas_grabadas(base: Path) -> list[Path]:
+    """Las carpetas de partidas grabadas (AAAA-MM-DD_partidaN), de la más vieja a la más nueva.
+
+    Por el nombre, no por la fecha de la carpeta: esa cambia cada vez que se borra o se añade algo dentro.
+    """
+    carpetas: list[tuple[str, int, Path]] = []
+    try:
+        for c in base.iterdir():
+            m = PARTIDA.fullmatch(c.name)
+            if m and c.is_dir():
+                carpetas.append((m.group(1), int(m.group(2)), c))
+    except OSError:
+        return []
+    return [c for _, _, c in sorted(carpetas)]
+
+
+def tamano(ruta: Path | None) -> int:
+    """Lo que ocupa una carpeta con todo lo de dentro, en bytes (0 si no existe)."""
+    if not ruta:
+        return 0
+    total = 0
+    try:
+        for f in ruta.rglob("*"):
+            try:
+                if f.is_file():
+                    total += f.stat().st_size
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return total
+
+
+def borrar_trozos(carpeta: Path) -> int:
+    """Borra el vídeo entero de una partida (sus trozos). Se quedan la revisión y los clips de tus muertes.
+
+    Devuelve los bytes que se han liberado: un trozo abierto en otro programa no se puede borrar y se queda.
+    """
+    libre = 0
+    for f in trozos(carpeta):
+        try:
+            tam = f.stat().st_size
+            f.unlink()
+        except OSError as e:
+            logger.warning("No se pudo borrar %s: %s", f, e)
+            continue
+        libre += tam
+    return libre
+
+
 def limpiar(base: Path, max_gb: float, actual: Path | None = None) -> list[str]:
-    """Borra las partidas grabadas más viejas hasta que todas juntas ocupen menos de max_gb."""
+    """Hace sitio hasta que todas las partidas grabadas juntas ocupen menos de max_gb. Devuelve lo que ha borrado.
+
+    Primero, el vídeo entero de las partidas más viejas (2-3 GB cada una): se quedan su revisión y los clips de tus
+    muertes, que ocupan unos megas. Solo si con eso no basta se borran carpetas enteras, también de las más viejas.
+    Nunca la que se está grabando (actual) ni la anterior, que puede estar aún esperando a sus clips.
+    """
     if not max_gb or max_gb <= 0:
         return []
-    carpetas = sorted((c for c in base.glob("*_partida*") if c.is_dir() and c != actual), key=lambda c: c.stat().st_mtime)
-    tam = {c: sum(f.stat().st_size for f in c.rglob("*") if f.is_file()) for c in carpetas}
-    total = sum(tam.values()) + (
-        sum(f.stat().st_size for f in actual.rglob("*") if f.is_file()) if actual and actual.is_dir() else 0
-    )
-    borradas: list[str] = []
+    tope = max_gb * 1024**3
+    carpetas = [c for c in partidas_grabadas(base) if c != actual][:-1]
+    total = sum(tamano(c) for c in partidas_grabadas(base))
+    hecho: list[str] = []
     for c in carpetas:
-        if total <= max_gb * 1024**3:
+        if total <= tope:
+            return hecho
+        libre = borrar_trozos(c)
+        if libre:
+            total -= libre
+            hecho.append(f"{c.name} (el vídeo)")
+    for c in carpetas:
+        if total <= tope:
             break
+        tam = tamano(c)
         shutil.rmtree(c, ignore_errors=True)
-        total -= tam[c]
-        borradas.append(c.name)
-    return borradas
+        total -= tam - tamano(c)  # lo que no se haya podido borrar sigue ocupando
+        hecho.append(f"{c.name} (entera)")
+    return hecho
 
 
 def apuntar_serie(carpeta: str | Path, serie: int, cuando: float) -> None:
@@ -388,7 +476,7 @@ def _grabar(cfg: Cfg, espera_min: float, max_min: float, prueba_seg: float) -> N
             _grabar_serie(_orden_grabacion(ffmpeg, salida, args, carpeta, arranque), carpeta, arranque, log, seguir)
         borradas = [] if prueba_seg else limpiar(base, cfg.get("grabacion_max_gb", 0), actual=carpeta)
         if borradas:
-            log.write(f"Borradas por espacio: {', '.join(borradas)}\n")
+            log.write(f"Borrado por espacio: {', '.join(borradas)}\n")
         log.write(f"TERMINADO: {round((time.time() - empezo) / 60, 1)} min\n")
 
 
@@ -404,7 +492,7 @@ def _esperar_al_juego(espera_min: float) -> bool:
 
 def _carpeta_nueva(prueba_seg: float) -> tuple[Path, Path]:
     """(Vídeos\\LoL-coach, la carpeta de esta grabación): AAAA-MM-DD_partidaN, o AAAA-MM-DD_prueba en una prueba."""
-    base = carpeta_videos() / "LoL-coach"
+    base = carpeta_base()
     base.mkdir(parents=True, exist_ok=True)
     hoy = datetime.date.today().isoformat()
     n = 1

@@ -8,12 +8,14 @@ Cada pieza hace una cosa y App las conecta:
 - seleccion.Seleccion: lo que se enseña en la selección de campeón.
 - revisiones.Revisor: la revisión de tu partida al acabar, los LP y los clips.
 - ajustes.Ajustes: lo que se cambia desde el panel.
+- grabaciones.Grabaciones: tus partidas grabadas, para verlas en la app y borrar su vídeo.
 """
 
 import logging
 import threading
 import time
 from collections.abc import Callable, Collection, Iterable
+from pathlib import Path
 from typing import Any
 
 from . import actualizador, config, inicio_windows, lcu
@@ -25,7 +27,8 @@ from .cache import Cache
 from .comparador import Comparador
 from .cuentas import Cuentas
 from .ddragon import Datos
-from .grabacion import Grabador
+from .grabacion import Grabador, carpeta_base, carpeta_en_curso
+from .grabaciones import Grabaciones
 from .overlay import MODO_SIN_BORDES, modo_ventana
 from .partidas import Partidas
 from .revisiones import Revisor
@@ -76,7 +79,8 @@ class App:
     """La app: sus piezas y lo que piden el servidor del panel, las ventanas, el overlay y el actualizador.
 
     Las piezas de fuera (configuración, caché, datos de campeones, API de Riot, cliente del LoL, base de duelos,
-    grabador) llegan hechas: las de verdad salen de crear_app(); las pruebas pasan las suyas.
+    grabador) llegan hechas: las de verdad salen de crear_app(); las pruebas pasan las suyas. videos: la carpeta de las
+    partidas grabadas (si no, Vídeos\\LoL-coach).
     arranque_windows(encendido) pone o quita el arranque con Windows (devuelve un texto de error o '').
     """
 
@@ -90,6 +94,7 @@ class App:
         cliente_lol: lcu.Cliente,
         duelos: BaseDuelos,
         grabador: Grabador | None = None,
+        videos: Path | None = None,
         arranque_windows: Callable[[bool], str] = sin_arranque_windows,
     ) -> None:
         self.configuracion = configuracion
@@ -106,6 +111,7 @@ class App:
         # Tu posición en esta partida si la eliges a mano en la pestaña Partida; '' hasta entonces (se olvida al
         # empezar la siguiente selección).
         self.rol_elegido = ""
+        self.grabaciones = Grabaciones(videos or carpeta_base(), en_curso=carpeta_en_curso)
         self._crear_piezas(arranque_windows)
         self.ultima_consulta = time.time()  # última vez que el panel pidió el estado
         self.al_mostrar: Callable[[], None] | None = None  # lo pone la ventana principal: otra copia arrancada pide enseñarla
@@ -360,7 +366,7 @@ class App:
         return self._ajustes.notas_de(campeones, rivales)
 
     def ajustes(self) -> Json:
-        return {**self._ajustes.leer(), "rol": self.rol_principal()}
+        return {**self._ajustes.leer(), "rol": self.rol_principal(), "uso_grabaciones": self.grabaciones.uso()}
 
     def guardar_ajustes(self, cambios: Any) -> Resultado:
         return self._ajustes.guardar(cambios)
@@ -369,10 +375,30 @@ class App:
         return self.revisor.lista()
 
     def revision(self, id_: str) -> Revision | None:
-        return self.revisor.una(id_)
+        """La revisión de una partida y, en video, el nombre de su grabación si aún tiene el vídeo entero."""
+        rev = self.revisor.una(id_)
+        return dict(rev, video=self.grabaciones.de_revision(rev)) if rev else None
 
     def abrir_carpeta(self, id_: str) -> Resultado:
         return self.revisor.abrir_carpeta(id_)
+
+    # --- tus partidas grabadas -------------------------------------------------------------------------
+    def lista_grabaciones(self) -> Json:
+        """Las partidas con el vídeo entero, lo que ocupan y el tope de espacio (pestaña Grabaciones)."""
+        return {
+            **self.grabaciones.lista(),
+            "max_gb": self.cfg.get("grabacion_max_gb"),
+            "grabar": bool(self.cfg.get("grabar")),
+        }
+
+    def video(self, nombre: str) -> Json:
+        return self.grabaciones.reproduccion(nombre)
+
+    def borrar_video(self, nombre: str) -> Resultado:
+        return self.grabaciones.borrar_video(nombre)
+
+    def abrir_grabacion(self, nombre: str) -> Resultado:
+        return self.grabaciones.abrir(nombre)
 
     def abrir_clip(self, id_: str, i: Any) -> Resultado:
         return self.revisor.abrir_clip(id_, i)

@@ -14,6 +14,7 @@ Window {
     readonly property var titulos: ({
             "partida": "Partida",
             "revisiones": "Revisiones",
+            "grabaciones": "Grabaciones",
             "ajustes": "Ajustes"
         })
 
@@ -33,6 +34,17 @@ Window {
     function esconderTip(pieza) {
         if (bocadillo.pieza === pieza && !finAviso.running)
             bocadillo.visible = false;
+    }
+    // Una partida grabada en el reproductor, desde ese momento (s en el reloj de la partida; -1, desde el principio).
+    function verVideo(nombre, desde) {
+        bocadillo.visible = false;
+        puente.llamar("video", [nombre], d => reproductor.abrir(d, desde));
+    }
+    // La revisión de una partida, en su pestaña.
+    function verRevision(id) {
+        reproductor.soltar();
+        vista = "revisiones";
+        pestanaRevisiones.elegir(id);
     }
     // Un aviso breve junto a una pieza (p. ej. «Copiado»): se va solo.
     function avisar(texto, texto2, pieza) {
@@ -60,8 +72,12 @@ Window {
         comun: ventana.comun
         compacta: ventana.width <= 1280
         revisionNueva: !!ventana.comun.ultima_revision && ventana.comun.ultima_revision !== ventana.revisionAvisada && ventana.vista !== "revisiones"
-        onElegir: v => ventana.vista = v
+        onElegir: v => {
+            reproductor.soltar();
+            ventana.vista = v;
+        }
         onVerRevisionNueva: {
+            reproductor.soltar();
             ventana.revisionAvisada = ventana.comun.ultima_revision;
             ventana.vista = "revisiones";
         }
@@ -79,8 +95,11 @@ Window {
             width: parent.width
             titulo: ventana.titulos[ventana.vista]
             ventanaPrincipal: ventana
-            onBuscado: if (ventana.vista !== "partida")
-                ventana.vista = "partida"
+            onBuscado: {
+                reproductor.soltar();
+                if (ventana.vista !== "partida")
+                    ventana.vista = "partida";
+            }
         }
         BarraDemo {
             id: demo
@@ -117,12 +136,26 @@ Window {
                 visible: ventana.vista === "partida"
             }
             Revisiones {
+                id: pestanaRevisiones
+
                 anchors.fill: parent
                 visible: ventana.vista === "revisiones"
+            }
+            Grabaciones {
+                anchors.fill: parent
+                visible: ventana.vista === "grabaciones"
             }
             Ajustes {
                 anchors.fill: parent
                 visible: ventana.vista === "ajustes"
+            }
+            Reproductor {
+                // Encima de la pestaña desde la que se abre; al volver, sigue ahí.
+                id: reproductor
+
+                objectName: "reproductor"
+                anchors.fill: parent
+                z: 10
             }
         }
     }

@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from deepprep import analisis, config
+from deepprep import analisis, config, grabacion
 from deepprep.demo import AppDemo, leer
 from deepprep.nativa import oro, vistas
 
@@ -468,6 +468,89 @@ class Revisiones(unittest.TestCase):
         self.assertIsNone(vistas.detalle(r, None)["grafico"])  # una revisión sin el oro: sin gráfico
 
 
+class GrabacionesYReproductor(unittest.TestCase):
+    def test_cifras(self):
+        self.assertEqual(
+            (vistas.tamano(2.7 * 1024**3), vistas.tamano(640 * 1024**2), vistas.tamano(0)), ("2,7 GB", "640 MB", "0 MB")
+        )
+        self.assertEqual((vistas.duracion(2233), vistas.duracion(3725), vistas.duracion(-3)), ("37:13", "1:02:05", "0:00"))
+
+    def test_la_pestana_lo_que_ocupan_y_cada_partida(self):
+        rev = {"id": "EUW1_1", "campeon": "Diana", "gana": False, "kda": [4, 8, 6], "icono": "/ddragon/img/champion/Diana.png"}
+        d = vistas.grabaciones(
+            {
+                "lista": [
+                    {"nombre": "2026-12-04_partida2", "empieza": 1_796_405_053, "bytes": 0, "video_s": 0, "grabando": True},
+                    {
+                        "nombre": "2026-12-04_partida1",
+                        "empieza": 1_796_400_000,
+                        "bytes": 2.7 * 1024**3,
+                        "video_s": 2233,
+                        "grabando": False,
+                        "revision": rev,
+                    },
+                ],
+                "uso": {"total": 27 * 1024**3, "video": 26 * 1024**3, "partidas": 12, "con_video": 2},
+                "max_gb": 30,
+                "grabar": True,
+            }
+        )
+        self.assertEqual(d["uso"], {"txt": "27,0 GB de 30 GB", "frac": 0.9, "lleno": True})
+        sin, con = d["lista"]
+        self.assertEqual((sin["titulo"], sin["tono"], sin["grabando"]), ("Sin revisión", "suave", True))
+        self.assertTrue(sin["linea2"].endswith("grabando ahora"))
+        self.assertEqual((con["titulo"], con["tono"], con["kda"], con["tamano"]), ("Derrota · Diana", "mal", "4/8/6", "2,7 GB"))
+        self.assertTrue(con["linea2"].endswith("37:13 de vídeo"))
+        self.assertEqual((con["revision"], con["retrato"]), ("EUW1_1", "image://ddragon/img/champion/Diana"))
+        self.assertEqual(d["solo_clips"], "Y 10 partidas más solo con los clips de tus muertes, en Revisiones.")
+        vacia = vistas.grabaciones({"lista": [], "uso": {}, "max_gb": 50, "grabar": False})
+        self.assertIn("apagada", vacia["vacio"])
+        self.assertEqual(vacia["solo_clips"], "")
+
+    def test_lo_que_ocupan_en_ajustes(self):
+        uso = {"total": 11.2 * 1024**3, "video": 10 * 1024**3, "partidas": 82, "con_video": 5}
+        self.assertEqual(
+            vistas.uso_grabaciones(uso), "Ahora ocupan 11,2 GB: 5 partidas con el vídeo entero y 77 solo con los clips."
+        )
+        self.assertEqual(vistas.uso_grabaciones({"total": 0, "partidas": 0}), "Aún no hay partidas grabadas.")
+        self.assertEqual(vistas.uso_grabaciones(None), "")
+        self.assertEqual(vistas.ajustes({"grabacion_max_gb": 30})["max_gb"], "30")
+
+    def test_el_reproductor(self):
+        ruta = Path("C:/Users/Alguien/Videos/LoL-coach/2026-12-04_partida1/r01_seg_000.mkv")
+        v = vistas.reproductor(
+            {
+                "ok": True,
+                "nombre": "2026-12-04_partida1",
+                "empieza": 1_796_400_000,
+                "piezas": [{"ruta": str(ruta), "desde": -12, "dur": 300}, {"ruta": str(ruta), "desde": 288, "dur": 146.4}],
+                "reloj": True,
+                "muertes": [{"s": 196.264, "t": "3:16", "asesino": "Zed", "donde": "en mid"}],
+                "objetivos": [{"s": 365, "t": "6:05", "nombre": "Dragón infernal", "tuyo": False}],
+                "revision": {"campeon": "Diana", "gana": True, "kda": [7, 2, 9]},
+            }
+        )
+        self.assertEqual((v["inicio"], v["fin"], v["antes"]), (-12, 434.4, 15))
+        self.assertEqual(v["piezas"][0]["url"], ruta.as_uri())
+        self.assertEqual((v["titulo"], v["tono"]), ("Victoria · Diana", "bien"))
+        self.assertEqual(v["muertes"][0]["tip2"], "ante Zed · en mid")
+        self.assertEqual(v["objetivos"][0]["tip2"], "rival")
+        self.assertTrue(v["sub"].endswith("7/2/9"))
+        sin_reloj = vistas.reproductor(dict(v, ok=True, reloj=False, piezas=[], muertes=[], objetivos=[], revision=None))
+        self.assertIn("los tiempos son del vídeo", sin_reloj["sub"])
+        self.assertEqual(vistas.reproductor({"ok": False, "error": "No está."}), {"ok": False, "error": "No está."})
+
+    def test_la_revision_con_su_video(self):
+        app = demo(self)
+        r = app.revision(app.revisiones()["lista"][0]["id"])
+        assert r is not None
+        self.assertEqual(vistas.detalle(r, None)["video"], "")  # en la demo no hay vídeos
+        d = vistas.detalle(dict(r, video="2026-12-04_partida1"), None)
+        self.assertEqual(d["video"], "2026-12-04_partida1")
+        self.assertEqual(d["muertes"][0]["s"], r["muertes"][0]["ms"] / 1000)
+        self.assertEqual(vistas.grabaciones(app.lista_grabaciones())["vacio"], "En la demo no hay grabaciones.")
+
+
 class AjustesYDemo(unittest.TestCase):
     def test_formulario_con_lo_guardado(self):
         app = demo(self)
@@ -584,19 +667,23 @@ class PuenteConLaApp(unittest.TestCase):
         self.assertEqual(
             sorted(self.p.acciones()),
             [
+                "abrirGrabacion",
                 "actualizar",
                 "ajustes",
+                "borrarVideo",
                 "buscar",
                 "carpeta",
                 "clave",
                 "clip",
                 "escena",
+                "grabaciones",
                 "guardarAjustes",
                 "novedadesVistas",
                 "revision",
                 "revisiones",
                 "rol",
                 "salir",
+                "video",
                 "volver",
             ],
         )
@@ -723,7 +810,7 @@ class VentanasConQt(unittest.TestCase):
         principal = self.v.preparar()
         self.assertEqual(principal.title(), "Deep Prep · prueba")
         self.assertIsNotNone(self.v.flotante)  # el overlay, con la configuración de la demo
-        for vista in ("partida", "revisiones", "ajustes"):  # cada pestaña pide sus datos al abrirse
+        for vista in ("partida", "revisiones", "grabaciones", "ajustes"):  # cada pestaña pide sus datos al abrirse
             principal.setProperty("vista", vista)
             self.esperar()
         for escena in ("seleccion", "juego", "carga"):
@@ -789,6 +876,95 @@ class VentanasConQt(unittest.TestCase):
             registro.output,
             ["WARNING:deepprep.nativa.ventanas:Qt: Falta algo", "ERROR:deepprep.nativa.ventanas:Qt: Se rompió algo"],
         )
+
+    @unittest.skipUnless(grabacion.buscar_ffmpeg(), "sin ffmpeg para hacer los vídeos de prueba")
+    def test_el_reproductor_salta_el_hueco_entre_series_y_para_al_final(self):
+        import subprocess
+
+        from PySide6.QtCore import Q_ARG, QMetaObject, QObject
+
+        ffmpeg = grabacion.buscar_ffmpeg()
+        assert ffmpeg is not None
+        carpeta = tempfile.TemporaryDirectory(prefix="deepprep-video-", ignore_cleanup_errors=True)
+        self.addCleanup(carpeta.cleanup)
+        piezas = []
+        for n, desde in ((1, -1.0), (2, 4.0)):  # dos series de 3 s; entre una y otra, un hueco de 2 s
+            ruta = Path(carpeta.name) / f"r{n:02d}_seg_000.mkv"
+            subprocess.run(
+                [
+                    ffmpeg,
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=size=320x180:rate=30",
+                    "-t",
+                    "3",
+                    "-c:v",
+                    "libx264",
+                    "-g",
+                    "30",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(ruta),
+                ],
+                check=True,
+            )
+            piezas.append({"ruta": str(ruta), "desde": desde, "dur": 3.0})
+        d = vistas.reproductor(
+            {
+                "ok": True,
+                "nombre": "2026-12-04_partida1",
+                "empieza": 0,
+                "piezas": piezas,
+                "reloj": True,
+                "muertes": [{"s": 0.5, "t": "0:00", "asesino": "Zed", "donde": "en mid"}],
+                "objetivos": [],
+                "revision": None,
+            }
+        )
+        principal = self.v.preparar()
+        rep = principal.findChild(QObject, "reproductor")
+        assert rep is not None
+
+        def llamar(funcion, *args):
+            QMetaObject.invokeMethod(rep, funcion, *[Q_ARG("QVariant", a) for a in args])
+
+        def hasta(condicion, ms=8000):
+            """Espera a que se cumpla (con cobertura o en un PC cargado, el vídeo tarda más en arrancar)."""
+            from PySide6.QtTest import QTest
+
+            for _ in range(ms // 50):
+                if condicion():
+                    return True
+                QTest.qWait(50)
+            return condicion()
+
+        self.addCleanup(llamar, "soltar")  # el vídeo, suelto antes de borrar su carpeta
+        llamar("abrir", d, 0.0)
+        self.assertTrue(rep.property("abierto") and rep.property("enMarcha"))
+        self.assertTrue(hasta(lambda: rep.property("t") > 0.2))
+        # Se acaba la serie 1 (a los 2 s): sigue en la 2, sin el hueco.
+        self.assertTrue(hasta(lambda: rep.property("pieza") == 1 and rep.property("t") >= 4.0))
+        llamar("ir", 3.0, True)  # en el hueco: al principio de la serie 2
+        self.assertGreaterEqual(rep.property("t"), 4.0)
+        # Y al final de la partida, parado.
+        self.assertTrue(hasta(lambda: not rep.property("enMarcha")))
+        self.assertAlmostEqual(rep.property("t"), 7.0, delta=0.2)
+        llamar("ir", 4.2, True)  # ya acabado, otra vez en el mismo trozo: se vuelve a cargar y sigue
+        self.assertTrue(hasta(lambda: rep.property("enMarcha") and rep.property("t") > 4.3))
+        # Empieza una partida (de la selección a la pantalla de carga): el vídeo se para.
+        assert self.v.puente is not None
+        for escena in ("seleccion", "carga"):
+            self.app.elegir_escena(escena)
+            self.v.puente.refrescar()
+            self.esperar(100)
+        self.assertTrue(hasta(lambda: not rep.property("enMarcha")))
+        self.assertLess(rep.property("t"), 6.5)
+        llamar("soltar")
+        self.assertFalse(rep.property("abierto"))
+        self.assertEqual(self.avisos, [])
 
     def test_la_respuesta_llega_a_la_funcion_de_qml(self):
         from PySide6.QtQml import QJSValue

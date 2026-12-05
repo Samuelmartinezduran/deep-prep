@@ -159,7 +159,8 @@ POR_DEFECTO: Cfg = {
     "grabar": True,
     # "auto": con la gráfica si se puede (NVIDIA, AMD o Intel); "cpu": siempre con el procesador.
     "grabacion_codificador": "auto",
-    # Al pasar de estos GB, se borran las partidas grabadas más viejas (0 = no borrar nunca).
+    # Al pasar de estos GB, las partidas grabadas más viejas pierden el vídeo entero (se quedan su revisión y los clips
+    # de tus muertes). De 5 en adelante: hasta la 2.1, 0 era «sin límite» y llenaba el disco (ver normalizar).
     "grabacion_max_gb": 50,
     # Panel encima del juego: sale solo en la pantalla de carga y, ya jugando, mientras se mantiene el atajo.
     # Solo funciona con el juego en ventana sin bordes.
@@ -289,6 +290,25 @@ def _recuperar(error: Exception) -> Cfg:
     return recuperado
 
 
+# El tope de espacio de las grabaciones más pequeño que vale (grabaciones.MIN_GB; aquí para no importar de allí).
+MIN_GB_GRABACIONES = 5
+
+
+def normalizar(cfg: Cfg) -> Cfg:
+    """Arregla en cfg los valores de antes que ya no valen. Devuelve cfg.
+
+    - grabacion_max_gb: hasta la 2.1 se podía poner 0 («sin límite») y las grabaciones llenaban el disco, unos 2-3 GB
+      por partida. Ahora hay tope siempre: el de fábrica si no hay uno que valga.
+    """
+    try:
+        gb = float(cfg.get("grabacion_max_gb") or 0)
+    except (TypeError, ValueError):
+        gb = 0
+    if gb < MIN_GB_GRABACIONES:
+        cfg["grabacion_max_gb"] = POR_DEFECTO["grabacion_max_gb"]
+    return cfg
+
+
 def cargar() -> Cfg:
     cfg = dict(POR_DEFECTO)
     with _lock:
@@ -303,7 +323,7 @@ def cargar() -> Cfg:
             cfg.update(_recuperar(e))
         else:
             _copiar(texto)
-    return cfg
+    return normalizar(cfg)
 
 
 def guardar(cfg: Cfg) -> None:

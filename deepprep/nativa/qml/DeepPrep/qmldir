@@ -25,6 +25,7 @@ Etiquetas 1.0 Etiquetas.qml
 FilaCampeon 1.0 FilaCampeon.qml
 FilaJugador 1.0 FilaJugador.qml
 FilasVs 1.0 FilasVs.qml
+Grabaciones 1.0 Grabaciones.qml
 GraficoOro 1.0 GraficoOro.qml
 Heroe 1.0 Heroe.qml
 Hoja 1.0 Hoja.qml
@@ -44,6 +45,7 @@ Progreso 1.0 Progreso.qml
 Racha 1.0 Racha.qml
 Rango 1.0 Rango.qml
 Reloj 1.0 Reloj.qml
+Reproductor 1.0 Reproductor.qml
 Retrato 1.0 Retrato.qml
 Revisiones 1.0 Revisiones.qml
 Rico 1.0 Rico.qml

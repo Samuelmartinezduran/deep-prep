@@ -246,6 +246,7 @@
    "cambio": 21
   },
   "carpeta": "",
+  "desfase": null,
   "icono": ""
  },
  "revisiones": {
@@ -588,7 +589,9 @@
    "cambio": 21
   },
   "carpeta": "",
-  "icono": ""
+  "desfase": null,
+  "icono": "",
+  "video": ""
  },
  "ajustes": {
   "cuentas": [
@@ -640,6 +643,12 @@
    "mis_victorias": "Tus victorias"
   },
   "referencias_partidas": {},
-  "perfil_partidas": null
+  "perfil_partidas": null,
+  "uso_grabaciones": {
+   "total": 0,
+   "video": 0,
+   "partidas": 0,
+   "con_video": 0
+  }
  }
 }

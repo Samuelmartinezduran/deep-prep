@@ -20,7 +20,8 @@ Item {
     property bool siempre
     property bool grabar
     property string codificador: "auto"
-    property string maxGb: "0"
+    property string maxGb: ""
+    property string usoGrabaciones: ""
     property string cuentas
     property string reglas
     property var comparar: []
@@ -43,6 +44,7 @@ Item {
         grabar = a.grabar;
         codificador = a.codificador;
         maxGb = a.max_gb;
+        usoGrabaciones = a.uso_grabaciones || "";
         cuentas = a.cuentas;
         reglas = a.reglas;
         comparar = a.comparar;
@@ -288,7 +290,7 @@ Item {
             }
             Grupo {
                 nombre: "Grabación"
-                texto: "Cada partida en la Grieta se graba en Vídeos\\LoL-coach y la revisión apunta el minuto de cada muerte en el vídeo."
+                texto: "Cada partida en la Grieta se graba en Vídeos\\LoL-coach. Se ve entera en la pestaña Grabaciones, y desde su revisión se salta a cada muerte."
 
                 Interruptor {
                     texto: "Grabar cada partida en la Grieta"
@@ -330,10 +332,21 @@ Item {
                         onEditado: t => ajustes.maxGb = t
                     }
                     Text {
-                        text: "0 = sin límite; al pasarlo se borran las más viejas."
+                        width: 440
+                        text: "De 5 GB en adelante. Al pasarlo, las partidas más viejas pierden el vídeo entero; su revisión y los clips de tus muertes se quedan."
                         color: Tema.texto3
                         font.family: Tema.sans
                         font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        visible: ajustes.usoGrabaciones !== ""
+                        width: 440
+                        text: ajustes.usoGrabaciones
+                        color: Tema.texto2
+                        font.family: Tema.sans
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
                     }
                 }
             }
