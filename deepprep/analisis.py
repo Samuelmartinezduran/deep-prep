@@ -568,6 +568,16 @@ def premades(equipo: list[str], muestras: dict[str, list[Partida]]) -> dict[str,
     return out
 
 
+def _juegos_en(
+    puuid: str, partidas: list[Partida], lineas: dict[str, Linea], campeon: int, pos: str
+) -> tuple[list[Juego], list[Juego], list[ConLinea]]:
+    """Sus partidas en esa posición: (todas, con ese campeón, las que tienen la línea de tiempo bajada)."""
+    juegos: list[Juego] = [(m, j) for m in validas(partidas) if (j := jugador_en(m, puuid)) and j["pos"] == pos]
+    con_campeon = [(m, j) for m, j in juegos if j["campeon"] == campeon]
+    con_linea = [(m, j, lineas[m["id"]]) for m, j in juegos if m["id"] in lineas]
+    return juegos, con_campeon, con_linea
+
+
 # --- perfil del jungla rival ---------------------------------------------------------------
 def perfil_jungla(puuid: str, partidas: list[Partida], lineas: dict[str, Linea], campeon: int, equipo_ahora: int) -> Json:
     """Tendencias de un jungla a partir de sus partidas de jungla y de sus líneas de tiempo.
@@ -575,9 +585,7 @@ def perfil_jungla(puuid: str, partidas: list[Partida], lineas: dict[str, Linea],
     Devuelve datos crudos y 'tarjetas' ya redactadas para el panel.
     'tono' va desde tu punto de vista: 'ojo' es algo de lo que cuidarte, 'bien' algo que te favorece.
     """
-    juegos: list[Juego] = [(m, j) for m in validas(partidas) if (j := jugador_en(m, puuid)) and j["pos"] == "JUNGLE"]
-    con_campeon = [(m, j) for m, j in juegos if j["campeon"] == campeon]
-    con_linea = [(m, j, lineas[m["id"]]) for m, j in juegos if m["id"] in lineas]
+    juegos, con_campeon, con_linea = _juegos_en(puuid, partidas, lineas, campeon, "JUNGLE")
     perfil: Json = {
         "n": len(juegos),
         "n_campeon": len(con_campeon),
@@ -813,9 +821,7 @@ def perfil_linea(puuid: str, partidas: list[Partida], lineas: dict[str, Linea], 
     Como perfil_jungla: datos crudos ('al10', 'snowball') y 'tarjetas' ya redactadas para el panel, con el 'tono' desde
     tu punto de vista ('ojo' es algo de lo que cuidarte, 'bien' algo que te favorece).
     """
-    juegos: list[Juego] = [(m, j) for m in validas(partidas) if (j := jugador_en(m, puuid)) and j["pos"] == rol]
-    con_campeon = [(m, j) for m, j in juegos if j["campeon"] == campeon]
-    con_linea = [(m, j, lineas[m["id"]]) for m, j in juegos if m["id"] in lineas]
+    juegos, con_campeon, con_linea = _juegos_en(puuid, partidas, lineas, campeon, rol)
     perfil: Json = {
         "n": len(juegos),
         "n_campeon": len(con_campeon),
