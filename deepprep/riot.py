@@ -8,6 +8,7 @@ Riot devuelva 429.
 import gzip
 import http.client
 import json
+import math
 import threading
 import time
 import urllib.error
@@ -43,6 +44,16 @@ REGION_DE = {
     "th2": "sea",
     "ph2": "sea",
 }
+
+
+def _segundos_de_espera(cabecera: str | None, defecto: float = 5.0, maximo: float = 600.0) -> float:
+    """Lo que dice Retry-After de un 429, en segundos. Riot pone un número; si viene otra cosa (una fecha HTTP, que
+    también vale en HTTP), el defecto: float() lanzaba ValueError y la petición salía como un error suelto."""
+    try:
+        segundos = float(cabecera) if cabecera else defecto
+    except ValueError:
+        return defecto
+    return defecto if math.isnan(segundos) else min(max(segundos, 0.0), maximo)
 
 
 class ClaveInvalida(Exception):
@@ -156,19 +167,22 @@ class Cliente:
                     self.limitador.sincronizar(host, resp.headers.get("X-App-Rate-Limit-Count"))
                     return json.loads(cuerpo)
             except urllib.error.HTTPError as e:
+                e.close()  # lleva la conexión abierta: sin cerrarla, se queda hasta que pase el recolector de basura
                 if e.code == 404:
                     return None
                 if e.code in (401, 403):
                     raise ClaveInvalida(f"Riot rechaza la clave ({e.code}). Suele ser que ha caducado.") from e
                 if e.code == 429:
-                    self.limitador.penalizar(host, float(e.headers.get("Retry-After") or 5) + 1)
+                    self.limitador.penalizar(host, _segundos_de_espera(e.headers.get("Retry-After")) + 1)
                     continue
                 if e.code >= 500 and intento < 3:
                     time.sleep(1.5 * (intento + 1))
                     continue
                 raise ErrorRiot(f"{e.code} en {ruta}") from e
-            # Una respuesta cortada a medias (IncompleteRead, o un gzip sin acabar) es un fallo de red más: se reintenta.
-            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, EOFError) as e:
+            # Una respuesta cortada a medias (IncompleteRead, un gzip sin acabar o un JSON a medias, que es un ValueError)
+            # es un fallo de red más: se reintenta. Sin ValueError, un JSON roto salía como un error suelto, que quien
+            # pide (la revisión, el recolector) no espera: solo esperan ErrorRiot.
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, EOFError, ValueError) as e:
                 if intento < 3:
                     time.sleep(1.5 * (intento + 1))
                     continue
