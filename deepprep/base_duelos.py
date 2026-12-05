@@ -22,6 +22,8 @@ from .tipos import Registro
 RUTA_DB = config.DATOS / "duelos.db"
 MARCA_REDUCIDA = "reducida_v1"  # en kv: los registros sin fecha ya se han reducido (o no había)
 COMPACTAR_DESDE = 64 * 2**20  # bytes libres en la base a partir de los que vale la pena un VACUUM
+# Jugadores por consulta con «puuid IN (...)»: muy por debajo del tope de variables de SQLite.
+POR_CONSULTA = 500
 
 TABLA_REG = """
     CREATE TABLE IF NOT EXISTS {} (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL, t REAL,
@@ -159,10 +161,22 @@ class BaseDuelos(BaseSQLite):
         return [dict(desempaquetar(d), _p=p) for p, d in filas if p not in excluir]
 
     def campeon(self, a: int, pos: str, puuids: Collection[str | None]) -> list[Registro]:
-        """Registros de ese campeón en esa posición (contra cualquiera) de los jugadores en puuids."""
+        """Registros de ese campeón en esa posición (contra cualquiera) de los jugadores en puuids.
+
+        Por el índice de jugador (ix_puuid), de POR_CONSULTA en POR_CONSULTA. Antes se leían todos los registros de ese
+        campeón y posición y se filtraba aquí: como la base solo guarda tu pool, eran casi todos (unos 0,7 s con una
+        base de 600 MB, con la base cogida) para quedarse con los de tu referencia.
+        """
+        lista = sorted({p for p in puuids if p})
+        filas: list[tuple[str, bytes]] = []
         with self._lock:
-            filas = self._db.execute("SELECT puuid, datos FROM reg WHERE a=? AND pos=?", (a, pos)).fetchall()
-        return [dict(desempaquetar(d), _p=p) for p, d in filas if p in puuids]
+            for i in range(0, len(lista), POR_CONSULTA):
+                trozo = lista[i : i + POR_CONSULTA]
+                marcas = ",".join("?" * len(trozo))
+                filas += self._db.execute(
+                    f"SELECT puuid, datos FROM reg WHERE puuid IN ({marcas}) AND a=? AND pos=?", (*trozo, a, pos)
+                ).fetchall()
+        return [dict(desempaquetar(d), _p=p) for p, d in filas]
 
     def posicion(self, pos: str, puuids: Collection[str | None]) -> list[Registro]:
         """Registros en esa posición (con cualquier campeón) de los jugadores en puuids."""

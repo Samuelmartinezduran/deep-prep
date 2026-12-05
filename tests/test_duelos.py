@@ -185,6 +185,18 @@ class Base(unittest.TestCase):
         self.assertEqual(len(b.de({"yo"}, 131, "JUNGLE")), 1)
         self.assertEqual(b.resumen(), {"partidas": 2, "miradas": 2})
 
+    def test_los_de_un_campeon_de_unos_jugadores(self):
+        """Por el índice de jugador y en tandas: con la lista de Challenger de cuatro regiones son miles."""
+        b = BaseDuelos(":memory:")
+        for i in range(1200):
+            b.guardar(f"EUW1_{i}", [dict(registro(i % 2), puuid=f"p{i}")])
+        b.guardar("EUW1_otro", [dict(registro(True), a=11, puuid="p1")])  # otro campeón del mismo jugador
+        self.assertEqual([r["_p"] for r in b.campeon(131, "JUNGLE", {"p1", None, "nadie"})], ["p1"])
+        muchos = {f"p{i}" for i in range(0, 1200, 2)} | {f"q{i}" for i in range(800)}
+        self.assertEqual({r["_p"] for r in b.campeon(131, "JUNGLE", muchos)}, {f"p{i}" for i in range(0, 1200, 2)})
+        self.assertEqual(b.campeon(131, "TOP", muchos), [])
+        self.assertEqual(b.campeon(131, "JUNGLE", set()), [])
+
     def test_podar_lo_viejo_menos_lo_tuyo(self):
         b = BaseDuelos(":memory:")
         ahora = time.time()
