@@ -111,13 +111,13 @@
     },
     {
      "que": "CS sobre tu rival al 10",
-     "tu": "-2",
+     "tu": "−2",
      "ref": "+2",
      "mejor": null
     },
     {
      "que": "Oro sobre tu rival al 10",
-     "tu": "-337",
+     "tu": "−337",
      "ref": "+337",
      "mejor": false
     }
@@ -257,7 +257,7 @@
     },
     {
      "que": "Oro sobre tu rival al 10",
-     "tu": "-2085",
+     "tu": "−2085",
      "ref": "+2085",
      "mejor": false
     }
@@ -327,8 +327,8 @@
     },
     {
      "que": "Oro sobre tu rival al 10",
-     "tu": "-840",
-     "ref": "-840",
+     "tu": "−840",
+     "ref": "−840",
      "mejor": null
     }
    ]
@@ -391,14 +391,14 @@
     },
     {
      "que": "CS sobre tu rival al 10",
-     "tu": "-12",
+     "tu": "−12",
      "ref": "+12",
      "mejor": false
     },
     {
      "que": "Oro sobre tu rival al 10",
      "tu": "+840",
-     "ref": "-840",
+     "ref": "−840",
      "mejor": true
     }
    ]
@@ -461,14 +461,14 @@
     },
     {
      "que": "CS sobre tu rival al 10",
-     "tu": "-5",
-     "ref": "-5",
+     "tu": "−5",
+     "ref": "−5",
      "mejor": null
     },
     {
      "que": "Oro sobre tu rival al 10",
-     "tu": "-854",
-     "ref": "-854",
+     "tu": "−854",
+     "ref": "−854",
      "mejor": null
     }
    ]
@@ -532,13 +532,13 @@
     {
      "que": "CS sobre tu rival al 10",
      "tu": "+5",
-     "ref": "-5",
+     "ref": "−5",
      "mejor": true
     },
     {
      "que": "Oro sobre tu rival al 10",
      "tu": "+854",
-     "ref": "-854",
+     "ref": "−854",
      "mejor": true
     }
    ]
@@ -649,7 +649,7 @@
     },
     {
      "que": "Oro sobre tu rival al 10",
-     "tu": "-324",
+     "tu": "−324",
      "ref": "+324",
      "mejor": false
     }

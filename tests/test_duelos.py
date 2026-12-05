@@ -65,6 +65,26 @@ class Extraccion(unittest.TestCase):
         jungla = [r for r in regs if r["pos"] == "JUNGLE"]
         self.assertTrue(all("larvas" in r and "drag1" in r for r in jungla))
 
+    def test_una_compra_deshecha_no_es_el_primer_objeto(self):
+        """Riot deja la compra en la línea de tiempo y añade un ITEM_UNDO: lo deshecho en la tienda no cuenta."""
+        partida, linea = cargar("partida.json.gz"), cargar("linea.json.gz")
+        pid = 1
+        for f in linea["info"]["frames"]:  # sin las compras de verdad de ese jugador
+            f["events"] = [e for e in f["events"] if not (e["type"] == "ITEM_PURCHASED" and e["participantId"] == pid)]
+        frames = linea["info"]["frames"]
+        frames[9]["events"] += [
+            {"type": "ITEM_PURCHASED", "participantId": pid, "itemId": 3031, "timestamp": 540_000},
+            {"type": "ITEM_UNDO", "participantId": pid, "beforeId": 3031, "afterId": 0, "goldGain": 3400, "timestamp": 545_000},
+        ]
+        frames[12]["events"].append({"type": "ITEM_PURCHASED", "participantId": pid, "itemId": 6672, "timestamp": 720_000})
+        frames[20]["events"].append({"type": "ITEM_PURCHASED", "participantId": pid, "itemId": 3031, "timestamp": 1_200_000})
+        frames[20]["events"].append(  # deshacer otra compra luego no quita la primera
+            {"type": "ITEM_UNDO", "participantId": pid, "beforeId": 3031, "afterId": 0, "goldGain": 3400, "timestamp": 1_201_000}
+        )
+        suyo = next(p for p in partida["info"]["participants"] if p["participantId"] == pid)
+        regs = du.extraer(partida, linea, {3031, 6672})
+        self.assertEqual(next(r["item"] for r in regs if r["puuid"] == suyo["puuid"]), [6672, 12.0])
+
     def test_descarta_partidas_cortas(self):
         partida = cargar("partida.json.gz")
         partida["info"]["gameDuration"] = 600
@@ -121,7 +141,7 @@ class Analisis(unittest.TestCase):
         )
         c = du.comparar([reg(False, -5)] * 4, regs[:12], "MIDDLE", "Faker")
         assert c is not None
-        self.assertIn({"que": "CS sobre tu rival al 10", "tu": "-5", "ref": "+15", "mejor": False}, c["filas"])
+        self.assertIn({"que": "CS sobre tu rival al 10", "tu": "−5", "ref": "+15", "mejor": False}, c["filas"])
         apoyo = du.comparar(regs, regs, "UTILITY", "X")
         assert apoyo is not None
         self.assertNotIn("CS al 10", [f["que"] for f in apoyo["filas"]])

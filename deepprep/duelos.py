@@ -99,6 +99,12 @@ def _eventos(frames: list[Json], jug: list[Json], legendarios: Collection[int]) 
                 )
             elif ty == "ITEM_PURCHASED" and e.get("itemId") in legendarios:
                 eventos.compras.setdefault(e["participantId"], [e["itemId"], round(e["timestamp"] / MIN, 1)])
+            elif ty == "ITEM_UNDO":
+                # Riot deja la compra en la línea de tiempo y añade el deshacer: una compra deshecha (en la tienda, en
+                # seguida) no es el primer objeto completo.
+                compra = eventos.compras.get(e.get("participantId", 0))
+                if compra and compra[0] == e.get("beforeId") and e["timestamp"] / MIN - compra[1] < 1:
+                    del eventos.compras[e["participantId"]]
             elif ty == "SKILL_LEVEL_UP" and e.get("levelUpType", "NORMAL") == "NORMAL":
                 eventos.habilidades.setdefault(e["participantId"], []).append(e["skillSlot"])
             elif ty == "ELITE_MONSTER_KILL":
@@ -523,8 +529,10 @@ def comparar(mios: list[Registro], referencia: list[Registro], pos: str, nombre_
 
 
 def _formato(x: float, dec: int, con_signo: bool) -> str:
-    """Una media para la tabla: con signo y sin decimales (lo que va sobre el rival), o con sus decimales."""
-    return f"{x:+.0f}" if con_signo else _num(x, dec)
+    """Una media para la tabla: con signo y sin decimales (lo que va sobre el rival), o con sus decimales.
+
+    Con el signo menos de verdad y sin «+0» ni «-0» (an.con_signo), como el resto de la interfaz."""
+    return an.con_signo(x) if con_signo else _num(x, dec)
 
 
 def _mejor(nombre: str, tu: float, ref: float) -> bool | None:
