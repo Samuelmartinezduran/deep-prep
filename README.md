@@ -6,7 +6,7 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)](https://www.python.org/downloads/)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-informational)](LICENSE)
 
-**281 pruebas de Python · 76,9 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
+**410 pruebas de Python · 86,5 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
 
 > **In English.** Deep Prep is a Windows desktop companion for League of Legends, built for high-elo players in any role, with extra depth for junglers. Before the game it shows matchup data measured on Master+ games and a panel of all ten players, including your lane opponent's habits and where the enemy jungler usually is at minutes 2–6; in game, a separate always-on-top window shows only pre-game data, as Riot's third-party policy requires; after the game it reviews each death and what it cost, and cuts a clip of each one from the recording.
 > Python 3.14 with a native Qt Quick interface (PySide6), SQLite and FFmpeg; code and UI are in Spanish, MIT licensed. Try it without the game or a Riot key: `py -m deepprep --demo`.
@@ -78,12 +78,12 @@ El recorte se hace en un solo sitio del backend (`app.para_el_modo`), antes de e
 
 ## Cómo está hecha
 
-- **Una sola dependencia de ejecución:** PySide6-Essentials 6.12 (Qt Quick). Lo demás es biblioteca estándar (`http.server`, `sqlite3`, `urllib`, `ctypes`): 40 módulos de Python con unas 10 700 líneas y 57 archivos de QML con unas 7 000.
+- **Una sola dependencia de ejecución:** PySide6-Essentials 6.12 (Qt Quick). Lo demás es biblioteca estándar (`http.server`, `sqlite3`, `urllib`, `ctypes`): 41 módulos de Python con unas 11 800 líneas y 59 archivos de QML con unas 8 000.
 - **Interfaz nativa, sin navegador.** Dos ventanas de QML, la principal y el overlay, que dibuja la gráfica: unos 125 MB de memoria frente a los 283 del panel web en WebView2 (Python y seis procesos de Edge). Lo que se escribe en pantalla se prepara en Python (`nativa/vistas.py`, probado sin Qt) y el QML solo lo coloca; el estado llega por un puente (`nativa/puente.py`) que lo lee cada segundo y solo avisa si ha cambiado. La barra de arriba es la de la app, pero Windows sigue haciendo lo suyo (encajarla arrastrando, Win+flechas, el menú de distribuciones de Windows 11) porque `nativa/marco.py` le contesta `WM_NCHITTEST`.
-- **Un canal de control local.** Un `ThreadingHTTPServer` en `127.0.0.1` con tres rutas: una segunda copia pide a la primera que enseñe su ventana, el instalador le pide que se cierre y el estado se puede leer para diagnosticar. Cada petición comprueba `Host` (contra el DNS rebinding) y, si trae `Origin`, que sea el de la propia app (contra el CSRF).
+- **Un canal de control local.** Un `ThreadingHTTPServer` en `127.0.0.1` con tres rutas: una segunda copia pide a la primera que enseñe su ventana, el instalador le pide que se cierre y el estado se puede leer para diagnosticar. Cada petición comprueba `Host` (contra el DNS rebinding) y, si trae `Origin`, que sea el de la propia app (contra el CSRF); un POST de más de 16 KB se rechaza sin leerlo.
 - **Overlay sin tocar el juego.** Una ventana de Qt sin foco, transparente al ratón y siempre encima, y el atajo leído cada 30 ms sin ganchos de teclado.
 - **Cuota de Riot repartida por prioridad.** Una partida con la caché vacía cuesta unas 270 peticiones y la clave personal da 100 cada 2 minutos. Un limitador de ventana deslizante por host, que se sincroniza con la cuenta que devuelve Riot (`X-App-Rate-Limit-Count`), y una cola de 6 hilos con prioridades hacen que lo más útil llegue en la primera ventana de cuota.
-- **SQLite con JSON comprimido.** Una partida terminada no cambia: se guarda para siempre, reducida a lo que se usa (de los ~850 KB de una línea de tiempo quedan posiciones y oro por minuto hasta el 15, kills y objetivos) y comprimida con zlib. Solo van en columnas los campos por los que se busca.
+- **SQLite con JSON comprimido.** Una partida terminada no cambia: se guarda reducida a lo que se usa (de los ~850 KB de una línea de tiempo quedan posiciones y oro por minuto hasta el 15, kills y objetivos) y comprimida con zlib; las tuyas, para siempre, y las de los demás jugadores, 90 días. Solo van en columnas los campos por los que se busca.
 - **Base de duelos propia.** Un recolector recorre las ligas Challenger, Gran Maestro y Master de cuatro regiones con tu clave y guarda los duelos de tu pool de los últimos 45 días; lo más viejo se borra solo. No hay servidor del autor por medio.
 - **Grabación en un proceso aparte.** ffmpeg captura la pantalla con DXGI (`ddagrab`), con NVENC, AMF, QSV o `libx264`, en trozos MKV de 5 minutos que se pueden leer aunque se corte la grabación. Los clips se recortan después, a prioridad mínima.
 - **Reproductor sin juntar archivos.** Qt Multimedia, con Media Foundation de Windows, encadena los trozos como un solo vídeo y salta los huecos entre series; nada se copia ni se recodifica.
@@ -93,19 +93,19 @@ Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, es
 
 ## Calidad
 
-Medido el 14 de noviembre de 2026 sobre la rama `interfaz-nativa` (la 2.1.0):
+Medido el 5 de diciembre de 2026, con la 2.2.0 y el repaso de diciembre (sin publicar; ver [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 281 en 16 archivos, 16 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 410 en 22 archivos, 27 s | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON esperados | `tests/test_caracterizacion.py` |
-| De ellas, de la interfaz | 59; las de Qt, sin pantalla | `tests/test_nativa.py` |
-| Cobertura de Python | 76,9 % de líneas y ramas; mínimo exigido, 70 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
-| Tipos | mypy estricto en todo `deepprep`, 0 errores en 57 archivos | `mypy` |
+| De ellas, de la interfaz | 69; las de Qt, sin pantalla | `tests/test_nativa.py` |
+| Cobertura de Python | 86,5 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
+| Tipos | mypy estricto en todo `deepprep`, 0 errores en 64 archivos | `mypy` |
 | Lint y formato | ruff, 0 avisos | `ruff check .` y `ruff format --check .` |
 | CI | GitHub Actions: Windows con Python 3.14 (formato, lint, tipos, pruebas y cobertura) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
-Las pruebas usan falsos de la API de Riot, del cliente del LoL y del grabador, y bases SQLite en memoria; `test_partida_propia_de_principio_a_fin` recorre el vigía desde la sala hasta el final de la partida. `tests/test_nativa.py` carga la interfaz entera sin pantalla (Qt en «offscreen»), con todas las escenas de la demo, jugando de mid y en ARAM y con el reproductor encadenando dos vídeos de verdad, y falla si Qt da un solo aviso. Antes de reordenar el código se fijó con pruebas de caracterización lo que salía de las funciones grandes, y con esa red se partió la clase `App` (unas 1 000 líneas) en piezas y ninguna función pasa de 50 líneas. La lógica pura pasa del 93 % de cobertura (`analisis` 93,3 %, `duelos` 94,1 %, `revision` 97,3 %, `nativa/vistas` 94,0 %, `grabaciones` 90,1 %); lo que habla con Windows o con la red se queda por debajo (`lcu` 18,5 %, `grabacion` 48,0 %, `nativa/marco` 50,2 %) y se prueba a mano con el cliente real.
+Las pruebas usan falsos de la API de Riot, del cliente del LoL y del grabador, y bases SQLite en memoria; `test_partida_propia_de_principio_a_fin` recorre el vigía desde la sala hasta el final de la partida. `tests/test_nativa.py` carga la interfaz entera sin pantalla (Qt en «offscreen»), con todas las escenas de la demo, jugando de mid y en ARAM y con el reproductor encadenando dos vídeos de verdad, y falla si Qt da un solo aviso. Antes de reordenar el código se fijó con pruebas de caracterización lo que salía de las funciones grandes, y con esa red se partió la clase `App` (unas 1 000 líneas) en piezas y ninguna función pasa de 50 líneas. La lógica pura pasa del 93 % de cobertura (`analisis` 93,3 %, `duelos` 94,3 %, `revision` 97,3 %, `nativa/vistas` 94,9 %); lo que habla con Riot y con el cliente del LoL se prueba con respuestas de mentira (`riot` 96,7 %, `lcu` 97,8 %, `comparador` 100 %, `revisiones` 93,0 %, `recolector` 81,7 %). Lo que habla con Windows se queda por debajo (`grabacion` 58,1 %, `nativa/marco` 50,2 %, `inicio_windows` 33,3 %) y se prueba a mano con el cliente real.
 
 ## Estructura del repositorio
 
@@ -127,7 +127,7 @@ deep-prep/
 ├── tests/                 unittest, con datos anonimizados en tests/datos
 ├── herramientas/          publicar, anonimizar, simular una partida, el logo...
 ├── empaquetado/           entrada de PyInstaller y LEEME.md, la guía de instalación para jugadores
-├── docs/                  ARQUITECTURA.md e imágenes
+├── docs/                  ARQUITECTURA.md, REPASO-2026-12.md e imágenes
 └── pyproject.toml         paquete, ruff, mypy y coverage
 ```
 

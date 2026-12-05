@@ -2,6 +2,38 @@
 
 Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [versionado semántico](https://semver.org/lang/es/). Hasta la 1.0.2 la app se llamaba Porofesor.
 
+## [Sin publicar]
+
+Un repaso a fondo del código: fallos de lógica y de hilos, seguridad, rendimiento de las bases de datos y pruebas. Lo que se arregló, con sus commits, lo que queda y lo que hay que decidir está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md).
+
+### Corregido
+
+- El recolector marcaba como «vista y sin interés» una partida que solo había dejado a medias porque el panel necesitaba la cuota: no se volvía a pedir nunca. Con tus partidas, esa línea de tiempo dejaba de contar para siempre en tus números del duelo.
+- El modo de la partida (carga o juego) lo ponían al día el vigía y el overlay desde dos hilos sin cerrojo: la vista de carga, con el plan y el duelo, podía volver un instante con la partida empezada.
+- Con la versión nueva descargada y la ventana a la vista días seguidos, cada 6 horas se volvía a bajar entera (unos 70 MB) y se descomprimía encima, a la vez que «Actualizar ahora» podía estar abriéndola. Y si Windows no dejaba abrirla (el antivirus), el aviso se quedaba en «Instalando» y no se volvía a intentar.
+- Sin ventanas (`--sin-ventana`, o si Qt no arranca), la app no se cerraba cuando se lo pedía el instalador.
+- Un campeón que sale con un parche nuevo era «Campeón N», sin retrato, hasta cerrar y abrir la app: los datos de Data Dragon solo se cargaban al arrancar, y la app está días abierta. Ahora se miran cada hora.
+- Una imagen de Data Dragon cortada a medias al guardarla se quedaba rota en la caché para siempre.
+- Una respuesta de Riot que no es JSON (a medias, o la página de error de Cloudflare) o un `Retry-After` con fecha rompían la revisión de la partida en vez de reintentarse.
+- Si ffmpeg se cortaba nada más arrancar (la captura de pantalla no va en ese PC), se relanzaba hasta 199 veces, cada pocos segundos, durante toda la partida. Ahora, tras 5 cortes seguidos, esa partida no se graba y se dice en el registro.
+- Con un tope de grabaciones `NaN` en `config.json` (escrito a mano) se borraba el vídeo de todas las partidas viejas; con `Infinity`, ninguno. En Ajustes, «inf» o «1e400» salían como un fallo en vez de «no vale».
+- Duelos: una compra deshecha en la tienda contaba como el primer objeto completo, y la tabla «Tú y tu referencia» escribía «-0» y «+0» con el guion en vez del signo menos.
+- El gráfico de oro decía «+0k» o «−0k» con diferencias de menos de 50 de oro, y «Ya jugaste con X hoy» salía también con partidas de anoche (ahora, «en las últimas 24 h»).
+- Una clave de Riot pegada con un espacio o un salto de línea en medio se guardaba y luego fallaba como si no hubiera conexión.
+
+### Cambiado
+
+- `cache.db` deja de crecer sin tope: una vez al día, con el cliente quieto, se quitan las partidas de otros jugadores de hace más de 90 días y lo que caduca en horas (ligas, maestrías). Las tuyas se quedan siempre. La primera vez devuelve el espacio a Windows.
+- El archivo `-wal` de las dos bases se queda en 32 MB como mucho después de cada checkpoint (había uno de 90 MB).
+- Compararte con una referencia, con tu perfil o con Challenger/Gran Maestro va por el índice de jugador: de 0,7 s a nada con una base de duelos de 600 MB.
+- El canal de control rechaza un POST de más de 16 KB, o con un tamaño negativo, sin leerlo.
+- Los nombres de los jugadores, tu cuenta, tus notas y los errores se enseñan como texto plano: un texto con etiquetas HTML ya no se pinta como HTML.
+- Las pruebas ya no escriben `config.json` en la carpeta del proyecto. Pasan de 323 a 410, la cobertura del 78,1 % al 86,5 % y el mínimo de la CI, del 70 % al 80 %.
+
+### Quitado
+
+- Código que nada usaba: `overlay.VentanaWin32` (los estilos del overlay de la 2.0), `BaseDuelos.cuantos`, `puente.precargar` y `vistas.escena_actual`.
+
 ## [2.2.0] - 2026-12-05
 
 Tus partidas grabadas se ven dentro de la app, enteras y en el reloj de la partida, y las grabaciones tienen tope de verdad.
@@ -159,6 +191,9 @@ Primera versión, como Porofesor.
 - Grabación integrada de cada partida.
 - Actualizaciones automáticas desde GitHub Releases: la versión nueva espera a que se cierre la vieja y se instala ella.
 
+[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.0
+[2.1.2]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.2
 [2.1.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.1
 [2.1.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.0
 [2.0.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.0.0
