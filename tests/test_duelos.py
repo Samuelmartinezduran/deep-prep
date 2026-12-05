@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from deepprep import analisis as an
@@ -296,6 +297,37 @@ class Recogida(unittest.TestCase):
             self.assertTrue(r.limpiar())
         self.assertEqual(len(r.base.duelo(131, "JUNGLE", 64)), 1)
         self.assertIn("fuera 1 registros", log.getvalue())
+
+    def test_lo_cortado_por_la_cuota_no_cuenta_como_visto(self):
+        """En tu región, una partida que se deja a medias porque el panel pide la cuota se vuelve a pedir después;
+        una que no existe (404, el cliente devuelve None sin cortar) no."""
+        libre = [True]
+        base = BaseDuelos(":memory:")
+        self.addCleanup(base.cerrar)
+        r = rec.Recolector(base, str, set(), pool=lambda: [(131, "JUNGLE")], cuota_libre=lambda: libre[0])
+
+        class Cliente:
+            region = "europe.api.riotgames.com"
+            plataforma = "euw1.api.riotgames.com"
+
+            def partida(self, id_, fondo=False, cancelada=None):
+                libre[0] = False  # empieza la selección mientras espera cuota
+                return None if cancelada is not None and cancelada() else {"info": {}}
+
+            def linea(self, id_, fondo=False, cancelada=None):
+                return None
+
+            def liga_de_elite(self, liga, fondo=False, cancelada=None):
+                return self.partida(liga, fondo, cancelada)
+
+        cliente: Any = Cliente()
+        r._bajar(cliente, "EUW1_1", mia=True, propia=True)
+        self.assertFalse(base.vista("EUW1_1"))
+        self.assertEqual(r._semillas(cliente, propia=True), [])
+        self.assertIsNone(base.kv_get("ligas:euw1.api.riotgames.com"), "unas ligas a medias no se guardan 24 h")
+        # Fuera de tu región no se corta nada: lo que no está, no está.
+        r._bajar(cliente, "KR_2", mia=False, propia=False)
+        self.assertTrue(base.vista("KR_2"))
 
 
 if __name__ == "__main__":

@@ -45,6 +45,21 @@ def de_fuera(region: str) -> list[tuple[str, str]]:
     return [(p, r) for p, r in TODAS if r != region]
 
 
+class _Corte:
+    """La función 'cancelada' que se pasa a las peticiones de tu región: corta en cuanto el panel necesita la cuota y
+    apunta si llegó a cortar. El cliente de Riot devuelve None tanto si no existe (404) como si se canceló esperando
+    cuota: con esto se distinguen, y lo cortado no se apunta como visto (se volverá a pedir con la cuota libre)."""
+
+    def __init__(self, cuota_libre: Callable[[], bool]) -> None:
+        self._cuota_libre = cuota_libre
+        self.cortada = False
+
+    def __call__(self) -> bool:
+        if not self.cortada and not self._cuota_libre():
+            self.cortada = True
+        return self.cortada
+
+
 class Recolector:
     """Un hilo por región. 'pool' y 'cuota_libre' son funciones: se consultan en cada vuelta.
 
@@ -157,9 +172,14 @@ class Recolector:
                 logger.exception("Recolector %s: %r", cliente.region, e)
                 self.parar.wait(60)
 
-    def _cancelada(self, propia: bool) -> Cancelada | None:
+    def _corte(self, propia: bool) -> _Corte | None:
         """En tu región, lo que pide el recolector se deja a medias en cuanto el panel necesita la cuota."""
-        return (lambda: not self.cuota_libre()) if propia else None
+        return _Corte(self.cuota_libre) if propia else None
+
+    @staticmethod
+    def _cortada(corte: Cancelada | None) -> bool:
+        """Si una petición se dejó a medias por la cuota (y no es que no exista lo que se pedía)."""
+        return isinstance(corte, _Corte) and corte.cortada
 
     # --- tus partidas (tu región) -----------------------------------------------------------------------
     def _mias(self, cliente: Cliente) -> None:
@@ -183,10 +203,12 @@ class Recolector:
         ligas: dict[str, str] | None = self.base.kv_get(clave, max_edad=86400)
         if not ligas:
             ligas = {}
+            corte = self._corte(propia)
             for liga in LIGAS:
-                datos = cliente.liga_de_elite(liga, fondo=propia, cancelada=self._cancelada(propia)) or {}
+                datos = cliente.liga_de_elite(liga, fondo=propia, cancelada=corte) or {}
                 ligas.update({e["puuid"]: NIVEL_LIGA[liga] for e in datos.get("entries", []) if e.get("puuid")})
-            self.base.kv_set(clave, ligas)
+            if not self._cortada(corte):  # a medias no se guarda: valdría 24 h con ligas de menos
+                self.base.kv_set(clave, ligas)
         return list(ligas)
 
     def _referencias(self, cliente: Cliente, propia: bool) -> None:
@@ -202,7 +224,10 @@ class Recolector:
                     return
                 if self.base.vista(id_):
                     continue
-                m = cliente.partida(id_, fondo=propia, cancelada=self._cancelada(propia))
+                corte = self._corte(propia)
+                m = cliente.partida(id_, fondo=propia, cancelada=corte)
+                if m is None and self._cortada(corte):
+                    return
                 suyo = next((p for p in (m or {}).get("info", {}).get("participants", []) if p["puuid"] == ref["puuid"]), None)
                 # campeon None: perfil de base, valen todas sus partidas.
                 otro = ref["campeon"] is not None and suyo and suyo["championId"] != ref["campeon"]
@@ -232,8 +257,11 @@ class Recolector:
             for id_ in ids if todas else ids[:PARTIDAS_SEMILLA]:
                 if self.parar.is_set() or self.base.vista(id_):
                     continue
-                m = cliente.partida(id_, fondo=propia, cancelada=self._cancelada(propia))
+                corte = self._corte(propia)
+                m = cliente.partida(id_, fondo=propia, cancelada=corte)
                 if not m:
+                    if self._cortada(corte):
+                        return
                     self.base.marcar(id_, False)
                     continue
                 aciertos = [p for p in m["info"]["participants"] if (p["championId"], p.get("teamPosition")) in pool]
@@ -247,10 +275,12 @@ class Recolector:
                         seguir.append(p["puuid"])
 
     def _bajar(self, cliente: Cliente, id_: str, mia: bool, propia: bool, partida: Json | None = None) -> None:
-        partida = partida or cliente.partida(id_, fondo=propia, cancelada=self._cancelada(propia))
-        linea = cliente.linea(id_, fondo=propia, cancelada=self._cancelada(propia)) if partida else None
+        corte = self._corte(propia)
+        partida = partida or cliente.partida(id_, fondo=propia, cancelada=corte)
+        linea = cliente.linea(id_, fondo=propia, cancelada=corte) if partida else None
         if not (partida and linea):
-            self.base.marcar(id_, False)
+            if not self._cortada(corte):  # cortada por la cuota no es que no exista: se vuelve a pedir otra vez
+                self.base.marcar(id_, False)
             return
         try:
             registros = self._lo_que_se_lee(du.extraer(partida, linea, self.legendarios), mia)
