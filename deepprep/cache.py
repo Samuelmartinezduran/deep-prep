@@ -1,10 +1,12 @@
-"""Caché local en SQLite. Las partidas no cambian nunca, así que se guardan para siempre.
+"""Caché local en SQLite. Las partidas no cambian nunca: las tuyas se guardan para siempre y las de los demás, unos meses
+(Cache.podar, que también quita lo que caduca en horas).
 
 En memoria solo se quedan las últimas que se han usado: la app está siempre en marcha y, si no, crecería sin
 parar (cada partida que miras trae las de diez jugadores). Las demás se vuelven a leer de la base al pedirlas.
 """
 
 from collections import OrderedDict
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,11 @@ from .tipos import Linea, Partida
 # las de varias partidas seguidas sin pasar de unos 55 MB.
 MAX_PARTIDAS = 2000
 MAX_LINEAS = 300
+# Lo del clave/valor que caduca en horas (la liga, las maestrías y la lista de partidas de cada jugador de cada partida, y
+# cuándo se bajó tu historial): unas 30 entradas por partida que nadie vuelve a leer pasadas esas horas.
+CADUCAN = ("liga:", "maestrias:", "ids:", "sync:")
+# Partidas que se quitan de una vez al podar (y parámetros de una consulta, muy por debajo del tope de SQLite).
+POR_TANDA = 500
 
 
 class _Recientes:
@@ -38,6 +45,9 @@ class _Recientes:
         self._datos.move_to_end(clave)
         while len(self._datos) > self.maximo:
             self._datos.popitem(last=False)
+
+    def quitar(self, clave: str) -> None:
+        self._datos.pop(clave, None)
 
     def clear(self) -> None:
         self._datos.clear()
@@ -115,6 +125,50 @@ class Cache(BaseSQLite):
             self._lineas.poner(red["id"], red)
             self._db.execute("INSERT OR REPLACE INTO lineas (id, datos) VALUES (?,?)", (red["id"], empaquetar(red)))
             self._db.commit()
+
+    # --- lo que ocupa -------------------------------------------------------------------
+    def podar(self, mias: Collection[str], antes_de_ms: int, kv_antes_de: float) -> tuple[int, int]:
+        """Quita lo que ya no sirve y devuelve cuántas (partidas, entradas del clave/valor) ha quitado.
+
+        - Las partidas de otros de antes de antes_de_ms, con sus líneas de tiempo. Son de los historiales de los diez de
+          partidas ya pasadas (unas 200 por partida, con unas 50 líneas de tiempo): sin esto, cache.db no paraba de
+          crecer. Si alguna vuelve a hacer falta (entre las últimas 20 de alguien), se pide otra vez.
+        - Las tuyas (en las que sale alguna cuenta de mias) se quedan siempre: son tu temporada y tus revisiones. Sin
+          tus cuentas no se sabe cuáles son, así que no se quita ninguna partida.
+        - Del clave/valor, lo que caduca en horas (CADUCAN) y se guardó antes de kv_antes_de: si no, se quedaba ahí.
+        """
+        mias = list(mias)
+        fuera: list[str] = []
+        if mias:
+            marcas = ",".join("?" * len(mias))
+            with self._lock:
+                fuera = [
+                    i
+                    for (i,) in self._db.execute(
+                        f"""SELECT id FROM partidas WHERE creacion < ?
+                            AND id NOT IN (SELECT id FROM partida_jugador WHERE puuid IN ({marcas}))""",
+                        (antes_de_ms, *mias),
+                    )
+                ]
+            # En tandas, soltando la base entre una y otra: la primera vez son meses de partidas (unos 5 s de golpe con
+            # 150 MB), y mientras tanto el panel también la usa.
+            for i in range(0, len(fuera), POR_TANDA):
+                trozo = fuera[i : i + POR_TANDA]
+                en = ",".join("?" * len(trozo))
+                with self._lock:
+                    for tabla in ("lineas", "partida_jugador", "partidas"):
+                        self._db.execute(f"DELETE FROM {tabla} WHERE id IN ({en})", trozo)
+                    self._db.commit()
+                    for id_ in trozo:
+                        self._partidas.quitar(id_)
+                        self._lineas.quitar(id_)
+        caducan = " OR ".join("clave LIKE ?" for _ in CADUCAN)
+        with self._lock:
+            kv = self._db.execute(
+                f"DELETE FROM kv WHERE ts < ? AND ({caducan})", (kv_antes_de, *(f"{c}%" for c in CADUCAN))
+            ).rowcount
+            self._db.commit()
+        return len(fuera), kv
 
     def vaciar(self) -> None:
         """Borra todo. Hace falta si cambia la clave de aplicación, porque los PUUID dependen de ella."""

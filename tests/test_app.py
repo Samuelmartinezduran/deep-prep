@@ -551,6 +551,26 @@ class RevisionYAjustes(unittest.TestCase):
         )
         self.assertIn("campeones", app.ajustes())
 
+    def test_la_cache_se_poda_una_vez_al_dia_y_con_el_cliente_quieto(self):
+        app, _, lol = montar()
+        viejo = int((time.time() - 200 * 86400) * 1000)
+        for id_, puuids in (("EUW1_MIA", ["puuid-yo", "otro"]), ("EUW1_AJENA", ["otro"])):
+            app.cache.guardar_partida({"id": id_, "creacion": viejo, "cola": 420, "jug": [{"puuid": p} for p in puuids]})
+        lol.fase = "ChampSelect"
+        app.vigia.paso()
+        app._fondo()
+        self.assertIsNotNone(app.cache.partida("EUW1_AJENA"))  # con la partida cerca, nada
+        lol.fase = "Lobby"
+        app.vigia.paso()
+        with registro_de("deepprep.app") as log:
+            app._fondo()
+        self.assertIsNone(app.cache.partida("EUW1_AJENA"))
+        self.assertIsNotNone(app.cache.partida("EUW1_MIA"))
+        self.assertIn("fuera 1 partidas de otros jugadores", log.getvalue())
+        with mock.patch.object(app.cache, "podar") as podar:
+            app._fondo()
+        podar.assert_not_called()  # hasta mañana
+
     def test_recuerda_la_cuenta_secundaria(self):
         app, _, lol = montar()
         lol.fase = "Lobby"

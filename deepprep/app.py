@@ -41,6 +41,11 @@ from .vigia import EN_JUEGO, FASES, PARTIDA_CERCA, Sesiones, Vigia
 
 logger = logging.getLogger(__name__)
 
+# cache.db: cada cuánto se quita lo que ya no sirve (Cache.podar), y qué es «ya no sirve».
+CADA_PODA_S = 24 * 3600
+DIAS_PARTIDAS_AJENAS = 90  # las partidas de otros jugadores, de su historial en partidas tuyas ya pasadas
+DIAS_KV = 2  # lo que caduca en horas (ligas, maestrías, listas de partidas)
+
 
 def sin_arranque_windows(encendido: bool) -> str:
     """Para las pruebas, las herramientas y la demo: el arranque con Windows no se toca."""
@@ -120,6 +125,7 @@ class App:
         self._resumen_duelos: tuple[float, Json | None] = (0.0, None)
         self._ventana_juego: tuple[float, str | None] = (0.0, None)  # (cuándo se leyó, WindowMode del juego)
         self._arranco = False  # arrancar() ya se llamó (las pruebas usan la app sin arrancarla)
+        self._podada = 0.0  # última vez que se podó cache.db
 
     def _crear_piezas(self, arranque_windows: Callable[[bool], str]) -> None:
         """Las piezas de la app, cada una con lo que necesita de las demás."""
@@ -283,6 +289,21 @@ class App:
         if self.cuentas and self.fase not in EN_JUEGO:
             self.revisor.rellenar()
             self.revisor.rellenar_oro()
+        if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._podada > CADA_PODA_S:
+            self._podada = time.time()
+            self.podar_cache()
+
+    def podar_cache(self) -> None:
+        """Quita de cache.db las partidas de otros de hace meses y lo que ya caducó (Cache.podar); la primera vez, que
+        quita lo de meses de golpe, devuelve el espacio a Windows."""
+        ahora = time.time()
+        partidas, kv = self.cache.podar(
+            set(self.cuentas), int((ahora - DIAS_PARTIDAS_AJENAS * 86400) * 1000), ahora - DIAS_KV * 86400
+        )
+        if partidas or kv:
+            logger.info("cache.db: fuera %d partidas de otros jugadores y %d datos caducados", partidas, kv)
+        if self.cache.compactar_si_sobra():
+            logger.info("cache.db compactada en %.0f s", time.time() - ahora)
 
     def _partida_terminada(self, s: Sesion) -> None:
         """Tu partida ha acabado: si era en la Grieta, se prepara su revisión (con la grabación, si la hay)."""

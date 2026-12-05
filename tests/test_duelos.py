@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from deepprep import almacen, base_duelos
 from deepprep import analisis as an
-from deepprep import base_duelos
 from deepprep import duelos as du
 from deepprep import recolector as rec
 from deepprep.almacen import empaquetar
@@ -257,7 +257,7 @@ class Base(unittest.TestCase):
             b.cerrar()
 
     def test_reducir_devuelve_el_espacio_aunque_se_cortara_antes(self):
-        with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(base_duelos, "COMPACTAR_DESDE", 0):
+        with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(almacen, "COMPACTAR_DESDE", 0):
             ruta = Path(carpeta) / "duelos.db"
             b = BaseDuelos(ruta)
             for i in range(300):  # duelos de Master Yi, fuera de tu pool

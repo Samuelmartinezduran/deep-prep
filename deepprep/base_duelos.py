@@ -21,7 +21,6 @@ from .tipos import Registro
 
 RUTA_DB = config.DATOS / "duelos.db"
 MARCA_REDUCIDA = "reducida_v1"  # en kv: los registros sin fecha ya se han reducido (o no había)
-COMPACTAR_DESDE = 64 * 2**20  # bytes libres en la base a partir de los que vale la pena un VACUUM
 # Jugadores por consulta con «puuid IN (...)»: muy por debajo del tope de variables de SQLite.
 POR_CONSULTA = 500
 
@@ -112,20 +111,9 @@ class BaseDuelos(BaseSQLite):
                 self._reconstruir(pool, list(mias), list(otros))
             self._db.executescript("CREATE INDEX IF NOT EXISTS ix_t ON reg (t);")
             # La marca, al final: si la app se cierra antes de compactar, la próxima vez se compacta.
-            self._compactar_si_sobra()
+            self.compactar_si_sobra()
             self.kv_set(MARCA_REDUCIDA, True)
         return viejos
-
-    def _compactar_si_sobra(self) -> None:
-        """VACUUM si más de una cuarta parte de la base (y más de COMPACTAR_DESDE) está libre. SQLite no devuelve a Windows el
-        espacio de lo que se borra: lo reutiliza. Tras podar no hace falta, porque lo libre se vuelve a llenar."""
-        libres = self._db.execute("PRAGMA freelist_count").fetchone()[0]
-        total = self._db.execute("PRAGMA page_count").fetchone()[0]
-        pagina = self._db.execute("PRAGMA page_size").fetchone()[0]
-        if libres * 4 < total or libres * pagina < COMPACTAR_DESDE:
-            return
-        self._db.execute("VACUUM")
-        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def _reconstruir(self, pool: Collection[tuple[int, str]], mias: list[str], otros: list[str]) -> None:
         """Copia a una tabla nueva lo que se queda y cambia una por otra. Es mucho más rápido que borrar casi

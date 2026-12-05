@@ -1,9 +1,13 @@
 """Caché: en memoria solo se quedan las últimas partidas y líneas usadas; las demás siguen en la base."""
 
+import os
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
+from deepprep import almacen
 from deepprep import cache as cache_mod
 from deepprep.cache import Cache
 
@@ -69,6 +73,63 @@ class EnMemoria(unittest.TestCase):
         self.assertEqual(errores, [])
         self.assertEqual(len(self.cache._partidas), 3)
         self.assertEqual(len(self.cache.partidas_de("yo")), 800)
+
+
+class Poda(unittest.TestCase):
+    """Lo que ocupa cache.db: las partidas de otros de hace meses y lo que caduca en horas se quitan; lo tuyo, nunca."""
+
+    def setUp(self):
+        self.cache = Cache(":memory:")
+        self.addCleanup(self.cache.cerrar)
+
+    def guardar(self, id_, creacion, puuids):
+        self.cache.guardar_partida({"id": id_, "creacion": creacion, "cola": 420, "jug": [{"puuid": p} for p in puuids]})
+        self.cache.guardar_linea({"id": id_, "pos": {}})
+
+    def test_las_de_otros_de_hace_meses_y_lo_que_caduca(self):
+        self.guardar("VIEJA_MIA", 1_000, ["yo", "otro"])
+        self.guardar("VIEJA_DE_OTROS", 1_000, ["otro", "otro2"])
+        self.guardar("NUEVA_DE_OTROS", 9_000, ["otro"])
+        self.cache.kv_set("liga:otro", [])
+        self.cache.kv_set("ids:otro:420:20", ["X"])
+        self.cache.kv_set("revision:VIEJA_MIA", {"id": "VIEJA_MIA"})
+        self.cache.kv_set("cuenta:yo#euw", {"puuid": "yo"})
+        self.cache._db.execute("UPDATE kv SET ts = 0")
+        self.cache.kv_set("maestrias:otro2", {})  # de ahora: aún vale
+        self.assertEqual(self.cache.podar({"yo"}, antes_de_ms=5_000, kv_antes_de=100), (1, 2))
+        self.assertIsNone(self.cache.partida("VIEJA_DE_OTROS"))  # tampoco se queda en memoria
+        self.assertIsNone(self.cache.linea("VIEJA_DE_OTROS"))
+        self.assertEqual([p["id"] for p in self.cache.partidas_de("otro")], ["NUEVA_DE_OTROS", "VIEJA_MIA"])
+        self.assertIsNotNone(self.cache.linea("VIEJA_MIA"))
+        claves = {c for (c,) in self.cache._db.execute("SELECT clave FROM kv")}
+        self.assertEqual(claves, {"revision:VIEJA_MIA", "cuenta:yo#euw", "maestrias:otro2"})
+
+    def test_en_tandas(self):
+        for i in range(7):
+            self.guardar(f"EUW1_{i}", 1_000, ["otro"])
+        with mock.patch.object(cache_mod, "POR_TANDA", 3):
+            self.assertEqual(self.cache.podar({"yo"}, antes_de_ms=5_000, kv_antes_de=100), (7, 0))
+        self.assertEqual(self.cache._db.execute("SELECT COUNT(*) FROM partida_jugador").fetchone()[0], 0)
+
+    def test_el_wal_no_se_queda_enorme_y_se_compacta_si_sobra(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = Cache(Path(d) / "cache.db")
+            try:
+                self.assertEqual(c._db.execute("PRAGMA journal_size_limit").fetchone()[0], almacen.TOPE_WAL)
+                for i in range(300):
+                    c.guardar_partida({"id": f"EUW1_{i}", "creacion": 1, "cola": 420, "jug": [], "x": os.urandom(3000).hex()})
+                self.assertFalse(c.compactar_si_sobra())  # nada libre
+                c.podar({"yo"}, antes_de_ms=5, kv_antes_de=0)
+                with mock.patch.object(almacen, "COMPACTAR_DESDE", 0):
+                    self.assertTrue(c.compactar_si_sobra())
+                self.assertEqual(c._db.execute("PRAGMA freelist_count").fetchone()[0], 0)
+            finally:
+                c.cerrar()
+
+    def test_sin_tus_cuentas_no_se_quita_ninguna_partida(self):
+        self.guardar("VIEJA", 1_000, ["otro"])
+        self.assertEqual(self.cache.podar(set(), antes_de_ms=5_000, kv_antes_de=100), (0, 0))
+        self.assertIsNotNone(self.cache.partida("VIEJA"))
 
 
 if __name__ == "__main__":
