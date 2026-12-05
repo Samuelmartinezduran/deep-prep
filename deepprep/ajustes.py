@@ -1,5 +1,6 @@
 """Lo que se cambia desde los ajustes del panel: qué se puede tocar, cómo se comprueba y tus notas por campeón."""
 
+import math
 from collections.abc import Callable, Collection, Iterable
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -77,7 +78,10 @@ def _codificador(valor: Any) -> str:
 
 def _max_gb(valor: Any) -> int:
     """El tope de espacio de las grabaciones: un número entero de GB, de MIN_GB en adelante (ya no hay «sin límite»)."""
-    gb = int(float(str(valor).replace(",", ".").strip() or 0))
+    numero = float(str(valor).replace(",", ".").strip() or 0)
+    if not math.isfinite(numero):  # «inf» o «nan»: int() lanzaba OverflowError, que no se esperaba
+        raise _Rechazo("Escribe el espacio para las grabaciones en GB, con un número.")
+    gb = int(numero)
     if gb < MIN_GB:
         raise _Rechazo(f"El espacio para las grabaciones va de {MIN_GB} GB en adelante: cada partida ocupa unos 2-3 GB.")
     return gb
@@ -146,7 +150,7 @@ class Ajustes:
             nuevo = self._validar(cambios)
         except _Rechazo as e:
             return {"ok": False, "error": str(e)}
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return {"ok": False, "error": "Algún valor no tiene el formato esperado."}
         if "siempre_en_marcha" in nuevo and nuevo["siempre_en_marcha"] != self.cfg.get("siempre_en_marcha"):
             error = self.arranque_windows(nuevo["siempre_en_marcha"])

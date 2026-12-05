@@ -10,8 +10,10 @@ Hasta la 1.0.2 la app se llamaba Porofesor y guardaba los datos en %LOCALAPPDATA
 instalada los muda a la carpeta nueva al arrancar, antes de que nada abra las bases de datos o el registro.
 """
 
+import copy
 import json
 import logging
+import math
 import os
 import shutil
 import sys
@@ -298,19 +300,22 @@ def normalizar(cfg: Cfg) -> Cfg:
     """Arregla en cfg los valores de antes que ya no valen. Devuelve cfg.
 
     - grabacion_max_gb: hasta la 2.1 se podía poner 0 («sin límite») y las grabaciones llenaban el disco, unos 2-3 GB
-      por partida. Ahora hay tope siempre: el de fábrica si no hay uno que valga.
+      por partida. Ahora hay tope siempre: el de fábrica si no hay uno que valga. Tampoco valen NaN ni Infinity (el
+      JSON de Python los admite si alguien los escribe a mano): con NaN, grabacion.limpiar no veía nunca el tope
+      cumplido y borraba el vídeo de todas las partidas viejas; con Infinity no borraba nada.
     """
     try:
         gb = float(cfg.get("grabacion_max_gb") or 0)
     except (TypeError, ValueError):
         gb = 0
-    if gb < MIN_GB_GRABACIONES:
+    if not math.isfinite(gb) or gb < MIN_GB_GRABACIONES:
         cfg["grabacion_max_gb"] = POR_DEFECTO["grabacion_max_gb"]
     return cfg
 
 
 def cargar() -> Cfg:
-    cfg = dict(POR_DEFECTO)
+    # Copia entera: con dict() las listas y diccionarios de dentro (cuentas, notas, modos...) serían los de POR_DEFECTO.
+    cfg = copy.deepcopy(POR_DEFECTO)
     with _lock:
         if not RUTA_CONFIG.exists():
             escribir_atomico(RUTA_CONFIG, _texto(POR_DEFECTO))

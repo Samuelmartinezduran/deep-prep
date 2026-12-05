@@ -13,6 +13,7 @@ import ctypes.wintypes as wt
 import datetime
 import json
 import logging
+import math
 import msvcrt
 import os
 import re
@@ -394,8 +395,8 @@ def limpiar(base: Path, max_gb: float, actual: Path | None = None) -> list[str]:
     muertes, que ocupan unos megas. Solo si con eso no basta se borran carpetas enteras, también de las más viejas.
     Nunca la que se está grabando (actual) ni la anterior, que puede estar aún esperando a sus clips.
     """
-    if not max_gb or max_gb <= 0:
-        return []
+    if not max_gb or not math.isfinite(max_gb) or max_gb <= 0:
+        return []  # sin un tope que valga no se borra nada (con NaN, «total <= tope» nunca se cumplía)
     tope = max_gb * 1024**3
     carpetas = [c for c in partidas_grabadas(base) if c != actual][:-1]
     total = sum(tamano(c) for c in partidas_grabadas(base))

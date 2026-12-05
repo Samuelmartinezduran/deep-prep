@@ -31,6 +31,16 @@ class Configuracion(unittest.TestCase):
         """Temporales que hayan quedado en la carpeta."""
         return [p.name for p in self.carpeta.iterdir() if p.suffix == ".tmp"]
 
+    def test_lo_que_se_carga_no_es_lo_de_fabrica(self):
+        """Lo que devuelve cargar() se puede cambiar sin tocar POR_DEFECTO (tampoco sus listas y diccionarios)."""
+        antes = json.dumps(config.POR_DEFECTO, sort_keys=True)
+        for _ in range(2):  # la primera vez crea config.json; la segunda lo lee
+            cfg = config.cargar()
+            cfg["cuentas"].append("Otra#EUW")
+            cfg["modos"]["aram"] = not cfg["modos"]["aram"]
+            cfg["notas"]["131"] = "algo"
+        self.assertEqual(json.dumps(config.POR_DEFECTO, sort_keys=True), antes)
+
     def test_guardar_deja_el_archivo_y_su_copia(self):
         config.guardar(dict(config.POR_DEFECTO, cuentas=["Yo#EUW"]))
         self.assertEqual(json.loads(self.ruta.read_text(encoding="utf-8"))["cuentas"], ["Yo#EUW"])

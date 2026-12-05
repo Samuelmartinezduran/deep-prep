@@ -168,13 +168,15 @@ class ElTope(unittest.TestCase):
     def test_de_5_gb_en_adelante(self):
         self.assertEqual(_max_gb("30"), 30)
         self.assertEqual(_max_gb("7,5"), 7)
-        for malo in ("0", "", "4"):
+        for malo in ("0", "", "4", "inf", "-inf", "nan", "1e400"):
             with self.assertRaises(_Rechazo):
                 _max_gb(malo)
 
     def test_las_configuraciones_sin_tope_pasan_al_de_fabrica(self):
         defecto = config.POR_DEFECTO["grabacion_max_gb"]
-        for valor, queda in ((0, defecto), (None, defecto), ("x", defecto), (2, defecto), (30, 30)):
+        casos: list[tuple[object, object]] = [(0, defecto), (None, defecto), ("x", defecto), (2, defecto), (30, 30)]
+        casos += [(float("nan"), defecto), ("NaN", defecto), (float("inf"), defecto), ("Infinity", defecto)]
+        for valor, queda in casos:
             self.assertEqual(config.normalizar({"grabacion_max_gb": valor})["grabacion_max_gb"], queda, valor)
 
 

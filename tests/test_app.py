@@ -535,6 +535,8 @@ class RevisionYAjustes(unittest.TestCase):
         app, _, _ = montar()
         self.assertFalse(app.guardar_ajustes({"atajo_overlay": "ctrl+nada"})["ok"])
         self.assertFalse(app.guardar_ajustes({"cuentas": ["sin-tag"]})["ok"])
+        for raro in ("inf", "1e400", "nan"):  # OverflowError con int(): salía como excepción, no como «no vale»
+            self.assertFalse(app.guardar_ajustes({"grabacion_max_gb": raro})["ok"], raro)
         self.assertTrue(
             app.guardar_ajustes(
                 {"atajo_overlay": "Alt+X", "overlay_opacidad": 3, "notas": {"11": " no pelear solo ", "64": "  "}}

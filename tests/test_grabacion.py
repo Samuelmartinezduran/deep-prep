@@ -58,6 +58,14 @@ class Limpieza(unittest.TestCase):
         self.assertTrue(g.trozos(anterior) and g.trozos(actual))  # aunque siga sin caber
         self.assertEqual(g.limpiar(self.base, 0), [])  # sin tope (configuraciones de antes de la 2.2), nada
 
+    def test_con_un_tope_que_no_es_un_numero_no_borra_nada(self):
+        """Con NaN (un config.json escrito a mano), «ocupa menos que el tope» no se cumplía nunca: se borraba el vídeo de
+        todas las partidas viejas."""
+        viejas = [self.partida(f"2026-10-01_partida{i}") for i in range(1, 5)]
+        for tope in (float("nan"), float("inf")):
+            self.assertEqual(g.limpiar(self.base, tope, actual=viejas[-1]), [], tope)
+        self.assertTrue(all(g.trozos(c) for c in viejas))
+
     def test_por_el_nombre_y_no_por_la_fecha_de_la_carpeta(self):
         # El 30/11 se borraron vídeos a mano y todas las carpetas quedaron con la misma fecha: manda el nombre.
         nueva = self.partida("2026-11-30_partida10")
