@@ -993,10 +993,12 @@ class Clave(unittest.TestCase):
     def test_formato_y_reintento(self):
         app, riot, _ = montar()
         self.assertFalse(app.poner_clave("hola")["ok"])
+        for mal_pegada in ("RGAPI-1234 5678", "RGAPI-1234\r\nX-Otra: 1", "RGAPI-", "RGAPI-ñ"):
+            self.assertFalse(app.poner_clave(mal_pegada)["ok"], mal_pegada)
         riot.clave_mala = True
         guardar, config.guardar_clave = config.guardar_clave, lambda clave: None
         try:
-            self.assertEqual(app.poner_clave("RGAPI-nueva"), {"ok": True, "pendiente": True})
+            self.assertEqual(app.poner_clave(" RGAPI-0a1b2c3d-nueva\n"), {"ok": True, "pendiente": True})
             self.assertFalse(app.estado()["clave"]["ok"])
             riot.clave_mala = False
             app.mis_cuentas.ultima_prueba = 0

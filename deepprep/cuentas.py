@@ -1,6 +1,7 @@
 """Tu clave de la API de Riot y tus cuentas: cuáles son, su PUUID y si la clave vale."""
 
 import logging
+import re
 import time
 from collections.abc import Callable
 
@@ -73,7 +74,9 @@ class Cuentas:
 
     def poner_clave(self, clave: str) -> Resultado:
         clave = clave.strip()
-        if not clave.startswith("RGAPI-"):
+        # Solo letras, números y guiones: con un espacio o un salto de línea dentro (al pegarla mal), la clave no vale y
+        # además no se puede poner en la cabecera de las peticiones (salía como un error de conexión).
+        if not re.fullmatch(r"RGAPI-[A-Za-z0-9-]+", clave):
             return {"ok": False, "error": "Eso no parece una clave de Riot (empiezan por RGAPI-)."}
         config.guardar_clave(clave)
         try:
