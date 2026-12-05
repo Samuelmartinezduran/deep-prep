@@ -60,6 +60,7 @@ Window {
             Text {
                 width: parent.width
                 text: fila.datos ? fila.datos.nombre : ""
+                textFormat: Text.PlainText
                 color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 14

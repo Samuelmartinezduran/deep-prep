@@ -54,6 +54,7 @@ Column {
                 y: elemento.index > 0 ? 10 : 0
                 width: parent.width - x
                 text: elemento.texto
+                textFormat: Text.PlainText
                 color: lista.marca === "punto" && elemento.tono !== "ojo" && elemento.tono !== "bien" ? Tema.texto2 : Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: lista.tamLetra

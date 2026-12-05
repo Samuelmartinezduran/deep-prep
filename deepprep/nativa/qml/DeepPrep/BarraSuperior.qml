@@ -56,6 +56,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: barra.error !== ""
             text: barra.error
+            textFormat: Text.PlainText
             color: Tema.mal
             font.family: Tema.sans
             font.pixelSize: 13

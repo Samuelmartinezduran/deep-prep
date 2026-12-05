@@ -38,6 +38,7 @@ Rectangle {
 
                 anchors.centerIn: parent
                 text: titulo.cuenta
+                textFormat: Text.PlainText
                 color: Tema.texto
             }
         }

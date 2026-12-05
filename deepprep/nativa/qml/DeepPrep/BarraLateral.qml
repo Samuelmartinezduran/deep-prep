@@ -353,6 +353,7 @@ Rectangle {
                     visible: !!lateral.comun.cuenta
                     width: parent.width
                     text: lateral.comun.cuenta || ""
+                    textFormat: Text.PlainText
                     color: Tema.texto3
                     font.family: Tema.sans
                     font.pixelSize: 12

@@ -47,6 +47,7 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: banda.error
+                textFormat: Text.PlainText
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 14

@@ -29,6 +29,7 @@ Row {
     Text {
         anchors.verticalCenter: parent.verticalCenter
         text: rolHoy.error !== "" ? rolHoy.error : (rolHoy.datos ? rolHoy.datos.motivo : "")
+        textFormat: Text.PlainText
         color: rolHoy.error !== "" ? Tema.mal : Tema.texto3
         font.family: Tema.sans
         font.pixelSize: 12

@@ -51,6 +51,7 @@ Caja {
                 Text {
                     width: parent.width
                     text: nota.modelData.texto
+                    textFormat: Text.PlainText
                     color: Tema.texto2
                     font.family: Tema.sans
                     font.pixelSize: 14

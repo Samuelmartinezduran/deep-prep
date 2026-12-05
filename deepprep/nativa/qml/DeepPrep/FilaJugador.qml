@@ -73,6 +73,7 @@ Rectangle {
 
                 Text {
                     text: fila.datos ? fila.datos.nombre : ""
+                    textFormat: Text.PlainText
                     color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
                     font.family: Tema.sans
                     font.pixelSize: 14
@@ -86,6 +87,7 @@ Rectangle {
 
                     visible: !!fila.datos && fila.datos.tag !== ""
                     text: fila.datos ? "#" + fila.datos.tag : ""
+                    textFormat: Text.PlainText
                     color: Tema.texto3
                     font.family: Tema.sans
                     font.pixelSize: 14

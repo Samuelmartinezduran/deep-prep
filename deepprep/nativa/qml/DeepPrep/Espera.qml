@@ -50,6 +50,7 @@ Item {
         Text {
             width: parent.width
             text: espera.datos ? espera.datos.texto : ""
+            textFormat: Text.PlainText
             color: Tema.texto2
             font.family: Tema.sans
             font.pixelSize: 14
@@ -199,6 +200,7 @@ Item {
             Text {
                 width: parent.width - 18
                 text: espera.datos ? espera.datos.aviso : ""
+                textFormat: Text.PlainText
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 14

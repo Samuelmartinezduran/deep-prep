@@ -193,6 +193,7 @@ Window {
 
                 width: Math.min(implicitWidth, 256)
                 text: bocadillo.texto
+                textFormat: Text.PlainText
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 13
@@ -204,6 +205,7 @@ Window {
                 visible: bocadillo.texto2 !== ""
                 width: Math.min(implicitWidth, 256)
                 text: bocadillo.texto2
+                textFormat: Text.PlainText
                 color: Tema.texto2
                 font.family: Tema.sans
                 font.pixelSize: 13

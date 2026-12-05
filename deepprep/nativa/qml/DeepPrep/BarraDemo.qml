@@ -80,6 +80,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: fila.width - selector.width - 160 - (enlace.visible ? enlace.width + 20 : 0) - 40
             text: barra.error || (barra.escena ? barra.escena.txt : "")
+            textFormat: Text.PlainText
             color: barra.error ? Tema.mal : Tema.texto2
             font.family: Tema.sans
             font.pixelSize: 13

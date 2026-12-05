@@ -637,6 +637,45 @@ class AjustesYDemo(unittest.TestCase):
 
 
 class Interfaz(unittest.TestCase):
+    # Textos que vienen de fuera (Riot, lo que escribes, un error): un Text de QML sin textFormat es AutoText y, si el
+    # texto parece HTML, lo pinta como tal (y hasta pide las imágenes de un <img>). Estos van siempre como texto plano;
+    # los que llevan formato pasan por vistas.esc() y van en Rico (RichText).
+    DE_FUERA = (
+        ("FilaJugador.qml", "fila.datos.nombre"),
+        ("FilaJugador.qml", "fila.datos.tag"),
+        ("Overlay.qml", "fila.datos.nombre"),
+        ("BarraLateral.qml", "lateral.comun.cuenta"),
+        ("DetalleRevision.qml", "titulo.cuenta"),
+        ("Notas.qml", "nota.modelData.texto"),
+        ("Lista.qml", "elemento.texto"),
+        ("Principal.qml", "bocadillo.texto"),
+        ("Principal.qml", "bocadillo.texto2"),
+        ("Espera.qml", "espera.datos.texto"),
+        ("Espera.qml", "espera.datos.aviso"),
+        ("ElegirRol.qml", "rolHoy.error"),
+        ("Ajustes.qml", "ajustes.error"),
+        ("BandaClave.qml", "banda.error"),
+        ("BarraSuperior.qml", "barra.error"),
+        ("BarraDemo.qml", "barra.error"),
+        ("Grabaciones.qml", "vista.error"),
+        ("Revisiones.qml", "vista.error"),
+        ("Reproductor.qml", "rep.error"),
+    )
+
+    def test_lo_que_viene_de_fuera_va_como_texto_plano(self):
+        for archivo, expresion in self.DE_FUERA:
+            lineas = (QML / archivo).read_text(encoding="utf-8").splitlines()
+            i = next(n for n, l in enumerate(lineas) if l.strip().startswith("text:") and expresion in l)
+            sangria = len(lineas[i]) - len(lineas[i].lstrip())
+            # Las propiedades de ese mismo elemento: las líneas seguidas con la misma sangría, arriba y abajo.
+            inicio, fin = i, i
+            while inicio > 0 and len(lineas[inicio - 1]) - len(lineas[inicio - 1].lstrip()) >= sangria:
+                inicio -= 1
+            while fin + 1 < len(lineas) and len(lineas[fin + 1]) - len(lineas[fin + 1].lstrip()) >= sangria:
+                fin += 1
+            propias = [l.strip() for l in lineas[inicio : fin + 1] if len(l) - len(l.lstrip()) == sangria]
+            self.assertIn("textFormat: Text.PlainText", propias, f"{archivo}: {expresion}")
+
     def test_los_colores_de_tema_qml_son_los_de_vistas(self):
         tema = (QML / "Tema.qml").read_text(encoding="utf-8")
         for nombre, color in vistas.COLOR.items():

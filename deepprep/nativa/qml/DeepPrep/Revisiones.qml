@@ -55,6 +55,7 @@ Hoja {
     Text {
         visible: vista.error !== ""
         text: vista.error
+        textFormat: Text.PlainText
         color: Tema.texto3
         font.family: Tema.sans
         font.pixelSize: 14

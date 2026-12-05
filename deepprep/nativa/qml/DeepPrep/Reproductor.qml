@@ -305,6 +305,7 @@ Rectangle {
             width: Math.min(560, parent.width - 48)
             horizontalAlignment: Text.AlignHCenter
             text: rep.error
+            textFormat: Text.PlainText
             color: Tema.texto2
             font.family: Tema.sans
             font.pixelSize: 14
