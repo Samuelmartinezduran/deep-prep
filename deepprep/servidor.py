@@ -33,6 +33,8 @@ API_POST: dict[str, Accion] = {
     "/api/salir": lambda app, cuerpo: app.salir(),
     "/api/mostrar": _mostrar,
 }
+# Lo que puede ocupar el cuerpo de un POST: las peticiones del canal de control llevan un {} y nada más.
+MAX_CUERPO = 16 * 1024
 
 
 class _Respuestas(BaseHTTPRequestHandler):
@@ -83,6 +85,14 @@ def crear(app: AppDelPanel, puerto: int) -> Servidor:
                 return self._json({"error": "origen no permitido"}, 403)
             try:
                 largo = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                largo = -1
+            if not 0 <= largo <= MAX_CUERPO:
+                # Sin leerlo: un Content-Length enorme (o negativo, que es leer hasta que se cierre la conexión) tendría
+                # ocupado este hilo esperando datos.
+                self.close_connection = True
+                return self._json({"error": "petición mal formada"}, 413 if largo > MAX_CUERPO else 400)
+            try:
                 cuerpo = json.loads(self.rfile.read(largo) or b"{}")
             except ValueError:
                 return self._json({"error": "petición mal formada"}, 400)

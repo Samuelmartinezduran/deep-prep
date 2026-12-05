@@ -854,16 +854,15 @@ class Clave(unittest.TestCase):
 class CanalDeControl(unittest.TestCase):
     """El servidor local: solo el estado (para leerlo), enseñar la ventana y cerrar; el panel web ya no está."""
 
-    PUERTO = 5959
+    PUERTO = 0  # el que dé Windows: uno fijo puede estar ocupado
     app: App
     srv: servidor.Servidor
 
     @classmethod
     def setUpClass(cls):
-        import threading
-
         cls.app, _, _ = montar()
-        cls.srv = servidor.crear(cls.app, cls.PUERTO)
+        cls.srv = servidor.crear(cls.app, 0)
+        cls.PUERTO = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
     @classmethod
@@ -897,6 +896,28 @@ class CanalDeControl(unittest.TestCase):
         propio = {"Origin": f"http://127.0.0.1:{self.PUERTO}"}
         # Sin ventanas no hay nada que enseñar.
         self.assertEqual(self.pedir("/api/mostrar", {}, propio), (200, b'{"ok": false}'))
+
+    def crudo(self, largo, cuerpo=b""):
+        """Un POST a mano, con el Content-Length que se quiera (urllib pone el de verdad)."""
+        import http.client
+
+        con = http.client.HTTPConnection("127.0.0.1", self.PUERTO, timeout=5)
+        try:
+            con.putrequest("POST", "/api/mostrar", skip_host=True)
+            con.putheader("Host", f"127.0.0.1:{self.PUERTO}")
+            con.putheader("Content-Length", largo)
+            con.endheaders(cuerpo)
+            return con.getresponse().status
+        finally:
+            con.close()
+
+    def test_un_cuerpo_que_no_vale_no_deja_el_hilo_esperando(self):
+        """Un Content-Length enorme o negativo se contesta sin leer: si no, el hilo esperaría datos que no llegan."""
+        self.assertEqual(self.crudo(str(50 * 1024 * 1024)), 413)
+        self.assertEqual(self.crudo("-1"), 400)
+        self.assertEqual(self.crudo("muchos"), 400)
+        self.assertEqual(self.crudo("3", b"{no"), 400)
+        self.assertEqual(self.crudo("2", b"{}"), 200)
 
 
 if __name__ == "__main__":
