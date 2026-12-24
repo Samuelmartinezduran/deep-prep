@@ -748,6 +748,7 @@ class PuenteConLaApp(unittest.TestCase):
                 "escena",
                 "grabaciones",
                 "guardarAjustes",
+                "guardarInterruptor",
                 "novedadesVistas",
                 "revision",
                 "revisiones",
@@ -801,6 +802,17 @@ class PuenteConLaApp(unittest.TestCase):
         self.assertEqual(cfg["recordatorios"], ["Una regla"])
         self.assertEqual(list(cfg["notas"].values()), ["Cuidado al 6"])
         self.assertEqual(r["ajustes"]["atajo"], "alt+x")  # vuelve con los ajustes ya guardados
+
+    def test_un_interruptor_se_guarda_solo(self):
+        guardar = self.p.acciones()["guardarInterruptor"]
+        self.app.cfg["grabar"] = True
+        antes = dict(self.app.cfg)
+        self.assertTrue(guardar("grabar", False)["ok"])
+        self.assertEqual(self.app.cfg, {**antes, "grabar": False})  # lo demás, como estaba
+        self.app.cfg["modos"] = {"aram": True, "arena": False}
+        self.assertTrue(guardar("modo:aram", False)["ok"])
+        self.assertEqual(self.app.cfg["modos"], {"aram": False, "arena": False})
+        self.assertFalse(guardar("cuentas", True)["ok"])  # solo los interruptores
 
 
 @unittest.skipUnless(HAY_QT, "sin PySide6")
@@ -906,6 +918,35 @@ class VentanasConQt(unittest.TestCase):
             self.app.elegir_escena(escena)
             principal.setProperty("vista", "partida")
             self.esperar(1300)
+        self.assertEqual(self.avisos, [])
+
+    def test_el_interruptor_de_grabar_se_guarda_y_ensena_lo_guardado(self):
+        """Apagarlo se guarda sin «Guardar cambios», y al volver a la pestaña se ve el valor de verdad."""
+        from PySide6.QtCore import Q_ARG, QMetaObject
+        from PySide6.QtQuick import QQuickItem
+
+        def buscar(item):
+            if item.property("texto") == "Grabar cada partida en la Grieta":
+                return item
+            return next((x for x in map(buscar, item.childItems()) if x is not None), None)
+
+        self.app.cfg["grabar"] = True
+        principal = self.v.preparar()
+        principal.setProperty("vista", "ajustes")
+        self.esperar()
+        interruptor = buscar(principal.contentItem())
+        assert isinstance(interruptor, QQuickItem)
+        self.assertTrue(interruptor.property("activo"))
+        QMetaObject.invokeMethod(interruptor, "cambiado", Q_ARG(bool, False))
+        self.esperar()
+        self.assertFalse(self.app.cfg["grabar"])
+        self.assertFalse(interruptor.property("activo"))
+        self.app.cfg["grabar"] = True
+        principal.setProperty("vista", "partida")
+        self.esperar()
+        principal.setProperty("vista", "ajustes")
+        self.esperar()
+        self.assertTrue(interruptor.property("activo"))
         self.assertEqual(self.avisos, [])
 
     def test_cerrar_solo_esconde_y_el_acceso_directo_la_vuelve_a_ensenar(self):

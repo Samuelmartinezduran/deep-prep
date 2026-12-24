@@ -150,6 +150,7 @@ class Puente(QObject):
             "revision": self._revision,
             "ajustes": self._ajustes,
             "guardarAjustes": self._guardar_ajustes,
+            "guardarInterruptor": self._guardar_interruptor,
             "buscar": lambda rid: self._y_refrescar(a.buscar(str(rid))),
             "rol": lambda rol: self._y_refrescar(a.elegir_rol(str(rol))),
             "volver": lambda: self._y_refrescar(a.volver()),
@@ -246,6 +247,25 @@ class Puente(QObject):
         r = dict(self._app.guardar_ajustes(cambios))
         if r.get("ok"):
             r["ajustes"] = self._ajustes()  # así se ve el estado de las referencias nuevas
+        self._despertar.set()
+        return r
+
+    def _guardar_interruptor(self, clave: str, valor: Any) -> Json:
+        """Un interruptor de Ajustes, guardado al momento y solo él: lo demás del formulario puede estar a medias.
+
+        clave: overlay, siempre, grabar o modo:<modo>.
+        """
+        clave = str(clave)
+        activo = bool(valor)
+        ajuste = {"overlay": "overlay", "siempre": "siempre_en_marcha", "grabar": "grabar"}.get(clave)
+        if clave.startswith("modo:"):
+            modos = dict(self._app.ajustes().get("modos") or {})
+            cambios: Json = {"modos": {**modos, clave.removeprefix("modo:"): activo}}
+        elif ajuste:
+            cambios = {ajuste: activo}
+        else:
+            return {"ok": False, "error": "Ese ajuste no existe."}
+        r = dict(self._app.guardar_ajustes(cambios))
         self._despertar.set()
         return r
 

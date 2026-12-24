@@ -104,6 +104,18 @@ Item {
         });
     }
 
+    // Un interruptor se guarda al momento, sin «Guardar cambios»; si no se puede, vuelve a como estaba.
+    function guardarInterruptor(clave, valor, deshacer) {
+        aviso = "Guardando…";
+        tonoAviso = "";
+        puente.llamar("guardarInterruptor", [clave, valor], r => {
+            ajustes.aviso = r.ok ? "Guardado." : r.error;
+            ajustes.tonoAviso = r.ok ? "bien" : "mal";
+            if (!r.ok)
+                deshacer();
+        });
+    }
+
     // Un modo encendido o apagado (la lista se cambia entera para que se entere quien la mira).
     function ponerModo(i, activo) {
         const lista = modos.slice();
@@ -224,7 +236,12 @@ Item {
                         Interruptor {
                             texto: modo.modelData.v
                             activo: modo.modelData.activo
-                            onCambiado: a => ajustes.ponerModo(modo.index, a)
+                            onCambiado: a => {
+                                const i = modo.index;
+                                const clave = modo.modelData.k;
+                                ajustes.ponerModo(i, a);
+                                ajustes.guardarInterruptor("modo:" + clave, a, () => ajustes.ponerModo(i, !a));
+                            }
                         }
                         Text {
                             visible: modo.modelData.nota !== ""
@@ -244,7 +261,10 @@ Item {
                 Interruptor {
                     texto: "Enseñarlo en la pantalla de carga y al mantener el atajo"
                     activo: ajustes.overlay
-                    onCambiado: a => ajustes.overlay = a
+                    onCambiado: a => {
+                        ajustes.overlay = a;
+                        ajustes.guardarInterruptor("overlay", a, () => ajustes.overlay = !a);
+                    }
                 }
                 Column {
                     spacing: 8
@@ -279,7 +299,10 @@ Item {
                 Interruptor {
                     texto: "Arrancar con Windows y seguir con el LoL cerrado"
                     activo: ajustes.siempre
-                    onCambiado: a => ajustes.siempre = a
+                    onCambiado: a => {
+                        ajustes.siempre = a;
+                        ajustes.guardarInterruptor("siempre", a, () => ajustes.siempre = !a);
+                    }
                 }
                 Boton {
                     texto: "Cerrar Deep Prep del todo"
@@ -296,7 +319,10 @@ Item {
                 Interruptor {
                     texto: "Grabar cada partida en la Grieta"
                     activo: ajustes.grabar
-                    onCambiado: a => ajustes.grabar = a
+                    onCambiado: a => {
+                        ajustes.grabar = a;
+                        ajustes.guardarInterruptor("grabar", a, () => ajustes.grabar = !a);
+                    }
                 }
                 Column {
                     spacing: 8

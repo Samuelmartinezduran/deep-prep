@@ -2,6 +2,8 @@ import QtQuick
 import DeepPrep
 
 // Interruptor con su texto (.interruptor): violeta encendido. Se cambia con el ratón o con Espacio.
+// Solo avisa con cambiado: el valor lo pone quien lo usa. Si se lo pusiera él mismo, se rompería el enlace de activo y
+// seguiría pintado como lo dejó el clic aunque el valor de verdad fuera otro.
 Item {
     id: interruptor
 
@@ -13,10 +15,7 @@ Item {
     implicitWidth: fila.implicitWidth
     implicitHeight: 22
     activeFocusOnTab: true
-    Keys.onSpacePressed: {
-        interruptor.activo = !interruptor.activo;
-        interruptor.cambiado(interruptor.activo);
-    }
+    Keys.onSpacePressed: interruptor.cambiado(!interruptor.activo)
 
     Row {
         id: fila
@@ -76,8 +75,7 @@ Item {
         anchors.fill: parent
         onClicked: {
             interruptor.forceActiveFocus();
-            interruptor.activo = !interruptor.activo;
-            interruptor.cambiado(interruptor.activo);
+            interruptor.cambiado(!interruptor.activo);
         }
     }
 }
