@@ -6,7 +6,7 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)](https://www.python.org/downloads/)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-informational)](LICENSE)
 
-**410 pruebas de Python · 86,5 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
+**412 pruebas de Python · 86,5 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
 
 > **In English.** Deep Prep is a Windows desktop companion for League of Legends, built for high-elo players in any role, with extra depth for junglers. Before the game it shows matchup data measured on Master+ games and a panel of all ten players, including your lane opponent's habits and where the enemy jungler usually is at minutes 2–6; in game, a separate always-on-top window shows only pre-game data, as Riot's third-party policy requires; after the game it reviews each death and what it cost, and cuts a clip of each one from the recording.
 > Python 3.14 with a native Qt Quick interface (PySide6), SQLite and FFmpeg; code and UI are in Spanish, MIT licensed. Try it without the game or a Riot key: `py -m deepprep --demo`.
@@ -93,11 +93,11 @@ Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, es
 
 ## Calidad
 
-Medido el 5 de diciembre de 2026, con la 2.2.0 y el repaso de diciembre (sin publicar; ver [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
+Medido el 5 de diciembre de 2026, con el repaso de diciembre, que salió en la 2.2.1 (ver [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 410 en 22 archivos, 27 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 412 en 22 archivos, 27 s | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON esperados | `tests/test_caracterizacion.py` |
 | De ellas, de la interfaz | 69; las de Qt, sin pantalla | `tests/test_nativa.py` |
 | Cobertura de Python | 86,5 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |

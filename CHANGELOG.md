@@ -4,10 +4,13 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
-Un repaso a fondo del código: fallos de lógica y de hilos, seguridad, rendimiento de las bases de datos y pruebas. Lo que se arregló, con sus commits, lo que queda y lo que hay que decidir está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md).
+## [2.2.1] - 2026-12-24
+
+Un repaso a fondo del código: fallos de lógica y de hilos, seguridad, rendimiento de las bases de datos y pruebas. Lo que se arregló, con sus commits, lo que queda y lo que había que decidir está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md).
 
 ### Corregido
 
+- Los interruptores de Ajustes (grabar, overlay, arrancar con Windows y los modos) no se guardaban hasta pulsar «Guardar cambios», y al volver a la pestaña se veían como los habías dejado aunque el ajuste siguiera igual: apagabas la grabación y seguía grabando. Ahora se guardan al momento y enseñan siempre el valor de verdad.
 - El recolector marcaba como «vista y sin interés» una partida que solo había dejado a medias porque el panel necesitaba la cuota: no se volvía a pedir nunca. Con tus partidas, esa línea de tiempo dejaba de contar para siempre en tus números del duelo.
 - El modo de la partida (carga o juego) lo ponían al día el vigía y el overlay desde dos hilos sin cerrojo: la vista de carga, con el plan y el duelo, podía volver un instante con la partida empezada.
 - Con la versión nueva descargada y la ventana a la vista días seguidos, cada 6 horas se volvía a bajar entera (unos 70 MB) y se descomprimía encima, a la vez que «Actualizar ahora» podía estar abriéndola. Y si Windows no dejaba abrirla (el antivirus), el aviso se quedaba en «Instalando» y no se volvía a intentar.
@@ -28,7 +31,7 @@ Un repaso a fondo del código: fallos de lógica y de hilos, seguridad, rendimie
 - Compararte con una referencia, con tu perfil o con Challenger/Gran Maestro va por el índice de jugador: de 0,7 s a nada con una base de duelos de 600 MB.
 - El canal de control rechaza un POST de más de 16 KB, o con un tamaño negativo, sin leerlo.
 - Los nombres de los jugadores, tu cuenta, tus notas y los errores se enseñan como texto plano: un texto con etiquetas HTML ya no se pinta como HTML.
-- Las pruebas ya no escriben `config.json` en la carpeta del proyecto. Pasan de 323 a 410, la cobertura del 78,1 % al 86,5 % y el mínimo de la CI, del 70 % al 80 %.
+- Las pruebas ya no escriben `config.json` en la carpeta del proyecto. Pasan de 323 a 412, la cobertura del 78,1 % al 86,5 % y el mínimo de la CI, del 70 % al 80 %.
 
 ### Quitado
 
@@ -191,7 +194,8 @@ Primera versión, como Porofesor.
 - Grabación integrada de cada partida.
 - Actualizaciones automáticas desde GitHub Releases: la versión nueva espera a que se cierre la vieja y se instala ella.
 
-[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.2.0...HEAD
+[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.1
 [2.2.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.0
 [2.1.2]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.2
 [2.1.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.1
