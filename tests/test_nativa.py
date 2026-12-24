@@ -9,6 +9,7 @@ import copy
 import importlib.util
 import re
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -870,6 +871,13 @@ class VentanasConQt(unittest.TestCase):
 
         QTest.qWait(ms)
 
+    def esperar_a(self, condicion, max_ms: int = 10_000):
+        """Hasta que se cumpla (los ajustes se cargan en otro hilo, y en la CI tardan más que en un PC)."""
+        fin = time.monotonic() + max_ms / 1000
+        while not condicion():
+            self.assertLess(time.monotonic(), fin, "no se ha cumplido a tiempo")
+            self.esperar(50)
+
     def test_las_imagenes_con_el_parche_de_ahora(self):
         """La app está días abierta: si sale un parche, los retratos se piden con el nuevo (un campeón nuevo no está en
         el de cuando se abrió la ventana)."""
@@ -922,7 +930,8 @@ class VentanasConQt(unittest.TestCase):
 
     def test_el_interruptor_de_grabar_se_guarda_y_ensena_lo_guardado(self):
         """Apagarlo se guarda sin «Guardar cambios», y al volver a la pestaña se ve el valor de verdad."""
-        from PySide6.QtCore import Q_ARG, QMetaObject
+        from PySide6.QtCore import QCoreApplication, QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
         from PySide6.QtQuick import QQuickItem
 
         def buscar(item):
@@ -933,20 +942,21 @@ class VentanasConQt(unittest.TestCase):
         self.app.cfg["grabar"] = True
         principal = self.v.preparar()
         principal.setProperty("vista", "ajustes")
-        self.esperar()
+        self.esperar_a(lambda: buscar(principal.contentItem()) is not None)
         interruptor = buscar(principal.contentItem())
         assert isinstance(interruptor, QQuickItem)
-        self.assertTrue(interruptor.property("activo"))
-        QMetaObject.invokeMethod(interruptor, "cambiado", Q_ARG(bool, False))
-        self.esperar()
-        self.assertFalse(self.app.cfg["grabar"])
+        self.esperar_a(lambda: interruptor.property("activo"))
+        # Pulsándolo, no emitiendo cambiado: el fallo estaba en lo que hacía el interruptor con la pulsación.
+        espacio = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier, " ")
+        QCoreApplication.sendEvent(interruptor, espacio)
+        self.esperar_a(lambda: not self.app.cfg["grabar"])
         self.assertFalse(interruptor.property("activo"))
+        self.esperar()  # que llegue la respuesta de guardar antes de cambiar el valor por fuera
         self.app.cfg["grabar"] = True
         principal.setProperty("vista", "partida")
-        self.esperar()
+        self.esperar(100)
         principal.setProperty("vista", "ajustes")
-        self.esperar()
-        self.assertTrue(interruptor.property("activo"))
+        self.esperar_a(lambda: interruptor.property("activo"))
         self.assertEqual(self.avisos, [])
 
     def test_cerrar_solo_esconde_y_el_acceso_directo_la_vuelve_a_ensenar(self):
