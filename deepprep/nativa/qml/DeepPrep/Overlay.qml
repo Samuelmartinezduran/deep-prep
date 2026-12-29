@@ -12,11 +12,13 @@ Window {
     id: ov
 
     readonly property var d: puente.overlay
+    readonly property bool conLados: !!d && !!d.lados // ir a top o a bot: ocupa el sitio del duelo
     readonly property bool conDuelo: !!d && !!d.duelo
+    readonly property bool tres: conLados || conDuelo // tres cajas abajo en vez de dos
     readonly property bool basico: !!d && !!d.basico // fuera de la Grieta: ni jungla ni rival de línea
 
     width: 1180
-    height: 580
+    height: 640
     visible: false
     title: "Deep Prep · overlay"
     color: Tema.fondo
@@ -290,7 +292,7 @@ Window {
 
                 Caja {
                     visible: !ov.basico
-                    width: (pie.width - (ov.conDuelo ? 24 : 12)) * (ov.conDuelo ? 1.1 / 3 : 1.35 / 2.35)
+                    width: (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.95 / 3 : ov.conDuelo ? 1.1 / 3 : 1.35 / 2.35)
                     height: pie.alto
                     relleno: 12
                     clip: true
@@ -308,9 +310,17 @@ Window {
                         visible: !!ov.d && !!ov.d.jungla
                         width: parent.width
                         compacto: true
-                        columns: ov.conDuelo ? 2 : 3
+                        columns: ov.tres ? 2 : 3
                         lista: ov.d && ov.d.jungla ? ov.d.jungla.tarjetas : []
                     }
+                }
+                CajaLados {
+                    visible: ov.conLados
+                    width: (pie.width - 24) * 1.25 / 3
+                    height: pie.alto
+                    clip: true
+                    compacto: true
+                    datos: ov.d ? ov.d.lados : null
                 }
                 CajaDuelo {
                     visible: ov.conDuelo
@@ -325,7 +335,7 @@ Window {
 
                     readonly property var dd: ov.d ? ov.d.destacado : null
 
-                    width: ov.basico ? pie.width : (pie.width - (ov.conDuelo ? 24 : 12)) * (ov.conDuelo ? 1 / 3 : 1 / 2.35)
+                    width: ov.basico ? pie.width : (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.8 / 3 : ov.conDuelo ? 1 / 3 : 1 / 2.35)
                     height: pie.alto
                     relleno: 12
                     clip: true

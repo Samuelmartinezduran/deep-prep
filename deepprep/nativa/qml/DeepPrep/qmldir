@@ -13,6 +13,7 @@ Caja 1.0 Caja.qml
 CajaDuelo 1.0 CajaDuelo.qml
 CajaHistorial 1.0 CajaHistorial.qml
 CajaJungla 1.0 CajaJungla.qml
+CajaLados 1.0 CajaLados.qml
 CajaLineas 1.0 CajaLineas.qml
 Campo 1.0 Campo.qml
 DatoHeroe 1.0 DatoHeroe.qml

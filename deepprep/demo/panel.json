@@ -781,7 +781,7 @@
    {
     "titulo": "Inicio",
     "valor": "Rojo en 5 de 8",
-    "detalle": "Sin patrón claro. Hoy su rojo cae en el lado superior. Al 3:00 sigue en el lado de su primer buff en 6 de 8.",
+    "detalle": "Sin patrón claro. Hoy su rojo cae en el lado superior. Al 3:00 ya ha cruzado al lado inferior en 6 de 8.",
     "tono": "neutro"
    },
    {
@@ -853,36 +853,36 @@
    ],
    "3": [
     [
-     8030,
-     9460
+     9460,
+     8030
     ],
     [
-     7850,
-     9590
+     9590,
+     7850
     ],
     [
-     4150,
-     9540
+     9540,
+     4150
     ],
     [
-     4530,
-     9490
+     9490,
+     4530
     ],
     [
-     5140,
-     10700
+     10700,
+     5140
     ],
     [
-     6490,
-     8140
+     8140,
+     6490
     ],
     [
-     11120,
-     8160
+     8160,
+     11120
     ],
     [
-     10778,
-     6680
+     6680,
+     10778
     ]
    ],
    "4": [
@@ -1263,5 +1263,88 @@
   "icono_b": "/ddragon/campeon/Talon.png",
   "pos": "jungla",
   "en_pool": true
+ },
+ "lados": {
+  "poco": false,
+  "partidas": 68412,
+  "rival": "Talon",
+  "top": {
+   "mios": [
+    "Jayce"
+   ],
+   "suyos": [
+    "Swain"
+   ]
+  },
+  "bot": {
+   "mios": [
+    "Vayne",
+    "Janna"
+   ],
+   "suyos": [
+    "Kalista",
+    "Leona"
+   ]
+  },
+  "filas": [
+   {
+    "que": "Tu línea, por delante al 10",
+    "nota": "",
+    "top": {
+     "pct": 55,
+     "tono": "bien"
+    },
+    "bot": {
+     "pct": 43,
+     "tono": "mal"
+    }
+   },
+   {
+    "que": "Si chocáis los dos junglas, ganáis",
+    "nota": "",
+    "top": {
+     "pct": 56,
+     "tono": "bien"
+    },
+    "bot": {
+     "pct": 46,
+     "tono": "suave"
+    }
+   },
+   {
+    "que": "Talon ahí al 3:00 si empieza arriba",
+    "nota": "lo hizo en 5 de 8",
+    "top": {
+     "pct": 7,
+     "tono": ""
+    },
+    "bot": {
+     "pct": 93,
+     "tono": ""
+    }
+   },
+   {
+    "que": "Talon ahí al 3:00 si empieza abajo",
+    "nota": "",
+    "top": {
+     "pct": 90,
+     "tono": ""
+    },
+    "bot": {
+     "pct": 10,
+     "tono": ""
+    }
+   }
+  ],
+  "ritmo": {
+   "que": "Llegas antes a nivel 4",
+   "pct": 53,
+   "tono": "suave"
+  },
+  "peleas": {
+   "que": "Ganas las peleas",
+   "antes": 38,
+   "despues": 57
+  }
  }
 }

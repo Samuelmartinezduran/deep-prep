@@ -335,6 +335,8 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertEqual((len(d["aliado"]), len(d["rival"])), (5, 5))
         self.assertEqual(sum(1 for f in d["aliado"] if f["soy_yo"]), 1)
         self.assertIsNotNone(d["duelo"])
+        self.assertEqual([c["lado"] for c in d["lados"]["cabeceras"]], ["Top", "Bot"])
+        self.assertTrue(all(len(f["celdas"]) == 2 for f in d["lados"]["filas"]))  # nunca un lado solo
         self.assertIsNotNone(d["jungla"]["mapa"])
         self.assertEqual(d["jungla"]["mapa"]["inicial"], "3")
         self.assertTrue(d["plan"])
@@ -352,6 +354,13 @@ class VistasDeLaDemo(unittest.TestCase):
         ov = vistas.overlay(e)
         self.assertIsNone(ov["duelo"])
         self.assertEqual(ov["destacado"]["plan"], [])
+        # Top o bot sí: las mismas cifras de antes de empezar, sin colores.
+        antes = vistas.overlay(self.estado("carga"))["lados"]
+        cifras = [[[c["txt"] for c in f["celdas"]] for f in t["filas"]] for t in (antes, ov["lados"], d["lados"])]
+        self.assertEqual(cifras, [cifras[0]] * 3)
+        self.assertLessEqual(
+            {c["tono"] for f in ov["lados"]["filas"] + ov["lados"]["comunes"] for c in f["celdas"]}, {"", "suave"}
+        )
         self.assertEqual(ov["atajo"], "Suelta")
 
     def test_de_mid_tu_rival_de_linea_y_tu_rol(self):
@@ -369,6 +378,7 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertIn("14 partidas de mid", rl["nota"])
         self.assertEqual(len(rl["tarjetas"]), 6)
         self.assertIsNone(d["duelo"])  # el duelo de ejemplo es el de jungla
+        self.assertIsNone(d["lados"])  # y elegir lado, cosa del jungla
         self.assertTrue(d["plan"][0].startswith("Qiyana suele llegar al 10 con +410 de oro"))
         ov = vistas.overlay(e)
         self.assertEqual(ov["jungla"]["titulo"], "Tu rival de línea · Qiyana")
@@ -420,8 +430,14 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertFalse(ov["esperando"])
         self.assertEqual(ov["titulo"], "Pantalla de carga")
         self.assertTrue(all(len(f["etiquetas"]) <= 2 for f in ov["aliado"] + ov["rival"]))
-        self.assertIsNotNone(ov["duelo"])
+        self.assertIsNotNone(ov["lados"])
+        self.assertIsNone(ov["duelo"])  # la tabla ocupa su sitio
+        e = self.estado("carga")
+        e["panel"]["lados"] = {"poco": True, "partidas": 1234, "minimo": 2000}
+        ov = vistas.overlay(e)
+        self.assertIsNone(ov["lados"])
         self.assertEqual(len(ov["duelo"]["datos"]), 2)
+        self.assertIn("1234 de 2000", vistas.partida(e)["datos"]["lados"]["falta"])
         self.assertTrue(ov["destacado"]["plan"])
         self.assertEqual(vistas.overlay({"panel": None}), {"esperando": True})
 

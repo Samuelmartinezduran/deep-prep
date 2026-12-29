@@ -9,7 +9,7 @@ que se borra al salir.
 
 Los datos de ejemplo van en esta carpeta, en JSON, y no son de nadie: todos los jugadores son Nombre#DEMO.
 - panel.json (pantalla de carga y en partida) y seleccion.json: salen de herramientas/maquetas/partida.json, con los
-  rangos, las maestrías y las rachas cambiados; el mapa del jungla rival y el duelo están inventados.
+  rangos, las maestrías y las rachas cambiados; el mapa del jungla rival, el duelo y la tabla de top o bot están inventados.
 - partida.json y linea.json: la partida de tests/datos, ya reducida. Las revisiones salen de ahí con el mismo código
   que las de verdad (revision.revisar); revisiones.json dice cuáles hay, sus LP, lo que preveía el panel y la
   comparación con tu referencia, y trae tus tendencias de la temporada (inventadas).
@@ -250,6 +250,7 @@ class AppDemo:
             avisos=datos["avisos"],
             plan=plan_de_linea(self.rol, rival["campeon"], datos["al10"], panel.get("gank"), None),
             duelo=None,
+            lados=None,
         )
 
     def elegir_rol(self, rol: str) -> Resultado:

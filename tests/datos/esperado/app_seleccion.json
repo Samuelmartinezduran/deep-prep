@@ -54,6 +54,7 @@
     "n_objeto": 16,
     "maximiza": "W > Q > E"
    },
+   "peleas": null,
    "poco": false,
    "tu": {
     "n": 15,
@@ -884,6 +885,7 @@
     "n_objeto": 16,
     "maximiza": "W > Q > E"
    },
+   "peleas": null,
    "poco": false,
    "tu": {
     "n": 15,
@@ -923,6 +925,7 @@
    "pos": "top",
    "en_pool": false
   },
+  "lados": null,
   "jungla": {
    "nombre": "Larkspur",
    "campeon": "Campeón 887",

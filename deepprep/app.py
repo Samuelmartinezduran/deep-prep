@@ -18,7 +18,7 @@ from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 from typing import Any
 
-from . import actualizador, config, inicio_windows, lcu
+from . import actualizador, calculadora, config, inicio_windows, lcu
 from . import analisis as an
 from . import recolector as rec
 from .ajustes import Ajustes
@@ -77,6 +77,8 @@ def para_el_modo(panel: Panel, modo: str) -> Panel:
         lineas=[dict(l, veredicto="", tono="neutro") for l in panel["lineas"]],
         avisos=[dict(a, tono="neutro") for a in panel["avisos"]],
         jungla=jungla,
+        # Ir a top o a bot: cifras de antes de empezar, de los dos lados y ya sin colores. Riot deja enseñarlas.
+        lados=calculadora.sin_colores(lados) if (lados := panel.get("lados")) else None,
         duelo=None,  # lo que hacen los que ganan el duelo es una lectura: solo antes de empezar
         **extra,
     )
@@ -136,6 +138,7 @@ class App:
         self.mis_cuentas = Cuentas(configuracion, cache, cliente, al_recuperar_clave=lambda: self.sesiones.reabrir())
         self.partidas = Partidas(cache, cliente, self.cuentas, self.cfg["inicio_temporada"])
         self.comparador = Comparador(self.cfg, duelos, cliente, datos, self.cuentas, self.partidas)
+        self.calculadora = calculadora.Calculadora(duelos)
         self._ajustes = Ajustes(
             configuracion, datos, self.comparador, self.actualizador, arranque_windows, self._ajustes_guardados
         )
@@ -299,6 +302,8 @@ class App:
         if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._podada > CADA_PODA_S:
             self._podada = time.time()
             self.podar_cache()
+        if self.recolector and self.fase not in PARTIDA_CERCA + EN_JUEGO:
+            self.calculadora.poner_al_dia()
 
     def podar_cache(self) -> None:
         """Quita de cache.db las partidas de otros de hace meses y lo que ya caducó (Cache.podar); la primera vez, que

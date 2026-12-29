@@ -14,7 +14,7 @@ herramientas/validar_lados.py mide cuánto acierta cada una con partidas que el 
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import NamedTuple
 
 from . import analisis as an
@@ -191,6 +191,27 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
         pendiente=_pendiente(puntos),
         cruce={lado: (veces, n) for lado, (veces, n) in cruce.items()},
         partidas=total,
+    )
+
+
+def a_json(modelo: Modelo) -> Json:
+    """Para guardarlo. En JSON las claves son texto: los campeones vuelven a ser números en de_json."""
+    return asdict(modelo)
+
+
+def de_json(j: Json) -> Modelo:
+    def por_campeon(d: Json) -> Json:
+        return {int(c): v for c, v in d.items()}  # type: ignore[misc]
+
+    return Modelo(
+        **dict(
+            j,
+            oro=[por_campeon(d) for d in j["oro"]],
+            partidas_oro=[por_campeon(d) for d in j["partidas_oro"]],
+            ritmo=por_campeon(j["ritmo"]),
+            partidas_ritmo=por_campeon(j["partidas_ritmo"]),
+            cruce={lado: tuple(v) for lado, v in j["cruce"].items()},
+        )
     )
 
 
