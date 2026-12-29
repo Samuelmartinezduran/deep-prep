@@ -842,6 +842,23 @@ def espera(e: Mapping[str, Any]) -> Json:
         "pasos": bool(ov.get("activo")) and not e.get("apagada"),
         "teclas": teclas(ov.get("atajo")),
         "aviso": ov.get("aviso") or "",
+        "apagada": bool(e.get("apagada")),
+    }
+
+
+def inicio(revs: Mapping[str, Any], pl: Mapping[str, Any], ahora: datetime | None = None) -> Json | None:
+    """La app abierta sin partida: lo tuyo de un vistazo. None si aún no hay ninguna partida (sale vistas.espera)."""
+    lista = revs.get("lista") or []
+    mios = campeones(pl)["pool"][:5]
+    if not lista and not mios:
+        return None
+    p = revs.get("progreso")
+    return {
+        "ultima": item_lista(lista[0]) if lista else None,
+        "recientes": [item_lista(x) for x in lista[1:6]],
+        "hoy": hoy(lista, ahora),
+        "objetivo": _objetivo(p["objetivo"]) if p else None,
+        "pool": mios,
     }
 
 
@@ -1457,9 +1474,16 @@ def novedades(n: Mapping[str, Any] | None) -> Json | None:
     }
 
 
-# En el orden de una partida. Las tres primeras son de la partida de ejemplo (las cambia la app, y con ellas el
+# En el orden de una partida. Las cuatro primeras son de la partida de ejemplo (las cambia la app, y con ellas el
 # overlay); Revisiones y Ajustes son pestañas. overlay: la escena también sale encima del juego.
 ESCENAS: list[Json] = [
+    {
+        "id": "inicio",
+        "nombre": "Inicio",
+        "vista": "partida",
+        "overlay": False,
+        "txt": "La app abierta sin partida: tu última, tu objetivo, las recientes y tus campeones.",
+    },
     {
         "id": "seleccion",
         "nombre": "Selección de campeón",

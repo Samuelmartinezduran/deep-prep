@@ -135,8 +135,16 @@ Window {
             VistaPartida {
                 anchors.fill: parent
                 visible: ventana.vista === "partida"
+                onVerRevision: id => ventana.verRevision(id)
+                onVerProgreso: ventana.vista = "revisiones"
+                onVerCampeon: id => {
+                    pestanaCampeones.elegido = id;
+                    ventana.vista = "campeones";
+                }
             }
             Campeones {
+                id: pestanaCampeones
+
                 anchors.fill: parent
                 visible: ventana.vista === "campeones"
             }

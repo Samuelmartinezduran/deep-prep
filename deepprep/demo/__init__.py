@@ -55,10 +55,10 @@ logger = logging.getLogger(__name__)
 
 DATOS_DEMO = Path(__file__).resolve().parent
 # Escenas de la partida de ejemplo. Revisiones y Ajustes son pestañas del panel: las abre la barra, sin pasar por aquí.
-ESCENAS = ("seleccion", "carga", "juego")
+ESCENAS = ("inicio", "seleccion", "carga", "juego")
 ESCENA_INICIAL = "carga"
-FASE = {"seleccion": "ChampSelect", "carga": "InProgress", "juego": "InProgress"}
-MODO = {"seleccion": "previa", "carga": "carga", "juego": "juego"}
+FASE = {"inicio": "Lobby", "seleccion": "ChampSelect", "carga": "InProgress", "juego": "InProgress"}
+MODO = {"inicio": "previa", "seleccion": "previa", "carga": "carga", "juego": "juego"}
 # Reloj del juego en la escena «En partida» (segundos); a partir de ahí lo hace avanzar el panel.
 RELOJ = 14 * 60 + 5.0
 CUENTA = "Driftmark#DEMO"
@@ -366,7 +366,7 @@ class AppDemo:
             "version": self.actualizador.estado,
             "novedades": self._novedades,
             # Ya jugando, lo mismo que quita la app de verdad (normas de Riot).
-            "panel": None if en_seleccion else para_el_modo(self.panel(), self.modo),
+            "panel": None if self.escena in ("inicio", "seleccion") else para_el_modo(self.panel(), self.modo),
             "demo": {"escena": self.escena} if self.barra else None,
         }
 

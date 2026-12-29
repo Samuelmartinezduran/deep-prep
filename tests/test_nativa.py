@@ -677,8 +677,21 @@ class AjustesYDemo(unittest.TestCase):
         self.assertEqual(n["puntos"], ["Barra integrada", "Gráfico de oro", "Más rápida"])
         self.assertIsNone(vistas.novedades(None))
 
+    def test_inicio(self):
+        app = demo(self)
+        d = vistas.inicio(app.revisiones(), app.campeones())
+        assert d is not None
+        ids = [x["id"] for x in vistas.revisiones(app.revisiones())["lista"]]
+        self.assertEqual([d["ultima"]["id"], *(x["id"] for x in d["recientes"])], ids[:6])
+        self.assertEqual(d["objetivo"], vistas.revisiones(app.revisiones())["progreso"]["objetivo"])
+        self.assertLessEqual(len(d["pool"]), 5)
+        solo_pool = vistas.inicio({"lista": []}, app.campeones())  # temporada con partidas, ninguna revisada
+        assert solo_pool is not None
+        self.assertIsNone(solo_pool["ultima"])
+        self.assertIsNone(vistas.inicio({"lista": [], "progreso": None}, {"pool": []}))  # recién instalada
+
     def test_escenas_de_la_demo(self):
-        self.assertEqual([e["id"] for e in vistas.ESCENAS], ["seleccion", "carga", "juego", "revisiones", "ajustes"])
+        self.assertEqual([e["id"] for e in vistas.ESCENAS], ["inicio", "seleccion", "carga", "juego", "revisiones", "ajustes"])
         self.assertEqual([e["id"] for e in vistas.ESCENAS if e["overlay"]], ["carga", "juego"])
 
 
@@ -798,6 +811,7 @@ class PuenteConLaApp(unittest.TestCase):
                 "grabaciones",
                 "guardarAjustes",
                 "guardarInterruptor",
+                "inicio",
                 "novedadesVistas",
                 "objetivo",
                 "revision",
@@ -1004,7 +1018,7 @@ class VentanasConQt(unittest.TestCase):
         for vista in ("partida", "campeones", "revisiones", "grabaciones", "ajustes"):  # cada pestaña pide sus datos al abrirse
             principal.setProperty("vista", vista)
             self.esperar()
-        for escena in ("seleccion", "juego", "carga"):
+        for escena in ("inicio", "seleccion", "juego", "carga"):
             self.app.elegir_escena(escena)
             principal.setProperty("vista", "partida")
             self.esperar(1300)
@@ -1025,6 +1039,28 @@ class VentanasConQt(unittest.TestCase):
         """Una propiedad «var» de QML: según de dónde salga, Qt la da ya en Python o envuelta."""
         v = pieza.property(propiedad)
         return v.toVariant() if hasattr(v, "toVariant") else v
+
+    def test_el_inicio_lleva_a_cada_sitio(self):
+        principal = self.v.preparar()
+        self.app.elegir_escena("inicio")
+        principal.setProperty("vista", "partida")
+        vista = self.pieza(principal, "VistaPartida")
+        for _ in range(30):  # el estado se lee cada segundo, y luego se piden los datos
+            self.esperar(200)
+            if vista.property("conInicio"):
+                break
+        self.assertTrue(vista.property("conInicio"))
+        pool = self.valor(vista, "inicio")["pool"]
+        vista.verCampeon.emit(pool[-1]["id"])
+        self.esperar(500)
+        self.assertEqual(principal.property("vista"), "campeones")
+        self.assertEqual(self.pieza(principal, "Campeones").property("elegido"), pool[-1]["id"])
+        rid = self.app.revisiones()["lista"][-1]["id"]
+        vista.verRevision.emit(rid)
+        self.esperar(500)
+        self.assertEqual(principal.property("vista"), "revisiones")
+        self.assertEqual(self.pieza(principal, "Revisiones").property("elegida"), rid)
+        self.assertEqual(self.avisos, [])
 
     def test_los_campeones_se_ordenan_y_se_buscan(self):
         principal = self.v.preparar()
