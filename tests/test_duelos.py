@@ -216,6 +216,17 @@ class Base(unittest.TestCase):
         self.assertEqual(b.podar(limite, {"yo"}), (0, 0))
         b.cerrar()
 
+    def test_los_primeros_minutos_caducan_antes(self):
+        b = BaseDuelos(":memory:")
+        self.addCleanup(b.cerrar)
+        ahora = time.time()
+        for id_, dias in (("A", 30), ("B", 5)):
+            b.guardar(id_, [dict(registro(True), puuid="otro")], cuando=ahora - dias * DIA, ruta={"v": id_})
+        b.guardar("SIN", [dict(registro(True), puuid="otro")])
+        self.assertEqual(b.podar(ahora - 45 * DIA, {"yo"}, ahora - 20 * DIA), (0, 0))
+        self.assertEqual(b.rutas(), [{"v": "B"}])
+        self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 3)  # los duelos siguen
+
     def test_reducir_una_base_de_antes_de_la_fecha(self):
         with tempfile.TemporaryDirectory() as carpeta:
             ruta = Path(carpeta) / "duelos.db"

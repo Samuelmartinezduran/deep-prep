@@ -19,7 +19,7 @@ from collections.abc import Callable, Collection, Iterable
 from typing import IO
 
 from . import analisis as an
-from . import config
+from . import config, rutas
 from . import duelos as du
 from .base_duelos import BaseDuelos
 from .constantes import DURACION_MINIMA_S, SOLO_DUO
@@ -35,6 +35,7 @@ NIVEL_LIGA = {"challengerleagues": "CHALLENGER", "grandmasterleagues": "GRANDMAS
 TODAS = [("euw1", "europe"), ("kr", "asia"), ("na1", "americas"), ("vn2", "sea")]
 LIGAS = ("challengerleagues", "grandmasterleagues", "masterleagues")
 DIAS = 45  # solo partidas recientes: el juego cambia con los parches
+DIAS_RUTAS = 20  # los primeros minutos se guardan de todas las partidas: con 20 días hay de sobra (unos 240 MB)
 PARTIDAS_SEMILLA = 4  # de cada jugador cualquiera se miran pocas; de uno que juega tu campeón, todas
 CADA_LIMPIEZA_S = 6 * 3600  # se quitan los duelos de más de DIAS días
 REINTENTO_LIMPIEZA_S = 300  # sin tu pool todavía, o con la partida cerca
@@ -135,7 +136,7 @@ class Recolector:
         inicio = time.time()
         if self.base.reducir(pool, mias, self._puuids_referencias()):
             logger.info("Base de duelos reducida a lo que se lee en %.0f s", time.time() - inicio)
-        registros, partidas = self.base.podar(time.time() - DIAS * 86400, mias)
+        registros, partidas = self.base.podar(time.time() - DIAS * 86400, mias, time.time() - DIAS_RUTAS * 86400)
         if registros or partidas:
             logger.info("Base de duelos: fuera %d registros y %d partidas de hace más de %d días", registros, partidas, DIAS)
         return True
@@ -288,10 +289,21 @@ class Recolector:
             logger.warning("Partida %s con formato inesperado: %r", id_, e)
             registros = []
         if registros:
-            self.base.guardar(id_, registros, du.fecha(partida))
+            # De las tuyas no: no son de Master+, y sus líneas de tiempo ya están en cache.db.
+            ruta = None if mia else self._ruta(id_, partida, linea)
+            self.base.guardar(id_, registros, du.fecha(partida), ruta)
             self.estado["nuevas"] += 1
         else:
             self.base.marcar(id_, False)
+
+    @staticmethod
+    def _ruta(id_: str, partida: Json, linea: Json) -> Json | None:
+        """Los primeros minutos de la partida. Si no se pueden sacar, el duelo se guarda igual."""
+        try:
+            return rutas.extraer(partida, linea)
+        except (KeyError, TypeError, IndexError) as e:
+            logger.warning("Primeros minutos de %s con formato inesperado: %r", id_, e)
+            return None
 
 
 def main() -> None:
