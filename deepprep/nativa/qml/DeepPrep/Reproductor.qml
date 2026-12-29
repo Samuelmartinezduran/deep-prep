@@ -245,7 +245,7 @@ Rectangle {
                 color: rep.datos ? Tema.tono(rep.datos.tono) === Tema.texto3 ? Tema.texto : Tema.tono(rep.datos.tono) : Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 17
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
             }
             Text {
                 width: parent.width

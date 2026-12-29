@@ -113,7 +113,7 @@ Column {
                                 color: Tema.texto
                                 font.family: Tema.sans
                                 font.pixelSize: 14
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Bold
                             }
                         }
                         Row {

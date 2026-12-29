@@ -133,7 +133,7 @@ Hoja {
                                 color: parent.modelData ? Tema.bien : Tema.mal
                                 font.family: Tema.mono
                                 font.pixelSize: 12
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Bold
                             }
                         }
                     }
@@ -375,7 +375,7 @@ Hoja {
                             color: item.modelData.gana ? Tema.bien : Tema.mal
                             font.family: Tema.mono
                             font.pixelSize: 12
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Bold
                         }
                         Retrato {
                             x: 38
@@ -396,7 +396,7 @@ Hoja {
                                     color: Tema.texto
                                     font.family: Tema.sans
                                     font.pixelSize: 14
-                                    font.weight: Font.DemiBold
+                                    font.weight: Font.Bold
                                 }
                                 Text {
                                     anchors.baseline: parent.children[0].baseline

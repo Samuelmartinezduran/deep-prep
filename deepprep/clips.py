@@ -84,6 +84,28 @@ def orden_ffmpeg(ffmpeg: str, rutas: list[Path], desde: float, duracion: float, 
     ]
 
 
+def miniatura(ffmpeg: str, clip: Path) -> Path | None:
+    """La imagen de un recorte, un segundo antes de morir, junto a él (01_9-45.jpg). La hace si no está; None si no puede.
+
+    Se cuenta desde el final (DESPUES_S tras la muerte): el principio cambia si la grabación empezó tarde."""
+    destino = clip.with_suffix(".jpg")
+    if destino.is_file() and destino.stat().st_size:
+        return destino
+    if not clip.is_file():
+        return None
+    temporal = clip.with_suffix(".tmp.jpg")  # entera o nada: a medias se quedaría rota para siempre
+    orden = [ffmpeg, "-hide_banner", "-v", "error", "-y", "-sseof", f"-{DESPUES_S + 1}", "-i", str(clip)]
+    orden += ["-frames:v", "1", "-vf", "scale=384:-2", "-q:v", "4", "-threads", "1", str(temporal)]
+    try:
+        subprocess.run(orden, check=True, timeout=30, capture_output=True, creationflags=SIN_VENTANA | PRIORIDAD_MINIMA)
+        temporal.replace(destino)
+    except (subprocess.SubprocessError, OSError) as e:
+        logger.warning("No se pudo sacar la miniatura de %s: %s", clip.name, e)
+        temporal.unlink(missing_ok=True)
+        return None
+    return destino
+
+
 def recortar(ffmpeg: str, carpeta: str | Path, i: int, muerte: Json, desfase_s: Desfase) -> Path | None:
     """Hace el recorte de una muerte y devuelve su ruta, o None si la grabación no la cubre."""
     carpeta = Path(carpeta)

@@ -292,6 +292,7 @@ class App:
         if self.cuentas and self.fase not in EN_JUEGO:
             self.revisor.rellenar()
             self.revisor.rellenar_oro()
+            self.revisor.rellenar_recorrido()
         if self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._datos_mirados > CADA_DATOS_S:
             self._datos_mirados = time.time()
             self.datos.refrescar(self.cache)
@@ -429,6 +430,9 @@ class App:
 
     def abrir_clip(self, id_: str, i: Any) -> Resultado:
         return self.revisor.abrir_clip(id_, i)
+
+    def miniatura(self, id_: str, i: int) -> bytes | None:
+        return self.revisor.miniatura(id_, i)
 
     def salir(self) -> Resultado:
         """Cierra la app del todo (con 'siempre en marcha' no se cierra sola)."""

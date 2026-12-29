@@ -46,7 +46,7 @@ Caja {
                     color: nota.modelData.rival ? Tema.rival : Tema.aliado
                     font.family: Tema.sans
                     font.pixelSize: 14
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
                 }
                 Text {
                     width: parent.width

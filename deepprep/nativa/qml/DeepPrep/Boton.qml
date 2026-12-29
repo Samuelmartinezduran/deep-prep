@@ -49,7 +49,7 @@ Rectangle {
             color: boton.primario ? "#0e0b1f" : boton.peligro ? Tema.mal : Tema.texto
             font.family: Tema.sans
             font.pixelSize: boton.pequeno ? 13 : 14
-            font.weight: boton.primario ? Font.DemiBold : Font.Normal
+            font.weight: boton.primario ? Font.Bold : Font.Normal
         }
     }
     MouseArea {

@@ -41,7 +41,7 @@ Caja {
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 18
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
                 font.letterSpacing: -0.18
             }
             Rico {

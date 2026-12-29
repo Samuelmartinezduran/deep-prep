@@ -45,7 +45,7 @@ Item {
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 32
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
                 font.letterSpacing: -0.8
             }
             Text {

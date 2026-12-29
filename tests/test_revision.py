@@ -83,6 +83,26 @@ class Revision(unittest.TestCase):
         r = revisar(self.partida, self.linea, adc["puuid"], lambda c: f"C{c}")
         self.assertEqual(r["comparacion"]["rival"], f"C{rival['campeon']}")
 
+    def test_recorrido_de_los_primeros_minutos(self):
+        r = revisar(self.partida, self.linea, self.yo["puuid"], lambda c: f"C{c}")["recorrido"]
+        yi = next(j for j in self.partida["jug"] if j["pos"] == "JUNGLE" and j["equipo"] != self.yo["equipo"])
+        self.assertEqual(r["rival"], f"C{yi['campeon']}")
+        self.assertEqual([m["min"] for m in r["minutos"]], list(range(1, 9)))
+        m = r["minutos"][2]
+        self.assertEqual(m["yo"][:2], self.linea["pos"][str(self.yo["pid"])][3])
+        self.assertEqual(m["rival"][:2], self.linea["pos"][str(yi["pid"])][3])
+        self.assertEqual(m["rival"][2], rv.donde(m["rival"][0], m["rival"][1], self.yo["equipo"]))  # desde tu lado
+        # Un minuto sin posición (0, 0) no se pinta; sin jungla rival, no hay recorrido.
+        pos = {
+            **self.linea["pos"],
+            str(yi["pid"]): [[0, 0] if i == 3 else p for i, p in enumerate(self.linea["pos"][str(yi["pid"])])],
+        }
+        sin = rv.recorrido({**self.linea, "pos": pos}, self.yo, yi, str)
+        assert sin is not None
+        self.assertEqual([m["min"] for m in sin["minutos"]], [1, 2, 4, 5, 6, 7, 8])
+        self.assertIsNone(rv.recorrido(self.linea, self.yo, None, str))
+        self.assertIsNone(rv.recorrido({**self.linea, "pos": {}}, self.yo, yi, str))
+
     def test_sin_estar_en_la_partida(self):
         self.assertIsNone(rv.revisar(self.partida, self.linea, "nadie", str))
 

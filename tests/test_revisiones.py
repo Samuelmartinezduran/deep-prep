@@ -151,31 +151,72 @@ class Revisor(unittest.TestCase):
             self.assertFalse(self.revisor.abrir_carpeta("NO_EXISTE")["ok"])
         self.assertEqual([c.args[0] for c in abrir.call_args_list], [clip, self.carpeta])
 
+    def test_la_miniatura_de_un_clip(self):
+        rev = self.revisar()
+        clip = self.carpeta / "01_9-45.mp4"
+        rev["muertes"][0]["clip"] = str(clip)
+        self.revisor.guardar(rev)
+        self.assertIsNone(self.revisor.miniatura(ID, 0))  # el clip ya no está
+        clip.write_bytes(b"mp4")
+        with mock.patch.object(revisiones, "buscar_ffmpeg", return_value=None):
+            self.assertIsNone(self.revisor.miniatura(ID, 0))
+
+        def ffmpeg(orden, **kw):
+            Path(orden[-1]).write_bytes(b"jpg")
+
+        with (
+            mock.patch.object(revisiones, "buscar_ffmpeg", return_value="ffmpeg.exe"),
+            mock.patch.object(revisiones.clips.subprocess, "run", side_effect=ffmpeg) as run,
+        ):
+            self.assertEqual(self.revisor.miniatura(ID, 0), b"jpg")
+            self.assertEqual(self.revisor.miniatura(ID, 0), b"jpg")  # la segunda, de disco
+            self.assertIsNone(self.revisor.miniatura(ID, 1))  # esa muerte no tiene clip
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(sorted(p.name for p in self.carpeta.glob("01_*")), ["01_9-45.jpg", "01_9-45.mp4"])
+
+    def test_si_ffmpeg_no_puede_no_queda_una_miniatura_a_medias(self):
+        clip = self.carpeta / "01.mp4"
+        clip.write_bytes(b"roto")
+
+        def ffmpeg(orden, **kw):
+            Path(orden[-1]).write_bytes(b"medio")
+            raise revisiones.clips.subprocess.CalledProcessError(1, "ffmpeg")
+
+        with mock.patch.object(revisiones.clips.subprocess, "run", side_effect=ffmpeg), registro_de("deepprep.clips"):
+            self.assertIsNone(revisiones.clips.miniatura("ffmpeg.exe", clip))
+        self.assertEqual(list(self.carpeta.glob("*.jpg")), [])
+
     def test_rellenar_las_revisiones_de_antes(self):
         """Las de antes del mapa de muertes no guardaban dónde moriste, y las de antes de la 2.1 la diferencia de oro."""
         self.app.cuentas[DIANA["puuid"]] = "Diana#DEMO"  # tu cuenta: la que jugó la partida
         rev = self.revisar()
         completa = copy.deepcopy(rev)
-        del rev["equipo"], rev["dif_oro"]
+        del rev["equipo"], rev["dif_oro"], rev["recorrido"]
         for m in rev["muertes"]:
             m.pop("x", None)
             m.pop("y", None)
         self.app.cache.kv_set(f"revision:{ID}", rev)
-        for marca in ("relleno_muertes_v1", "relleno_oro_v1"):
+        for marca in ("relleno_muertes_v1", "relleno_oro_v1", "relleno_recorrido_v1"):
             self.app.cache.kv_set(marca, False)
         with mock.patch.object(RiotFalso, "linea", side_effect=ErrorRiot("sin cuota")), registro_de("deepprep.revisiones"):
             self.revisor.rellenar()
         self.assertFalse(self.app.cache.kv_get("relleno_muertes_v1"))  # sin red no cuenta como hecho
         self.revisor.rellenar()
         self.revisor.rellenar_oro()
+        with mock.patch.object(RiotFalso, "linea", side_effect=ErrorRiot("sin cuota")), registro_de("deepprep.revisiones"):
+            self.revisor.rellenar_recorrido()
+        self.assertFalse(self.app.cache.kv_get("relleno_recorrido_v1"))
+        self.revisor.rellenar_recorrido()
         rellena = self.revisor.una(ID)
         self.assertEqual(rellena["equipo"], completa["equipo"])
         self.assertEqual([(m["x"], m["y"]) for m in rellena["muertes"]], [(m["x"], m["y"]) for m in completa["muertes"]])
         self.assertEqual(rellena["dif_oro"], completa["dif_oro"])
+        self.assertEqual(rellena["recorrido"], completa["recorrido"])
         self.assertTrue(self.app.cache.kv_get("relleno_muertes_v1") and self.app.cache.kv_get("relleno_oro_v1"))
         with mock.patch.object(RiotFalso, "linea") as linea:  # hecho una vez, no se vuelve a pedir nada
             self.revisor.rellenar()
             self.revisor.rellenar_oro()
+            self.revisor.rellenar_recorrido()
         linea.assert_not_called()
 
     def test_la_referencia_de_una_partida_rara_no_rompe_la_revision(self):

@@ -60,6 +60,58 @@ Rectangle {
         font.family: Tema.sans
         font.pixelSize: 14
     }
+    Item {
+        // El arte del campeón detrás de la cabecera, fundido con el panel por la izquierda y por abajo.
+        x: 1
+        y: 1
+        width: parent.width - 2
+        height: 111
+        visible: !!detalle.r
+        clip: true
+
+        Image {
+            id: arte
+
+            anchors.right: parent.right
+            y: -height * 0.16
+            width: Math.min(640, parent.width)
+            height: width * 9 / 16
+            source: detalle.r ? detalle.r.arte : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            opacity: 0.5
+        }
+        Rectangle {
+            anchors.right: parent.right
+            width: arte.width
+            height: parent.height
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+
+                GradientStop {
+                    position: 0
+                    color: Tema.panel
+                }
+                GradientStop {
+                    position: 0.75
+                    color: Tema.alfa(Tema.panel, 0)
+                }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.45
+                    color: Tema.alfa(Tema.panel, 0)
+                }
+                GradientStop {
+                    position: 1
+                    color: Tema.panel
+                }
+            }
+        }
+    }
     Column {
         id: col
 
@@ -101,7 +153,7 @@ Rectangle {
                         color: detalle.r && detalle.r.gana ? Tema.bien : Tema.mal
                         font.family: Tema.sans
                         font.pixelSize: 24
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                         font.letterSpacing: -0.48
                     }
                     Text {
@@ -117,7 +169,7 @@ Rectangle {
                         color: Tema.texto
                         font.family: Tema.sans
                         font.pixelSize: 24
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                         font.letterSpacing: -0.48
                     }
                     Text {
@@ -133,7 +185,7 @@ Rectangle {
                         color: Tema.texto
                         font.family: Tema.mono
                         font.pixelSize: 24
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                         font.letterSpacing: -0.48
                     }
                 }
@@ -263,6 +315,15 @@ Rectangle {
             datos: detalle.r ? detalle.r.grafico : null
         }
         Titulo {
+            visible: !!detalle.r && !!detalle.r.recorrido
+            texto: "Los primeros minutos"
+        }
+        Recorrido {
+            visible: !!detalle.r && !!detalle.r.recorrido
+            width: parent.width
+            datos: detalle.r ? detalle.r.recorrido : null
+        }
+        Titulo {
             texto: "Tus muertes"
             cuenta: detalle.r ? String(detalle.r.muertes.length) : ""
         }
@@ -274,10 +335,22 @@ Rectangle {
 
                 required property var modelData
                 required property int index
-                readonly property real libre: width - 56 - 200 - 3 * 16
+                readonly property real textos: 72 + 104 + 20
+                readonly property real libre: width - textos - 112 - 2 * 16
+                readonly property bool enVideo: !!detalle.r && detalle.r.video !== ""
+
+                function abrir() {
+                    if (enVideo)
+                        detalle.Window.window.verVideo(detalle.r.video, modelData.s - detalle.r.antes);
+                    else
+                        puente.llamar("clip", [detalle.r.id, index], r => {
+                            if (!r.ok)
+                                botonClip.texto = r.error;
+                        });
+                }
 
                 width: col.width
-                height: 54
+                height: 78
 
                 Rectangle {
                     width: parent.width
@@ -291,8 +364,15 @@ Rectangle {
                     font.family: Tema.mono
                     font.pixelSize: 14
                 }
-                Column {
+                MiniaturaMuerte {
                     x: 72
+                    anchors.verticalCenter: parent.verticalCenter
+                    muerte: muerte.modelData
+                    abrible: muerte.enVideo || muerte.modelData.clip
+                    onPulsar: muerte.abrir()
+                }
+                Column {
+                    x: muerte.textos
                     anchors.verticalCenter: parent.verticalCenter
                     width: muerte.libre * 1.4 / 2.4
 
@@ -304,7 +384,7 @@ Rectangle {
                             color: Tema.texto
                             font.family: Tema.sans
                             font.pixelSize: 14
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Bold
                         }
                         Text {
                             visible: muerte.modelData.ayudas !== ""
@@ -324,7 +404,7 @@ Rectangle {
                     }
                 }
                 Row {
-                    x: 72 + muerte.libre * 1.4 / 2.4 + 16
+                    x: muerte.textos + muerte.libre * 1.4 / 2.4 + 16
                     anchors.verticalCenter: parent.verticalCenter
                     width: muerte.libre / 2.4
                     spacing: 8
@@ -348,25 +428,22 @@ Rectangle {
                     // Con el vídeo entero, en el reproductor: un rato antes de morir, para ver lo que llevó a ello.
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: detalle.r ? detalle.r.video !== "" : false
+                    visible: muerte.enVideo
                     pequeno: true
                     icono: "play"
                     texto: "Ver"
-                    onPulsar: detalle.Window.window.verVideo(detalle.r.video, muerte.modelData.s - detalle.r.antes)
+                    onPulsar: muerte.abrir()
                 }
                 Boton {
                     id: botonClip
 
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: muerte.modelData.clip && detalle.r.video === ""
+                    visible: muerte.modelData.clip && !muerte.enVideo
                     pequeno: true
                     icono: "play"
                     texto: "Ver clip"
-                    onPulsar: puente.llamar("clip", [detalle.r.id, muerte.index], r => {
-                        if (!r.ok)
-                            botonClip.texto = r.error;
-                    })
+                    onPulsar: muerte.abrir()
                 }
                 Text {
                     // Sin clip ni reproductor, en qué vídeo y en qué minuto está.
@@ -514,7 +591,7 @@ Rectangle {
                                 color: Tema.texto
                                 font.family: Tema.sans
                                 font.pixelSize: 13
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Bold
                             }
                             Row {
                                 anchors.right: parent.right

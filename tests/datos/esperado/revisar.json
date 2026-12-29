@@ -147,6 +147,115 @@
     }
    }
   },
+  "recorrido": {
+   "rival": "Campeón 131",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      2087,
+      12235,
+      "en top"
+     ],
+     "rival": [
+      7075,
+      11215,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      2855,
+      13626,
+      "en top"
+     ],
+     "rival": [
+      9889,
+      9136,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      1210,
+      11318,
+      "en top"
+     ],
+     "rival": [
+      10174,
+      6060,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      3162,
+      13327,
+      "en top"
+     ],
+     "rival": [
+      4524,
+      12204,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      1119,
+      12015,
+      "en top"
+     ],
+     "rival": [
+      7903,
+      10000,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      1347,
+      11660,
+      "en top"
+     ],
+     "rival": [
+      13602,
+      1740,
+      "en bot"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      853,
+      9563,
+      "en top"
+     ],
+     "rival": [
+      6994,
+      7239,
+      "en mid"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      2356,
+      12047,
+      "en el río (arriba)"
+     ],
+     "rival": [
+      6599,
+      12559,
+      "en top"
+     ]
+    }
+   ]
+  },
   "objetivos": [
    {
     "t": "6:41",
@@ -438,6 +547,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 131",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      7670,
+      3628,
+      "en tu jungla (abajo)"
+     ],
+     "rival": [
+      7075,
+      11215,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      5544,
+      5472,
+      "en mid"
+     ],
+     "rival": [
+      9889,
+      9136,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ],
+     "rival": [
+      10174,
+      6060,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      7805,
+      1704,
+      "en bot"
+     ],
+     "rival": [
+      4524,
+      12204,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      13324,
+      1507,
+      "en bot"
+     ],
+     "rival": [
+      7903,
+      10000,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      3376,
+      8526,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      13602,
+      1740,
+      "en bot"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      6739,
+      12482,
+      "en la jungla rival (arriba)"
+     ],
+     "rival": [
+      6994,
+      7239,
+      "en mid"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      7660,
+      3557,
+      "en tu jungla (abajo)"
+     ],
+     "rival": [
+      6599,
+      12559,
+      "en top"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -737,6 +955,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 131",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      6792,
+      7176,
+      "en mid"
+     ],
+     "rival": [
+      7075,
+      11215,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      6887,
+      7177,
+      "en mid"
+     ],
+     "rival": [
+      9889,
+      9136,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      4662,
+      4700,
+      "en mid"
+     ],
+     "rival": [
+      10174,
+      6060,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      7007,
+      7405,
+      "en mid"
+     ],
+     "rival": [
+      4524,
+      12204,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      6435,
+      6864,
+      "en mid"
+     ],
+     "rival": [
+      7903,
+      10000,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      482,
+      518,
+      "en tu base"
+     ],
+     "rival": [
+      13602,
+      1740,
+      "en bot"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      6552,
+      6875,
+      "en mid"
+     ],
+     "rival": [
+      6994,
+      7239,
+      "en mid"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      7171,
+      7428,
+      "en mid"
+     ],
+     "rival": [
+      6599,
+      12559,
+      "en top"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -1041,6 +1368,115 @@
     }
    }
   },
+  "recorrido": {
+   "rival": "Campeón 131",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      12343,
+      2024,
+      "en bot"
+     ],
+     "rival": [
+      7075,
+      11215,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      12827,
+      2304,
+      "en bot"
+     ],
+     "rival": [
+      9889,
+      9136,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      13206,
+      2691,
+      "en bot"
+     ],
+     "rival": [
+      10174,
+      6060,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      12468,
+      2424,
+      "en el río (abajo)"
+     ],
+     "rival": [
+      4524,
+      12204,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      5502,
+      1001,
+      "en bot"
+     ],
+     "rival": [
+      7903,
+      10000,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      11310,
+      1496,
+      "en bot"
+     ],
+     "rival": [
+      13602,
+      1740,
+      "en bot"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      10515,
+      1213,
+      "en bot"
+     ],
+     "rival": [
+      6994,
+      7239,
+      "en mid"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      7535,
+      808,
+      "en bot"
+     ],
+     "rival": [
+      6599,
+      12559,
+      "en top"
+     ]
+    }
+   ]
+  },
   "objetivos": [
    {
     "t": "6:41",
@@ -1333,6 +1769,115 @@
     }
    }
   },
+  "recorrido": {
+   "rival": "Campeón 131",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      12231,
+      2264,
+      "en bot"
+     ],
+     "rival": [
+      7075,
+      11215,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      13228,
+      2034,
+      "en bot"
+     ],
+     "rival": [
+      9889,
+      9136,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      12796,
+      3245,
+      "en bot"
+     ],
+     "rival": [
+      10174,
+      6060,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      8797,
+      1438,
+      "en bot"
+     ],
+     "rival": [
+      4524,
+      12204,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      8763,
+      1317,
+      "en bot"
+     ],
+     "rival": [
+      7903,
+      10000,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13593,
+      1382,
+      "en bot"
+     ],
+     "rival": [
+      13602,
+      1740,
+      "en bot"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      11156,
+      1882,
+      "en bot"
+     ],
+     "rival": [
+      6994,
+      7239,
+      "en mid"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      11729,
+      1219,
+      "en bot"
+     ],
+     "rival": [
+      6599,
+      12559,
+      "en top"
+     ]
+    }
+   ]
+  },
   "objetivos": [
    {
     "t": "6:41",
@@ -1603,6 +2148,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      2464,
+      12904,
+      "en top"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      2773,
+      13536,
+      "en top"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      2694,
+      11461,
+      "en el río (arriba)"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      3807,
+      13852,
+      "en top"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      2447,
+      12561,
+      "en top"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13598,
+      14327,
+      "en tu base"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      1812,
+      11705,
+      "en top"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      3027,
+      12887,
+      "en top"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -1907,6 +2561,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      7075,
+      11215,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      9889,
+      9136,
+      "en mid"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      10174,
+      6060,
+      "en tu jungla (abajo)"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      4524,
+      12204,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      7903,
+      10000,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13602,
+      1740,
+      "en bot"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      6994,
+      7239,
+      "en mid"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      6599,
+      12559,
+      "en top"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -2249,6 +3012,115 @@
     }
    }
   },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      7859,
+      7777,
+      "en mid"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      8091,
+      7723,
+      "en mid"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      11566,
+      11302,
+      "en tu base"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      7845,
+      7487,
+      "en mid"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      7902,
+      7361,
+      "en mid"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      14340,
+      14391,
+      "en tu base"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      7105,
+      7289,
+      "en mid"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      8088,
+      8256,
+      "en mid"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
+  },
   "objetivos": [
    {
     "t": "6:41",
@@ -2572,6 +3444,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      13301,
+      3286,
+      "en bot"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      13651,
+      3141,
+      "en bot"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      13663,
+      3468,
+      "en bot"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      12748,
+      3118,
+      "en bot"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      13868,
+      8926,
+      "en bot"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13559,
+      1812,
+      "en bot"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      12381,
+      1429,
+      "en bot"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      12905,
+      1950,
+      "en bot"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -2924,6 +3905,115 @@
     }
    }
   },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      13472,
+      2411,
+      "en bot"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      13721,
+      3079,
+      "en bot"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      13279,
+      3552,
+      "en bot"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      13398,
+      2753,
+      "en bot"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      13381,
+      1572,
+      "en bot"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      12902,
+      1708,
+      "en bot"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      12179,
+      2932,
+      "en el río (abajo)"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      12960,
+      1429,
+      "en bot"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
+  },
   "objetivos": [
    {
     "t": "6:41",
@@ -3203,6 +4293,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      7075,
+      11215,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      9889,
+      9136,
+      "en mid"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      10174,
+      6060,
+      "en tu jungla (abajo)"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      4524,
+      12204,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      7903,
+      10000,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13602,
+      1740,
+      "en bot"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      6994,
+      7239,
+      "en mid"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      6599,
+      12559,
+      "en top"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {
@@ -3500,6 +4699,115 @@
      ]
     }
    }
+  },
+  "recorrido": {
+   "rival": "Campeón 11",
+   "minutos": [
+    {
+     "min": 1,
+     "yo": [
+      7075,
+      11215,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7670,
+      3628,
+      "en la jungla rival (abajo)"
+     ]
+    },
+    {
+     "min": 2,
+     "yo": [
+      9889,
+      9136,
+      "en mid"
+     ],
+     "rival": [
+      5544,
+      5472,
+      "en mid"
+     ]
+    },
+    {
+     "min": 3,
+     "yo": [
+      10174,
+      6060,
+      "en tu jungla (abajo)"
+     ],
+     "rival": [
+      5034,
+      9128,
+      "en el río (arriba)"
+     ]
+    },
+    {
+     "min": 4,
+     "yo": [
+      4524,
+      12204,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      7805,
+      1704,
+      "en bot"
+     ]
+    },
+    {
+     "min": 5,
+     "yo": [
+      7903,
+      10000,
+      "en tu jungla (arriba)"
+     ],
+     "rival": [
+      13324,
+      1507,
+      "en bot"
+     ]
+    },
+    {
+     "min": 6,
+     "yo": [
+      13602,
+      1740,
+      "en bot"
+     ],
+     "rival": [
+      3376,
+      8526,
+      "en la jungla rival (arriba)"
+     ]
+    },
+    {
+     "min": 7,
+     "yo": [
+      6994,
+      7239,
+      "en mid"
+     ],
+     "rival": [
+      6739,
+      12482,
+      "en tu jungla (arriba)"
+     ]
+    },
+    {
+     "min": 8,
+     "yo": [
+      6599,
+      12559,
+      "en top"
+     ],
+     "rival": [
+      7660,
+      3557,
+      "en la jungla rival (abajo)"
+     ]
+    }
+   ]
   },
   "objetivos": [
    {

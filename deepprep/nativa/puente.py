@@ -29,12 +29,25 @@ logger = logging.getLogger(__name__)
 
 # Cada cuánto se pregunta el estado a la app.
 CADA_S = 1.0
+# Quien llama a la función de QML con su respuesta es el propio motor, al llegarle la señal. Con QJSValue.call desde
+# Python, el hilo de la interfaz se queda el GIL mientras el QML crea sus imágenes, el hilo que las pide
+# (ImagenesDdragon, ImagenesClip) lo espera, y la ventana se cuelga para siempre. Emitir una señal sí suelta el GIL.
+ENTREGAR = """(function (puente, funciones, respuestas) {
+    puente.respuestaLista.connect(turno => {
+        const f = funciones[turno], r = respuestas[turno];
+        delete funciones[turno];
+        delete respuestas[turno];
+        if (f)
+            f(r);
+    });
+})"""
 
 
 class Puente(QObject):
     """La app, para la interfaz. oro_de(revisión) da la diferencia de oro de esa partida (None si no se sabe)."""
 
     estadoCambiado = Signal()
+    respuestaLista = Signal(int)
     _nuevoEstado = Signal(object)
     _hecho = Signal(int, object)
 
@@ -53,7 +66,8 @@ class Puente(QObject):
         self._ultimo = ""
         self._campeones: list[Json] = []
         self._turno = 0
-        self._esperando: dict[int, QJSValue] = {}
+        self._funciones = QJSValue()  # {turno: la función de QML que espera} y {turno: su respuesta}, en el motor
+        self._respuestas = QJSValue()
         self._trabajo = ThreadPoolExecutor(max_workers=4, thread_name_prefix="puente")
         self._despertar = threading.Event()
         self._parar = threading.Event()
@@ -65,6 +79,9 @@ class Puente(QObject):
     def arrancar(self, motor: QJSEngine) -> None:
         """Con el motor de QML (para devolverle las respuestas) empieza a mirar el estado."""
         self._motor = motor
+        self._funciones, self._respuestas = motor.newObject(), motor.newObject()
+        entregar: QJSValue = motor.evaluate(ENTREGAR)  # type: ignore[assignment]  # los tipos de PySide dicen object
+        entregar.call([motor.newQObject(self), self._funciones, self._respuestas])
         self.refrescar()
         self._hilo = threading.Thread(target=self._mirar, name="puente-estado", daemon=True)
         self._hilo.start()
@@ -72,6 +89,7 @@ class Puente(QObject):
     def parar(self) -> None:
         """Deja de mirar el estado y espera a que el hilo acabe: después nadie avisa a la interfaz (que se destruye)."""
         self._parar.set()
+        self._motor = None  # lo que aún llegue no se entrega: el motor se destruye
         self._despertar.set()
         self._trabajo.shutdown(wait=False, cancel_futures=True)
         if self._hilo and self._hilo is not threading.current_thread():
@@ -183,7 +201,7 @@ class Puente(QObject):
         self._turno += 1
         turno = self._turno
         if respuesta.isCallable():
-            self._esperando[turno] = respuesta
+            self._funciones.setProperty(str(turno), respuesta)
         self._trabajo.submit(self._hacer, turno, nombre, accion, list(args or []))
 
     def _hacer(self, turno: int, nombre: str, accion: Callable[..., Any], args: list[Any]) -> None:
@@ -196,9 +214,9 @@ class Puente(QObject):
 
     @Slot(int, object)
     def _entregar(self, turno: int, r: Any) -> None:
-        cb = self._esperando.pop(turno, None)
-        if cb is not None and self._motor is not None:
-            cb.call([self._motor.toScriptValue(r)])
+        if self._motor is not None:
+            self._respuestas.setProperty(str(turno), self._motor.toScriptValue(r))
+            self.respuestaLista.emit(turno)
 
     def _y_refrescar(self, r: Any) -> Any:
         self._despertar.set()
@@ -274,7 +292,10 @@ def imagen_ddragon(id_: str, version: str) -> QImage:
     """La imagen de image://ddragon/<id_> (de la caché en disco o recién bajada). Sin red, una transparente de 1 px:
     queda el hueco del retrato."""
     tipo, _, clave = id_.partition("/")
-    datos = ddragon.imagen(tipo, clave, version)
+    return _a_imagen(ddragon.imagen(tipo, clave, version))
+
+
+def _a_imagen(datos: bytes | None) -> QImage:
     img = QImage.fromData(datos) if datos else QImage()
     if img.isNull():
         img = QImage(1, 1, QImage.Format.Format_ARGB32)
@@ -296,15 +317,37 @@ class _Respuesta(QQuickImageResponse):
 
 
 class _Carga(QRunnable):
-    def __init__(self, respuesta: _Respuesta, id_: str, version: str) -> None:
+    def __init__(self, respuesta: _Respuesta, cargar: Callable[[], QImage]) -> None:
         super().__init__()
-        self._respuesta, self._id, self._version = respuesta, id_, version
+        self._respuesta, self._cargar = respuesta, cargar
 
     def run(self) -> None:
-        self._respuesta.terminar(imagen_ddragon(self._id, self._version))
+        self._respuesta.terminar(self._cargar())
 
 
-class ImagenesDdragon(QQuickAsyncImageProvider):
+class _Imagenes(QQuickAsyncImageProvider):
+    """Imágenes que se cargan en sus propios hilos (hasta tantos a la vez)."""
+
+    def __init__(self, hilos: int) -> None:
+        super().__init__()
+        self._hilos = QThreadPool()
+        self._hilos.setMaxThreadCount(hilos)
+        self._cerrado = False
+
+    def _pedir(self, cargar: Callable[[], QImage]) -> QQuickImageResponse:
+        r = _Respuesta()
+        self._hilos.start(_Carga(r, lambda: _a_imagen(None) if self._cerrado else cargar()))
+        return r
+
+    def parar(self, espera_ms: int = 5000) -> None:
+        """Al cerrar: lo que aún no ha empezado responde vacío y se espera a lo que se está bajando. Si no, una imagen
+        podría guardarse en la carpeta de datos después de borrarla (la de la demo, al salir). Las de la cola no se
+        descartan sin más: Qt se quedaría esperando su respuesta y la app no terminaría de cerrarse."""
+        self._cerrado = True
+        self._hilos.waitForDone(espera_ms)
+
+
+class ImagenesDdragon(_Imagenes):
     """image://ddragon/<tipo>/<clave>. Cada imagen en su hilo (hasta 6 a la vez): con la caché vacía, las que hay que
     bajar no frenan al resto de imágenes de la interfaz, que Qt carga en una sola cola.
 
@@ -312,18 +355,29 @@ class ImagenesDdragon(QQuickAsyncImageProvider):
     cuando se abrió la ventana, el retrato de un campeón nuevo no está y se queda en blanco)."""
 
     def __init__(self, version: Callable[[], str]) -> None:
-        super().__init__()
+        super().__init__(6)
         self._version = version
-        self._hilos = QThreadPool()
-        self._hilos.setMaxThreadCount(6)
 
     def requestImageResponse(self, id_: str, pedido: QSize) -> QQuickImageResponse:
-        r = _Respuesta()
-        self._hilos.start(_Carga(r, id_, self._version()))
-        return r
+        version = self._version()
+        return self._pedir(lambda: imagen_ddragon(id_, version))
 
-    def parar(self, espera_ms: int = 5000) -> None:
-        """Al cerrar: fuera lo que aún no ha empezado, y se espera a lo que se está bajando. Si no, una imagen podría
-        guardarse en la carpeta de datos después de borrarla (la de la demo, al salir)."""
-        self._hilos.clear()
-        self._hilos.waitForDone(espera_ms)
+
+class ImagenesClip(_Imagenes):
+    """image://clip/<id de la partida>/<nº de muerte>: la miniatura de su clip. De dos en dos, que las nuevas las saca
+    ffmpeg."""
+
+    def __init__(self, miniatura: Callable[[str, int], bytes | None]) -> None:
+        super().__init__(2)
+        self._miniatura = miniatura
+
+    def _cargar(self, id_: str) -> QImage:
+        partida, _, i = id_.rpartition("/")
+        try:
+            return _a_imagen(self._miniatura(partida, int(i)))
+        except Exception:  # sin esto la respuesta no llegaría nunca y Qt seguiría esperándola
+            logger.exception("No se pudo cargar la miniatura %s", id_)
+            return _a_imagen(None)
+
+    def requestImageResponse(self, id_: str, pedido: QSize) -> QQuickImageResponse:
+        return self._pedir(lambda: self._cargar(id_))

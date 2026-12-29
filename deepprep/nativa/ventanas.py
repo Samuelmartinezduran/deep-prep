@@ -40,7 +40,7 @@ from .. import config, overlay
 from ..tipos import AppDelPanel, Revision
 from . import vistas
 from .marco import Marco
-from .puente import ImagenesDdragon, Puente
+from .puente import ImagenesClip, ImagenesDdragon, Puente
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +154,7 @@ class VentanasQt(QObject):
         self.puente: Puente | None = None
         self.marco = Marco()
         self.motor: QQmlApplicationEngine | None = None
-        self._imagenes: ImagenesDdragon | None = None
+        self._imagenes: list[ImagenesDdragon | ImagenesClip] = []
         self._componentes: list[QQmlComponent] = []
         self._mostrar.connect(self.mostrar_principal, Qt.ConnectionType.QueuedConnection)
         self._salir.connect(self.salir, Qt.ConnectionType.QueuedConnection)
@@ -180,8 +180,10 @@ class VentanasQt(QObject):
         # FFmpeg de Qt (unos 20 MB), y Windows ya lee los .mkv en H.264 que graba la app.
         os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
         motor = self.motor = QQmlApplicationEngine()
-        self._imagenes = ImagenesDdragon(lambda: self.app.datos.version)
-        motor.addImageProvider("ddragon", self._imagenes)
+        ddragon, clips = ImagenesDdragon(lambda: self.app.datos.version), ImagenesClip(self.app.miniatura)
+        self._imagenes = [ddragon, clips]
+        motor.addImageProvider("ddragon", ddragon)
+        motor.addImageProvider("clip", clips)
         ctx = motor.rootContext()
         ctx.setContextProperty("puente", self.puente)
         ctx.setContextProperty("marco", self.marco)
@@ -240,9 +242,9 @@ class VentanasQt(QObject):
         """Fuera las ventanas y el motor de QML y, después, el puente. En este orden: si Python recoge antes el puente, el
         QML que aún vive avisa de que no lo encuentra (al salir iría a deepprep.log; en las pruebas, a la siguiente)."""
         self.marco.desinstalar()
-        if self._imagenes:  # antes que el motor, que se lo lleva
-            self._imagenes.parar()
-            self._imagenes = None
+        for imagenes in self._imagenes:  # antes que el motor, que se los lleva
+            imagenes.parar()
+        self._imagenes = []
         for objeto in (self.flotante, self.motor):  # el motor se lleva sus ventanas (la principal)
             if objeto is not None:
                 objeto.deleteLater()

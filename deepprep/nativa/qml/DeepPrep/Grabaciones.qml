@@ -186,7 +186,7 @@ Hoja {
                             color: fila.modelData.tono === "suave" ? Tema.texto2 : Tema.tono(fila.modelData.tono)
                             font.family: Tema.sans
                             font.pixelSize: 15
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Bold
 
                             MouseArea {
                                 // Con revisión, el nombre lleva a ella.

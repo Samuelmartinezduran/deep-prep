@@ -198,11 +198,25 @@ class Revisor:
             self.guardar(rev)
             logger.info("Clips de las muertes de %s listos", id_)
 
-    def abrir_clip(self, id_: str, i: Any) -> Resultado:
-        rev = self.una(id_) or {}
-        muertes = rev.get("muertes") or []
+    def _clip(self, id_: str, i: Any) -> Path | None:
+        """El archivo del clip de esa muerte, o None si no lo hay o ya no está."""
+        muertes = (self.una(id_) or {}).get("muertes") or []
         ruta = Path(muertes[i].get("clip") or "") if isinstance(i, int) and 0 <= i < len(muertes) else None
-        if not ruta or not ruta.is_file():
+        return ruta if ruta and ruta.is_file() else None
+
+    def miniatura(self, id_: str, i: int) -> bytes | None:
+        """La imagen (JPEG) del clip de una muerte. Se hace la primera vez que se ve: así también la tienen los de antes."""
+        clip = self._clip(id_, i)
+        ffmpeg = buscar_ffmpeg() if clip else None
+        ruta = clips.miniatura(ffmpeg, clip) if clip and ffmpeg else None
+        try:
+            return ruta.read_bytes() if ruta else None
+        except OSError:
+            return None
+
+    def abrir_clip(self, id_: str, i: Any) -> Resultado:
+        ruta = self._clip(id_, i)
+        if not ruta:
             return {"ok": False, "error": "Ese clip no está (¿se borró la grabación?)."}
         os.startfile(ruta)
         return {"ok": True}
@@ -266,6 +280,30 @@ class Revisor:
             rev["dif_oro"] = an.diferencia_oro(est, {j["pid"]: j["equipo"] for j in partida["jug"]}, rev["equipo"])
             self.cache.kv_set(f"revision:{rev['id']}", rev)
         self.cache.kv_set("relleno_oro_v1", True)
+
+    def rellenar_recorrido(self) -> None:
+        """Las revisiones de la 2.2.1 y anteriores no guardaban dónde estabais al empezar: se completa una vez, como el oro."""
+        if self.cache.kv_get("relleno_recorrido_v1"):
+            return
+        for fila in self.cache.kv_get("revisiones") or []:
+            rev = self.una(fila["id"])
+            if not rev or "recorrido" in rev or "equipo" not in rev:
+                continue
+            jugadores = (self.cache.partida(rev["id"]) or {}).get("jug", [])
+            yo = next((j for j in jugadores if j["equipo"] == rev["equipo"] and j["campeon"] == rev["campeon_id"]), None)
+            jr = next((j for j in jugadores if j["equipo"] != rev["equipo"] and j["pos"] == "JUNGLE"), None)
+            if not yo or not jr:
+                continue
+            try:
+                linea = self.cliente.linea(rev["id"], fondo=True)
+            except ErrorRiot as e:
+                logger.warning("Relleno del recorrido de %s: %s", rev["id"], e)
+                return  # sin red o sin cuota: otra vez será (no se marca como hecho)
+            if not linea:
+                continue
+            rev["recorrido"] = rv.recorrido(rv.reducir_linea_completa(linea), yo, jr, self.datos.nombre)
+            self.cache.kv_set(f"revision:{rev['id']}", rev)
+        self.cache.kv_set("relleno_recorrido_v1", True)
 
     def _referencia(self, crudo: Json, linea: Linea | Json, puuid: str) -> Json | None:
         try:

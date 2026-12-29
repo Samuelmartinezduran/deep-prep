@@ -64,7 +64,7 @@ Window {
                 color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 14
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
                 elide: Text.ElideRight
             }
             Etiquetas {
@@ -196,7 +196,7 @@ Window {
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: 14
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -232,7 +232,7 @@ Window {
                         color: Tema.texto
                         font.family: Tema.sans
                         font.pixelSize: 14
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                     }
                     Etiqueta {
                         anchors.verticalCenter: parent.verticalCenter

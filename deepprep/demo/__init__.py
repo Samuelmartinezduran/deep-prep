@@ -326,6 +326,9 @@ class AppDemo:
     def abrir_clip(self, id_: str, i: Any) -> Resultado:
         return {"ok": False, "error": SIN_GRABACIONES}
 
+    def miniatura(self, id_: str, i: int) -> bytes | None:
+        return None  # sin clips: cada muerte enseña su trozo de mapa
+
     def lista_grabaciones(self) -> Json:
         uso = {"total": 0, "video": 0, "partidas": 0, "con_video": 0}
         return {"lista": [], "uso": uso, "max_gb": self.cfg.get("grabacion_max_gb"), "grabar": False, "demo": True}

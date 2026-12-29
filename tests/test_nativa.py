@@ -13,11 +13,13 @@ import time
 import unittest
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from deepprep import analisis, config, grabacion
 from deepprep.demo import AppDemo, leer
 from deepprep.nativa import oro, vistas
+from tests import registro_de
 
 HAY_QT = importlib.util.find_spec("PySide6") is not None
 QML = Path(vistas.__file__).resolve().parent / "qml" / "DeepPrep"
@@ -199,7 +201,7 @@ class Piezas(unittest.TestCase):
         f = vistas.filas_vs([{"n": 3, "v": 1, "n_mio": 1, "v_mio": 0, "nombre": "<b>x</b>", "icono": None}], "Diana<script>")
         self.assertIn("Diana&lt;script&gt;", f["filas"][0]["mio"])
         self.assertNotIn("<script>", f["filas"][0]["mio"])
-        self.assertEqual(vistas.b("<i>"), '<span style="font-weight:600;color:#f4f5f6;">&lt;i&gt;</span>')
+        self.assertEqual(vistas.b("<i>"), '<span style="font-weight:700;color:#f4f5f6;">&lt;i&gt;</span>')
 
     def test_filas_vs_con_cruces_y_sin_ellos(self):
         vs = [
@@ -494,12 +496,21 @@ class Revisiones(unittest.TestCase):
         self.assertEqual(d["grafico"]["final"]["txt"], "−11,4k")
         self.assertEqual(len(d["muertes"]), 8)
         self.assertTrue(d["muertes"][0]["clip"])
+        self.assertEqual(d["muertes"][1]["foto"], f"image://clip/{rid}/1")
+        self.assertEqual(d["muertes"][0]["xy"], vistas.en_mapa(r["muertes"][0]["x"], r["muertes"][0]["y"]))
+        self.assertEqual(d["arte"], "image://ddragon/splash/Diana")
+        self.assertEqual((d["recorrido"]["rival"], len(d["recorrido"]["minutos"])), ("Maestro Yi", 8))
         self.assertEqual(d["comparacion"]["rival"], "Maestro Yi")
         self.assertEqual(d["comparacion"]["filas"][0]["oro"]["tono"], "mal")
         self.assertTrue(d["prevision"])
         self.assertTrue(d["ref_titulo"].startswith("Comparado con"))
         self.assertTrue(all(o["quien"] in ("tu equipo, contigo", "tu equipo, sin ti", "rival") for o in d["objetivos"]))
         self.assertIsNone(vistas.detalle(r, None)["grafico"])  # una revisión sin el oro: sin gráfico
+        # Una de antes: sin recorrido, sin clip y sin saber dónde fue la muerte.
+        vieja = dict(r, muertes=[{k: v for k, v in r["muertes"][0].items() if k not in ("x", "y", "clip")}])
+        del vieja["recorrido"]
+        d = vistas.detalle(vieja, None)
+        self.assertEqual((d["recorrido"], d["muertes"][0]["foto"], d["muertes"][0]["xy"]), (None, "", None))
 
 
 class GrabacionesYReproductor(unittest.TestCase):
@@ -891,11 +902,44 @@ class VentanasConQt(unittest.TestCase):
             respuestas = [imagenes.requestImageResponse("campeon/Diana", QSize())]
             version[0] = "16.24.1"
             respuestas.append(imagenes.requestImageResponse("campeon/Nuevo", QSize()))
+            self.esperar_a(lambda: imagen.call_count == 2)
             imagenes.parar()
         self.assertEqual(
             sorted(c.args for c in imagen.call_args_list), [("campeon", "Diana", "16.23.1"), ("campeon", "Nuevo", "16.24.1")]
         )
         self.assertEqual(len(respuestas), 2)
+
+    def test_las_letras_son_las_de_la_marca(self):
+        """Con el nombre mal puesto en el archivo, Qt no la encuentra y pone otra (Tahoma) sin avisar."""
+        from PySide6.QtGui import QFont, QFontInfo
+
+        self.v.preparar()
+        for familia in ("Space Grotesk", "IBM Plex Mono"):
+            self.assertEqual(QFontInfo(QFont(familia)).family(), familia)
+
+    def test_la_miniatura_de_cada_muerte(self):
+        from PySide6.QtCore import QSize
+
+        from deepprep.nativa.puente import ImagenesClip
+
+        pedidas = []
+
+        def miniatura(id_, i):
+            pedidas.append((id_, i))
+            if i:
+                raise OSError("disco")
+
+        imagenes = ImagenesClip(miniatura)
+        with registro_de("deepprep.nativa.puente"):
+            respuestas: list[Any] = [imagenes.requestImageResponse(id_, QSize()) for id_ in ("EUW1_1/0", "EUW1_1/2", "EUW1_1/x")]
+            self.esperar_a(lambda: all(r._img.width() for r in respuestas))
+        self.assertEqual(sorted(pedidas), [("EUW1_1", 0), ("EUW1_1", 2)])
+        self.assertEqual([r._img.width() for r in respuestas], [1, 1, 1])  # transparente: se ve el trozo de mapa
+        # Al cerrar con imágenes en cola, todas responden: si no, Qt se queda esperándolas.
+        lentas = ImagenesClip(lambda id_, i: time.sleep(0.05))
+        respuestas = [lentas.requestImageResponse(f"EUW1_1/{i}", QSize()) for i in range(12)]
+        lentas.parar()
+        self.assertEqual([r._img.width() for r in respuestas], [1] * 12)
 
     def test_de_mid_y_en_aram_sin_avisos(self):
         from deepprep.nativa.ventanas import VentanasQt

@@ -43,7 +43,7 @@ Item {
             color: Tema.texto
             font.family: Tema.sans
             font.pixelSize: 28
-            font.weight: Font.DemiBold
+            font.weight: Font.Bold
             font.letterSpacing: -0.56
             wrapMode: Text.Wrap
         }
@@ -146,7 +146,7 @@ Item {
                             color: Tema.texto
                             font.family: Tema.sans
                             font.pixelSize: 14
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Bold
                         }
                         Text {
                             visible: paso.modelData.d !== ""

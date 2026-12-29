@@ -82,7 +82,7 @@ def num(txt: object, tono: str = "") -> str:
 
 def b(txt: object, tono: str = "") -> str:
     """En negrita y en el color del texto principal."""
-    return f'<span style="font-weight:600;{_color(tono) or "color:" + COLOR["texto"] + ";"}">{esc(txt)}</span>'
+    return f'<span style="font-weight:700;{_color(tono) or "color:" + COLOR["texto"] + ";"}">{esc(txt)}</span>'
 
 
 def con_tono(txt: object, tono: str) -> str:
@@ -933,6 +933,20 @@ def quien(o: Mapping[str, Any]) -> str:
     return ("tu equipo, contigo" if o.get("participaste") else "tu equipo, sin ti") if o.get("tuyo") else "rival"
 
 
+def recorrido(r: Mapping[str, Any] | None) -> Json | None:
+    """Los primeros minutos en el mapa: tú y el jungla rival, con dónde estaba cada uno. None si la revisión no lo tiene."""
+    if not r:
+        return None
+
+    def punto(p: Sequence[Any]) -> Json:
+        return {"xy": en_mapa(p[0], p[1]), "donde": p[2]}
+
+    return {
+        "rival": r["rival"],
+        "minutos": [{"min": str(m["min"]), "yo": punto(m["yo"]), "rival": punto(m["rival"])} for m in r["minutos"]],
+    }
+
+
 def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
     """La revisión de una partida, con el gráfico de oro si se sabe la diferencia minuto a minuto."""
     liga_txt = liga(r["lp"]) if r.get("lp") else ""
@@ -945,6 +959,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
         "campeon": r["campeon"],
         "duracion": r["duracion"],
         "retrato": imagen(r.get("icono")),
+        "arte": imagen(r.get("icono")).replace("/campeon/", "/splash/"),
         "cabecera": " · ".join(t for t in (fecha(r["fecha"]), liga_txt) if t),
         "lp": lp((r.get("lp") or {}).get("cambio")),
         # La partida entera en el reproductor de la app, si aún tiene el vídeo; si no, la carpeta (los clips).
@@ -967,11 +982,15 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
                 "linea2": f"{m['donde']} · {m['rivales']} rival{'' if m['rivales'] == 1 else 'es'}",
                 "perdido": m.get("perdido") or "",
                 "clip": bool(m.get("clip")),
+                # La imagen del clip y, si no lo hay (o ya no está), el trozo de mapa donde moriste.
+                "foto": f"image://clip/{r['id']}/{i}" if m.get("clip") else "",
+                "xy": en_mapa(m["x"], m["y"]) if "x" in m else None,
                 "s": m["ms"] / 1000,  # dónde cae en el reloj de la partida, para verla en el reproductor
                 "video": f"{m['video']['archivo']} · {m['video']['en']}" if not m.get("clip") and m.get("video") else "",
             }
-            for m in r["muertes"]
+            for i, m in enumerate(r["muertes"])
         ],
+        "recorrido": recorrido(r.get("recorrido")),
         "comparacion": (
             {
                 "rival": comp.get("rival", ""),

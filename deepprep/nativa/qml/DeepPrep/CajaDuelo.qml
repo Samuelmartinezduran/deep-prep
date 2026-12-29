@@ -39,7 +39,7 @@ Caja {
                     color: Tema.texto
                     font.family: Tema.sans
                     font.pixelSize: duelo.compacto ? 13 : 14
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
                 }
             }
             Text {
@@ -64,7 +64,7 @@ Caja {
                     color: Tema.rival
                     font.family: Tema.sans
                     font.pixelSize: duelo.compacto ? 13 : 14
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
                 }
             }
         }

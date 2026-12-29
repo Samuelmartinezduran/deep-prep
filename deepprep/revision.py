@@ -24,6 +24,7 @@ DRAGONES = {
 }
 # Un objetivo que el rival hace poco después de una muerte tuya cuenta como perdido por ella.
 VENTANA_OBJETIVO_MS = 90_000
+MINUTOS_RECORRIDO = 8  # el mapa de «Los primeros minutos»: hasta aquí, tú y el jungla rival
 TROZO_S = 300  # la grabación va en trozos de 5 minutos
 
 
@@ -147,6 +148,7 @@ def revisar(
         "control": yo["control"],
         "muertes": _muertes(linea, pid, equipo, campeon, set(por_pid), desfase_s),
         "comparacion": _comparacion(linea, pid, directo, nombre_campeon) if directo else None,
+        "recorrido": recorrido(linea, yo, jr, nombre_campeon),
         "objetivos": _objetivos(linea["monstruos"], pid, equipo),
         "prevision": _prevision(panel, linea, partida, yo, jr),
     }
@@ -212,6 +214,26 @@ def _comparacion(linea: Linea, pid: int, directo: Jugador, nombre_campeon: Calla
                 "nivel": [mio[3], suyo[3]],
             }
     return {"rival": nombre_campeon(directo["campeon"]), "minutos": filas} if filas else None
+
+
+def recorrido(linea: Linea, yo: Jugador, jr: Jugador | None, nombre_campeon: Callable[[int], str]) -> Json | None:
+    """Dónde estabais tú y el jungla rival al empezar cada uno de los primeros minutos, o None sin jungla rival.
+
+    Riot da una posición por minuto; en el 0 los dos estáis en la base y no cuenta nada. donde, desde tu lado."""
+    if not jr:
+        return None
+
+    def punto(p: list[int]) -> list[Any]:
+        x, y = p
+        return [x, y, donde(x, y, yo["equipo"])]
+
+    mias, suyas = (linea["pos"].get(str(j["pid"])) or [] for j in (yo, jr))
+    minutos = [
+        {"min": i, "yo": punto(mia), "rival": punto(suya)}
+        for i, (mia, suya) in enumerate(zip(mias, suyas, strict=False))
+        if 1 <= i <= MINUTOS_RECORRIDO and any(mia) and any(suya)  # (0, 0) es que Riot no dio la posición
+    ]
+    return {"rival": nombre_campeon(jr["campeon"]), "minutos": minutos} if minutos else None
 
 
 def _tramo(oro: float) -> str:

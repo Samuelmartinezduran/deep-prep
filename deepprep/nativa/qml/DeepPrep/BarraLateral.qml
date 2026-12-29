@@ -47,7 +47,7 @@ Rectangle {
             color: Tema.texto
             font.family: Tema.sans
             font.pixelSize: 15
-            font.weight: Font.DemiBold
+            font.weight: Font.Bold
             font.letterSpacing: -0.15
         }
     }
@@ -253,7 +253,7 @@ Rectangle {
                         color: Tema.texto
                         font.family: Tema.sans
                         font.pixelSize: 13
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Bold
                     }
                     Text {
                         width: parent.width

@@ -44,7 +44,7 @@ Rectangle {
         color: Tema.texto
         font.family: Tema.sans
         font.pixelSize: 15
-        font.weight: Font.DemiBold
+        font.weight: Font.Bold
     }
     Row {
         anchors.right: botones.left

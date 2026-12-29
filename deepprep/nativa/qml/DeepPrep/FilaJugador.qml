@@ -77,7 +77,7 @@ Rectangle {
                     color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
                     font.family: Tema.sans
                     font.pixelSize: 14
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Bold
                     font.underline: zonaNombre.containsMouse && nombreJugador.riotId !== ""
                     elide: Text.ElideRight
                     width: Math.min(implicitWidth, parent.width - tag.implicitWidth - 4)
