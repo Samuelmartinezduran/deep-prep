@@ -108,7 +108,7 @@ class Recogida(unittest.TestCase):
             registro_de("deepprep.recolector") as log,
         ):
             self.r._vuelta(self.cliente, propia=False)
-        self.assertEqual((len(self.base.duelo(131, "JUNGLE", 11)), self.base.rutas()), (1, []))
+        self.assertEqual((len(self.base.duelo(131, "JUNGLE", 11)), list(self.base.rutas())), (1, []))
         self.assertIn("formato inesperado", log.getvalue())
 
     def test_las_ligas_de_master_valen_un_dia(self):

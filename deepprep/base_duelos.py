@@ -13,7 +13,7 @@ en lo que se lee.
 import json
 import sqlite3
 import time
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
 
 from . import config
@@ -24,6 +24,7 @@ RUTA_DB = config.DATOS / "duelos.db"
 MARCA_REDUCIDA = "reducida_v1"  # en kv: los registros sin fecha ya se han reducido (o no había)
 # Jugadores por consulta con «puuid IN (...)»: muy por debajo del tope de variables de SQLite.
 POR_CONSULTA = 500
+RUTAS_POR_LECTURA = 2000
 
 TABLA_REG = """
     CREATE TABLE IF NOT EXISTS {} (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL, t REAL,
@@ -209,11 +210,20 @@ class BaseDuelos(BaseSQLite):
             ).fetchall()
         return [desempaquetar(d) for (d,) in filas]
 
-    def rutas(self) -> list[Json]:
-        """Los primeros minutos de todas las partidas de Master+ guardadas (rutas.extraer)."""
-        with self._lock:
-            filas = self._db.execute("SELECT datos FROM rutas").fetchall()
-        return [desempaquetar(d) for (d,) in filas]
+    def rutas(self) -> Iterator[Json]:
+        """Los primeros minutos de todas las partidas de Master+ guardadas (rutas.extraer), de RUTAS_POR_LECTURA en
+        RUTAS_POR_LECTURA: son cientos de miles, y ni caben sueltas en memoria ni se puede tener la base cogida."""
+        ultima = 0
+        while True:
+            with self._lock:
+                filas = self._db.execute(
+                    "SELECT rowid, datos FROM rutas WHERE rowid > ? ORDER BY rowid LIMIT ?", (ultima, RUTAS_POR_LECTURA)
+                ).fetchall()
+            if not filas:
+                return
+            ultima = filas[-1][0]
+            for _, datos in filas:
+                yield desempaquetar(datos)
 
     def resumen(self) -> dict[str, int]:
         with self._lock:
