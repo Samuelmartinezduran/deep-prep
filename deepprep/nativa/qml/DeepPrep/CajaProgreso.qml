@@ -15,7 +15,8 @@ Caja {
     readonly property var meta: datos ? datos.objetivo : null
     readonly property int anchoCifra: 84
     readonly property int anchoBarras: 128
-    readonly property int anchoCambio: 148
+    readonly property bool hayCambio: !!actual && actual.grupos.some(g => g.filas.some(f => f.cambio !== ""))
+    readonly property int anchoCambio: hayCambio ? 148 : 0
     readonly property int anchoBoton: 176
 
     signal objetivo(string pos, string id)
@@ -161,7 +162,7 @@ Caja {
                     text: "Evolución"
                 }
                 Etiqueta {
-                    visible: grupo.index === 0
+                    visible: grupo.index === 0 && caja.hayCambio
                     width: caja.anchoCambio
                     text: "Últimas 20"
                 }

@@ -9,7 +9,7 @@ Rectangle {
     property var opciones: [] // [{id, txt}]
     property string actual: ""
     property bool repartir: false // todos del mismo ancho, ocupando la caja
-    property bool mono: true
+    property bool mono: false // solo si son cifras (los minutos del mapa)
 
     signal elegir(string id)
 

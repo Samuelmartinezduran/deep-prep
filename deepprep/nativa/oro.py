@@ -14,6 +14,8 @@ Punto = tuple[float, float]  # (minuto, oro de tu equipo menos el del rival)
 # Pasos posibles de la escala del oro: el menor con el que la escala entera cabe en TRAMOS tramos o menos.
 PASOS = (500, 1000, 2000, 2500, 5000, 10_000, 20_000)
 TRAMOS = 4
+IGUALADO = 1000  # menos diferencia que esta al acabar es una partida igualada
+INICIO = 3  # hasta este minuto cuenta como «desde el principio»
 
 
 def minutos(t: str) -> float:
@@ -88,6 +90,26 @@ def k(v: float, signo: bool = True) -> str:
     if not signo:
         return txt
     return ("+" if v > 0 else "−") + txt
+
+
+def resumen(dif: Sequence[int], muertes: Sequence[Mapping[str, Any]]) -> str:
+    """La partida en una o dos frases: desde cuándo mandó un equipo en oro sin que el otro volviera y qué costaron tus
+    muertes. Solo lo que dicen las cifras, no por qué."""
+    if len(dif) < 2:
+        return ""
+    final = dif[-1]
+    if abs(final) < IGUALADO:
+        frase = f"La partida acabó casi igualada en oro ({k(final)})."
+    else:
+        signo = 1 if final > 0 else -1
+        desde = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
+        lado = "por delante" if signo > 0 else "por detrás"
+        cuando = f"Desde el minuto {desde}" if desde > INICIO else "Desde el principio"
+        frase = f"{cuando}, tu equipo fue siempre {lado} en oro y acabó a {k(final)}."
+    caras = sum(1 for m in muertes if m.get("perdido"))
+    if caras:
+        frase += f" {caras} de tus {len(muertes)} muertes {'costó' if caras == 1 else 'costaron'} un objetivo."
+    return frase
 
 
 def grafico(

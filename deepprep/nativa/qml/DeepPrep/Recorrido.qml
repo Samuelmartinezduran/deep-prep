@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Shapes
 import DeepPrep
 
 // Los primeros minutos en el mapa (vistas.recorrido): tú y el jungla rival, un punto al empezar cada minuto, y al lado
@@ -17,27 +16,6 @@ Item {
     onDatosChanged: marcado = -1
     implicitHeight: ancho ? Math.max(mapa.height, lista.height) : mapa.height + 24 + lista.height
 
-    component Camino: Shape {
-        id: camino
-
-        property string de
-        property color tinta
-
-        anchors.fill: parent
-        opacity: recorrido.marcado < 0 ? 0.7 : 0.2
-        preferredRendererType: Shape.CurveRenderer
-
-        ShapePath {
-            strokeColor: camino.tinta
-            strokeWidth: 1.5
-            fillColor: "transparent"
-            joinStyle: ShapePath.RoundJoin
-
-            PathPolyline {
-                path: recorrido.minutos.map(m => Qt.point(m[camino.de].xy[0] * mapa.width, m[camino.de].xy[1] * mapa.height))
-            }
-        }
-    }
     component Puntos: Repeater {
         id: puntos
 
@@ -90,14 +68,6 @@ Item {
 
         width: Math.min(320, recorrido.width)
 
-        Camino {
-            de: "rival"
-            tinta: Tema.rival
-        }
-        Camino {
-            de: "yo"
-            tinta: Tema.acento
-        }
         Puntos {
             de: "rival"
             tinta: Tema.rival
@@ -186,7 +156,7 @@ Item {
         Text {
             width: parent.width
             topPadding: 12
-            text: "Riot da una posición por minuto: las líneas unen los puntos, no son el camino exacto."
+            text: "Riot da una posición por minuto, no el camino. Los puntos que coinciden se separan un poco para que se lean."
             color: Tema.texto3
             wrapMode: Text.Wrap
             font.family: Tema.sans

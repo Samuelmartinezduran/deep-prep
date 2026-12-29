@@ -416,9 +416,12 @@ Hoja {
                     spacing: 8
                     bottomPadding: 16
 
-                    Etiqueta {
+                    Text {
                         text: "Partidas revisadas"
-                        color: Tema.texto2
+                        color: Tema.texto
+                        font.family: Tema.sans
+                        font.pixelSize: 16
+                        font.weight: Font.Bold
                     }
                     Text {
                         anchors.baseline: parent.children[0].baseline

@@ -2,6 +2,7 @@ module DeepPrep
 singleton Tema 1.0 Tema.qml
 Ajustes 1.0 Ajustes.qml
 AreaTexto 1.0 AreaTexto.qml
+ArteCampeon 1.0 ArteCampeon.qml
 BandaClave 1.0 BandaClave.qml
 BarraDemo 1.0 BarraDemo.qml
 BarraLateral 1.0 BarraLateral.qml

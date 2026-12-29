@@ -408,15 +408,18 @@ class AppDemo:
                 continue
             n = azar.randint(300, 4000)
             contados[b] = [n, round(n * azar.gauss(0.5, 0.025)), round(n * azar.gauss(0, 220)), n]
-            tocan[b] = max(1, 14 - i)
-            yo_n = min(quedan, azar.randint(0, 6))
+            tocan[b] = max(1, 3 - i // 4)
+            yo_n = min(quedan, azar.randint(0, tocan[b]))
             if yo_n:
                 yo_v = max(0, min(ganadas, yo_n, azar.randint(0, yo_n)))
                 contra[b] = [yo_n, yo_v]
                 quedan, ganadas = quedan - yo_n, ganadas - yo_v
         talon = self._seleccion["duelo"]
         if a == self._por_nombre[talon["a"]]:  # el duelo de ejemplo tiene que decir lo mismo aquí
-            contados[self._por_nombre[talon["b"]]] = [talon["n"], 101, -40 * talon["n"], talon["n"]]
+            b = self._por_nombre[talon["b"]]
+            contados[b] = [talon["n"], 101, -40 * talon["n"], talon["n"]]
+            suyo = self._seleccion["historial"]["vs_directo"]
+            contra[b], tocan[b] = [suyo["n_mio"], suyo["v_mio"]], suyo["n"]
         rivales = [dict(f, **self._campeon(f["campeon"])) for f in cp.filas(contados, contra, tocan)]
         return {
             "campeon": a,

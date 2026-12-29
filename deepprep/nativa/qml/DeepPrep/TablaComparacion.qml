@@ -12,8 +12,9 @@ Column {
     visible: !!datos
     spacing: 0
 
-    Row {
-        spacing: 20
+    Flow {
+        width: parent.width
+        spacing: 8
         bottomPadding: 12
 
         Row {
@@ -27,7 +28,8 @@ Column {
                 color: Tema.acento
             }
             Text {
-                text: "Tú"
+                text: "Tú, contra cualquiera"
+                rightPadding: 8
                 color: Tema.texto3
                 font.family: Tema.sans
                 font.pixelSize: 12

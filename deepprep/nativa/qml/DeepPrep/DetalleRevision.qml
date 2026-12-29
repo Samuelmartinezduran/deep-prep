@@ -18,11 +18,14 @@ Rectangle {
         bottomPadding: 12
         spacing: 8
 
-        Etiqueta {
+        Text {
             id: rotulo
 
             anchors.verticalCenter: parent.verticalCenter
-            color: Tema.texto2
+            color: Tema.texto
+            font.family: Tema.sans
+            font.pixelSize: 16
+            font.weight: Font.Bold
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
@@ -60,57 +63,12 @@ Rectangle {
         font.family: Tema.sans
         font.pixelSize: 14
     }
-    Item {
-        // El arte del campeón detrás de la cabecera, fundido con el panel por la izquierda y por abajo.
+    ArteCampeon {
         x: 1
         y: 1
         width: parent.width - 2
         height: 111
-        visible: !!detalle.r
-        clip: true
-
-        Image {
-            id: arte
-
-            anchors.right: parent.right
-            y: -height * 0.16
-            width: Math.min(640, parent.width)
-            height: width * 9 / 16
-            source: detalle.r ? detalle.r.arte : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            opacity: 0.5
-        }
-        Rectangle {
-            anchors.right: parent.right
-            width: arte.width
-            height: parent.height
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-
-                GradientStop {
-                    position: 0
-                    color: Tema.panel
-                }
-                GradientStop {
-                    position: 0.75
-                    color: Tema.alfa(Tema.panel, 0)
-                }
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop {
-                    position: 0.45
-                    color: Tema.alfa(Tema.panel, 0)
-                }
-                GradientStop {
-                    position: 1
-                    color: Tema.panel
-                }
-            }
-        }
+        fuente: detalle.r ? detalle.r.arte : ""
     }
     Column {
         id: col
@@ -223,7 +181,7 @@ Rectangle {
         Item {
             // Las cifras de la partida.
             width: parent.width
-            height: 92
+            height: 104
 
             Rectangle {
                 width: parent.width
@@ -249,7 +207,7 @@ Rectangle {
                         required property int index
 
                         width: col.width / 5
-                        height: 92
+                        height: 104
 
                         Rectangle {
                             visible: metrica.index > 0
@@ -308,6 +266,17 @@ Rectangle {
         }
         Titulo {
             texto: "La partida"
+        }
+        Text {
+            visible: !!detalle.r && detalle.r.resumen !== ""
+            width: parent.width
+            bottomPadding: 20
+            text: detalle.r ? detalle.r.resumen : ""
+            textFormat: Text.PlainText
+            color: Tema.texto
+            font.family: Tema.sans
+            font.pixelSize: 16
+            wrapMode: Text.Wrap
         }
         GraficoOro {
             visible: !!(detalle.r && detalle.r.grafico)

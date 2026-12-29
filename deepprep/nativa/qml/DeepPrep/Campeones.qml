@@ -153,6 +153,8 @@ Hoja {
         visible: !!vista.ficha
         width: vista.anchoContenido
         retrato: vista.ficha ? vista.ficha.retrato : ""
+        suelto: true
+        arte: vista.ficha ? vista.ficha.arte : ""
         cabecera: vista.ficha ? vista.ficha.cabecera : ""
         titulo: vista.ficha ? vista.ficha.nombre : ""
         sub: vista.ficha ? vista.ficha.sub : ""
@@ -281,6 +283,7 @@ Hoja {
                         font.pixelSize: 14
                     }
                     BarraWr {
+                        margen: 0.1
                         visible: !!fila.modelData.barra
                         x: rivales.columnas[1] * parent.width + 48
                         y: 17

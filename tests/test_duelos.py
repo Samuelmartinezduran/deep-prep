@@ -113,7 +113,7 @@ class Analisis(unittest.TestCase):
             nombre_runa=lambda i: f"R{i}",
         )
         textos = " | ".join(d["texto"] for d in r["datos"])
-        self.assertIn("Diana gana el 20% de las peleas con Nidalee antes de su 6; desde el 6, el 100%.", textos)
+        self.assertIn("Diana gana el 20% de las peleas con Nidalee antes de tener el 6; desde el 6, el 100%.", textos)
         self.assertIn("Peleas con Nidalee antes del 6: 1,0 en las que gana Diana, 4,0 en las que pierde.", textos)
         self.assertIn("tu jungla de arriba", textos)
         self.assertLessEqual(len(r["datos"]), 4)

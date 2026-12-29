@@ -15,7 +15,7 @@ QtObject {
     readonly property color linea3: Qt.rgba(1, 1, 1, 0.24)
     readonly property color texto: "#f4f5f6"
     readonly property color texto2: "#a3aab4"
-    readonly property color texto3: "#79808b"
+    readonly property color texto3: "#8b929e"
     readonly property color acento: "#8b7cf6"
     readonly property color acento2: "#a196f8"
     readonly property color aliado: "#4790ec"

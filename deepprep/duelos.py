@@ -321,7 +321,7 @@ def _peleas_por_nivel(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> 
         return [
             (
                 abs(pa - pd) + abs(pa - 50) / 2,
-                f"{nombre_a} gana el {pa}% de las peleas con {nombre_b} antes de su 6; desde el 6, el {pd}%.",
+                f"{nombre_a} gana el {pa}% de las peleas con {nombre_b} antes de tener el 6; desde el 6, el {pd}%.",
                 f"{len(antes)} y {len(despues)} peleas de 2 a 4 jugadores antes del 15",
             )
         ]

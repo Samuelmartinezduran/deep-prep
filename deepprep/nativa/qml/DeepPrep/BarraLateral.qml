@@ -366,6 +366,7 @@ Rectangle {
                 Item {
                     width: parent.width
                     height: cuota.implicitHeight
+                    visible: !!lateral.comun.cuota && lateral.comun.cuota.ver // solo cuando se acerca al tope
 
                     Column {
                         id: cuota

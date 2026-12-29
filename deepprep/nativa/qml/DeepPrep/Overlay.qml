@@ -59,29 +59,37 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             width: (fila.width - 88 - 64 - 24) * 0.55
 
-            Text {
+            Row {
+                // El campeón manda: es a quien ves en el juego y de quien hablan las cajas de abajo.
                 width: parent.width
-                text: fila.datos ? fila.datos.nombre : ""
-                textFormat: Text.PlainText
-                color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
-                font.family: Tema.sans
-                font.pixelSize: 14
-                font.weight: Font.Bold
-                elide: Text.ElideRight
+                spacing: 8
+
+                Text {
+                    id: campeonOv
+
+                    text: fila.datos ? fila.datos.campeon : ""
+                    color: fila.datos && fila.datos.soy_yo ? Tema.acento : Tema.texto
+                    font.family: Tema.sans
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
+                }
+                Text {
+                    anchors.baseline: campeonOv.baseline
+                    width: parent.width - campeonOv.width - 8
+                    text: fila.datos ? fila.datos.nombre : ""
+                    textFormat: Text.PlainText
+                    color: Tema.texto3
+                    font.family: Tema.sans
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
             }
             Etiquetas {
                 visible: !!fila.datos && fila.datos.etiquetas.length > 0
                 width: parent.width
                 spacing: 12
-                tamLetra: 11
+                tamLetra: 12
                 lista: fila.datos ? fila.datos.etiquetas : []
-            }
-            Text {
-                visible: !!fila.datos && fila.datos.etiquetas.length === 0
-                text: fila.datos ? fila.datos.campeon : ""
-                color: Tema.texto3
-                font.family: Tema.sans
-                font.pixelSize: 12
             }
         }
         Rango {
@@ -291,8 +299,57 @@ Window {
                 spacing: 12
 
                 Caja {
+                    id: destacado
+
+                    readonly property var dd: ov.d ? ov.d.destacado : null
+                    // Antes de empezar hay más que decir (el plan): más pequeña, para que quepa.
+                    readonly property int letra: dd && dd.notas.length + dd.plan.length + dd.avisos.length > 3 ? 13 : 15
+
+                    width: ov.basico ? pie.width : (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.84 / 3 : ov.conDuelo ? 1 / 3 : 1 / 2.35)
+                    height: pie.alto
+                    relleno: 12
+                    clip: true
+                    titulo: dd ? dd.titulo : ""
+
+                    Repeater {
+                        model: destacado.dd ? destacado.dd.notas : []
+
+                        Text {
+                            required property var modelData
+
+                            width: destacado.anchoDentro
+                            bottomPadding: 10
+                            textFormat: Text.StyledText
+                            text: `<b><font color="${modelData.rival ? Tema.rival : Tema.aliado}">${modelData.campeon.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</font></b> ` + modelData.texto.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                            color: Tema.texto
+                            font.family: Tema.sans
+                            font.pixelSize: destacado.letra
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    Lista {
+                        visible: !!destacado.dd && destacado.dd.plan.length > 0
+                        width: destacado.anchoDentro
+                        marca: "numero"
+                        tamLetra: destacado.letra
+                        elementos: destacado.dd ? destacado.dd.plan : []
+                    }
+                    Lista {
+                        width: destacado.anchoDentro
+                        tamLetra: destacado.letra
+                        elementos: destacado.dd ? destacado.dd.avisos : []
+                    }
+                    Text {
+                        visible: !!destacado.dd && destacado.dd.notas.length + destacado.dd.plan.length + destacado.dd.avisos.length === 0
+                        text: "Nada que destacar."
+                        color: Tema.texto3
+                        font.family: Tema.sans
+                        font.pixelSize: destacado.letra
+                    }
+                }
+                Caja {
                     visible: !ov.basico
-                    width: (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.95 / 3 : ov.conDuelo ? 1.1 / 3 : 1.35 / 2.35)
+                    width: (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 1.02 / 3 : ov.conDuelo ? 1.1 / 3 : 1.35 / 2.35)
                     height: pie.alto
                     relleno: 12
                     clip: true
@@ -316,7 +373,7 @@ Window {
                 }
                 CajaLados {
                     visible: ov.conLados
-                    width: (pie.width - 24) * 1.25 / 3
+                    width: (pie.width - 24) * 1.14 / 3
                     height: pie.alto
                     clip: true
                     compacto: true
@@ -329,53 +386,6 @@ Window {
                     clip: true
                     compacto: true
                     datos: ov.d ? ov.d.duelo : null
-                }
-                Caja {
-                    id: destacado
-
-                    readonly property var dd: ov.d ? ov.d.destacado : null
-
-                    width: ov.basico ? pie.width : (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.8 / 3 : ov.conDuelo ? 1 / 3 : 1 / 2.35)
-                    height: pie.alto
-                    relleno: 12
-                    clip: true
-                    titulo: dd ? dd.titulo : ""
-
-                    Repeater {
-                        model: destacado.dd ? destacado.dd.notas : []
-
-                        Text {
-                            required property var modelData
-
-                            width: destacado.anchoDentro
-                            bottomPadding: 6
-                            textFormat: Text.StyledText
-                            text: `<b><font color="${modelData.rival ? Tema.rival : Tema.aliado}">${modelData.campeon.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</font></b> ` + modelData.texto.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                            color: Tema.texto2
-                            font.family: Tema.sans
-                            font.pixelSize: 13
-                            wrapMode: Text.Wrap
-                        }
-                    }
-                    Lista {
-                        visible: !!destacado.dd && destacado.dd.plan.length > 0
-                        width: destacado.anchoDentro
-                        marca: "numero"
-                        tamLetra: 13
-                        elementos: destacado.dd ? destacado.dd.plan : []
-                    }
-                    Lista {
-                        width: destacado.anchoDentro
-                        tamLetra: 13
-                        elementos: destacado.dd ? destacado.dd.avisos : []
-                    }
-                    Text {
-                        visible: !!destacado.dd && destacado.dd.notas.length + destacado.dd.plan.length + destacado.dd.avisos.length === 0
-                        text: "Nada que destacar."
-                        color: Tema.texto3
-                        font.family: Tema.sans
-                        font.pixelSize: 13
-                    }
                 }
             }
         }

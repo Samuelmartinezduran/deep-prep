@@ -159,7 +159,7 @@ class Vista(unittest.TestCase):
         self.assertIn("visión por minuto", x["nada"])
         self.assertIn("no es un patrón", x["objetivos"])
         self.assertEqual(v["objetivo"]["titulo"], "Centinelas de control comprados: 1 o más")
-        self.assertEqual(v["objetivo"]["texto"], "Lo cumples en 0 de 2. Antes de ponértelo, 0 de 38.")
+        self.assertEqual(v["objetivo"]["texto"], "Lo cumples en 0 de 2 (0%). Antes de ponértelo, 0 de 38 (0%).")
 
     def test_sin_partidas_dice_cuantas_faltan(self) -> None:
         v = vistas.progreso(calcular([partida(i, True) for i in range(3)]))

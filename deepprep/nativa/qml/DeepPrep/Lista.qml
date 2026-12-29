@@ -33,10 +33,10 @@ Column {
             Text {
                 visible: lista.marca === "numero"
                 y: txt.y + 1
-                text: String(elemento.index + 1).padStart(2, "0")
+                text: elemento.index + 1
                 color: Tema.acento
                 font.family: Tema.mono
-                font.pixelSize: 11
+                font.pixelSize: lista.tamLetra - 1
                 font.weight: Font.Medium
             }
             Rectangle {
@@ -45,7 +45,7 @@ Column {
                 width: 6
                 height: 6
                 radius: 3
-                color: elemento.tono === "ojo" ? Tema.acento : elemento.tono === "bien" ? Tema.bien : Tema.linea3
+                color: elemento.tono === "ojo" ? Tema.texto : elemento.tono === "bien" ? Tema.bien : Tema.linea3
             }
             Text {
                 id: txt

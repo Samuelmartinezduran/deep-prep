@@ -31,13 +31,19 @@ Rectangle {
             width: parent.width
             spacing: 8
 
-            Etiqueta {
+            Text {
+                id: titulo
+
                 text: caja.titulo
-                color: Tema.texto2
+                color: Tema.texto
+                font.family: Tema.sans
+                font.pixelSize: caja.relleno < 20 ? 13 : 16
+                font.weight: Font.Bold
             }
             Text {
                 visible: caja.sub !== ""
                 width: Math.min(implicitWidth, caja.anchoDentro)
+                topPadding: titulo.baselineOffset - 12 // a la misma línea que el título
                 wrapMode: Text.Wrap
                 text: caja.sub
                 color: Tema.texto3

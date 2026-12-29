@@ -15,6 +15,7 @@ Column {
     Heroe {
         width: seleccion.width
         retrato: seleccion.datos ? seleccion.datos.hero.retrato : ""
+        arte: seleccion.datos ? seleccion.datos.hero.arte : ""
         cabecera: "Selección de campeón"
         titulo: seleccion.datos ? seleccion.datos.hero.titulo : ""
         sub: seleccion.datos ? seleccion.datos.hero.sub : ""
@@ -129,6 +130,7 @@ Column {
                                 wrapMode: Text.NoWrap
                             }
                             BarraWr {
+                                margen: 0.1
                                 visible: !!filaPool.modelData.master.barra
                                 anchors.verticalCenter: parent.verticalCenter
                                 datos: filaPool.modelData.master.barra || null

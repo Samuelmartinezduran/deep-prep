@@ -9,8 +9,8 @@ Caja {
 
     property var datos
     property bool compacto: false
-    readonly property real anchoCelda: anchoDentro * (compacto ? 0.17 : 0.28)
-    readonly property int letra: compacto ? 12 : 14
+    readonly property real anchoCelda: anchoDentro * (compacto ? 0.22 : 0.28)
+    readonly property int letra: compacto ? 13 : 14
 
     function color(tono) {
         return tono === "bien" ? Tema.bien : tono === "mal" ? Tema.mal : tono === "suave" ? Tema.texto3 : Tema.texto;
@@ -18,7 +18,7 @@ Caja {
 
     relleno: compacto ? 12 : 20
     titulo: "¿Top o bot?"
-    sub: datos ? datos.sub : ""
+    sub: datos ? (compacto ? datos.sub.replace(/^.* de Master/, "Master") : datos.sub) : "" // compacta, sin cuántas: no cabe
 
     Text {
         visible: !!lados.datos && lados.datos.falta !== ""
@@ -29,8 +29,182 @@ Caja {
         font.pixelSize: 14
         wrapMode: Text.Wrap
     }
+    Item {
+        // Con sitio: top a la izquierda y bot a la derecha, como en el mapa, y la pregunta en medio.
+        visible: !lados.compacto && !!lados.datos && lados.datos.cabeceras.length > 0
+        width: lados.anchoDentro
+        height: 72
+
+        Repeater {
+            model: lados.datos ? lados.datos.cabeceras : []
+
+            Column {
+                id: lado
+
+                required property var modelData
+                required property int index
+
+                anchors.left: index === 0 ? parent.left : undefined
+                anchors.right: index === 1 ? parent.right : undefined
+                spacing: 8
+
+                Text {
+                    anchors.right: lado.index === 1 ? parent.right : undefined
+                    text: lado.modelData.lado
+                    color: Tema.texto
+                    font.family: Tema.sans
+                    font.pixelSize: 22
+                    font.weight: Font.Bold
+                    font.letterSpacing: -0.4
+                }
+                Row {
+                    spacing: 6
+
+                    Repeater {
+                        model: lado.modelData.mios
+
+                        Retrato {
+                            id: mio
+
+                            required property var modelData
+
+                            tam: 28
+                            fuente: modelData.retrato
+
+                            Tip {
+                                texto: mio.modelData.nombre
+                            }
+                        }
+                    }
+                    Text {
+                        height: 28
+                        leftPadding: 2
+                        rightPadding: 2
+                        verticalAlignment: Text.AlignVCenter
+                        text: "vs"
+                        color: Tema.texto3
+                        font.family: Tema.sans
+                        font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: lado.modelData.suyos
+
+                        Retrato {
+                            id: suyo
+
+                            required property var modelData
+
+                            tam: 28
+                            fuente: modelData.retrato
+
+                            Tip {
+                                texto: suyo.modelData.nombre
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Repeater {
+        model: !lados.compacto && lados.datos ? lados.datos.filas : []
+
+        Item {
+            id: cruce
+
+            required property var modelData
+            readonly property real medio: Math.max(236, width * 0.32)
+            readonly property real lateral: (width - medio) / 2
+
+            width: lados.anchoDentro
+            height: 56
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Tema.linea
+            }
+            Column {
+                anchors.centerIn: parent
+                width: cruce.medio - 24
+                spacing: 1
+
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: cruce.modelData.que
+                    color: Tema.texto
+                    font.family: Tema.sans
+                    font.pixelSize: 14
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: cruce.modelData.nota
+                    color: Tema.texto3
+                    font.family: Tema.sans
+                    font.pixelSize: 12
+                }
+            }
+            Repeater {
+                model: cruce.modelData.celdas
+
+                Item {
+                    id: celda
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool izquierda: index === 0
+                    readonly property color tinte: lados.color(modelData.tono)
+
+                    x: izquierda ? 0 : cruce.width - width
+                    width: cruce.lateral
+                    height: cruce.height
+
+                    Text {
+                        id: cifra
+
+                        x: celda.izquierda ? 0 : parent.width - width
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 72
+                        horizontalAlignment: celda.izquierda ? Text.AlignLeft : Text.AlignRight
+                        text: celda.modelData.txt
+                        color: celda.tinte
+                        font.family: Tema.mono
+                        font.pixelSize: 24
+                    }
+                    Rectangle {
+                        // De 0 a 100, creciendo desde el centro; la marca es el 50 %.
+                        id: pista
+
+                        x: celda.izquierda ? cifra.width : 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - cifra.width
+                        height: 6
+                        color: Tema.linea
+
+                        Rectangle {
+                            x: celda.izquierda ? parent.width - width : 0
+                            width: parent.width * celda.modelData.ancho
+                            height: parent.height
+                            color: celda.modelData.tono === "" ? Tema.texto2 : celda.tinte
+                        }
+                        Rectangle {
+                            x: Math.round(parent.width / 2)
+                            y: -4
+                            width: 1
+                            height: 14
+                            color: Tema.linea3
+                        }
+                    }
+                }
+            }
+        }
+    }
     Row {
-        visible: !!lados.datos && lados.datos.cabeceras.length > 0
+        visible: lados.compacto && !!lados.datos && lados.datos.cabeceras.length > 0
         width: lados.anchoDentro
         bottomPadding: lados.compacto ? 2 : 8
 
@@ -54,25 +228,38 @@ Caja {
                     text: cabecera.modelData.lado
                     color: Tema.texto
                     font.family: Tema.sans
-                    font.pixelSize: lados.compacto ? 12 : 16
+                    font.pixelSize: lados.compacto ? 14 : 16
                     font.weight: Font.Bold
                 }
-                Text {
-                    visible: !lados.compacto
-                    width: parent.width - 12
-                    x: 12
-                    horizontalAlignment: Text.AlignRight
-                    text: cabecera.modelData.quienes
-                    color: Tema.texto3
-                    font.family: Tema.sans
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
+                Row {
+                    // Quién juega en ese lado: los tuyos y, tras el hueco, los suyos.
+                    anchors.right: parent.right
+                    spacing: 2
+
+                    Repeater {
+                        model: cabecera.modelData.mios.concat([null], cabecera.modelData.suyos)
+
+                        Item {
+                            id: cara
+
+                            required property var modelData
+
+                            width: modelData ? 18 : 4
+                            height: 18
+
+                            Retrato {
+                                visible: !!cara.modelData
+                                tam: 18
+                                fuente: cara.modelData ? cara.modelData.retrato : ""
+                            }
+                        }
+                    }
                 }
             }
         }
     }
     Repeater {
-        model: lados.datos ? lados.datos.filas : []
+        model: lados.compacto && lados.datos ? lados.datos.filas : []
 
         Column {
             id: fila
@@ -89,7 +276,7 @@ Caja {
             Row {
                 id: celdas
 
-                height: lados.compacto ? 20 : 40
+                height: lados.compacto ? 23 : 40
 
                 Row {
                     width: lados.anchoDentro - 2 * lados.anchoCelda
@@ -105,6 +292,7 @@ Caja {
                         font.pixelSize: lados.letra
                     }
                     Text {
+                        visible: !lados.compacto
                         anchors.baseline: que.baseline
                         text: fila.modelData.nota
                         color: Tema.texto3
@@ -125,7 +313,7 @@ Caja {
                         text: modelData.txt
                         color: lados.color(modelData.tono)
                         font.family: Tema.mono
-                        font.pixelSize: lados.compacto ? 13 : 18
+                        font.pixelSize: lados.compacto ? 15 : 18
                     }
                 }
             }
@@ -142,8 +330,8 @@ Caja {
             color: Tema.linea
         }
         Etiqueta {
-            topPadding: lados.compacto ? 10 : 20
-            bottomPadding: lados.compacto ? 4 : 8
+            topPadding: lados.compacto ? 8 : 20
+            bottomPadding: lados.compacto ? 3 : 8
             text: lados.datos ? lados.datos.contra : ""
             color: Tema.texto2
         }
@@ -165,7 +353,7 @@ Caja {
             }
             Item {
                 width: parent.width
-                height: lados.compacto ? 20 : 40
+                height: lados.compacto ? 23 : 40
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -187,8 +375,8 @@ Caja {
 
                             text: modelData.txt
                             color: lados.color(modelData.tono)
-                            font.family: Tema.mono
-                            font.pixelSize: lados.compacto ? 12 : 14
+                            font.family: Tema.sans // frases con su cifra
+                            font.pixelSize: lados.compacto ? 13 : 14
                         }
                     }
                 }

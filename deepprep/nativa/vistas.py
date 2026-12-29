@@ -18,6 +18,7 @@ from typing import Any
 
 from .. import config
 from ..analisis import NOMBRE_POS, con_signo
+from ..campeones import claro
 from ..constantes import DE_CINCO, FLEXIBLE, MODOS, SOLO_DUO, modo_activo
 from ..grabaciones import ANTES_DE_MORIR_S
 from . import oro
@@ -28,7 +29,7 @@ Json = dict[str, Any]
 COLOR = {
     "texto": "#f4f5f6",
     "texto2": "#a3aab4",
-    "texto3": "#79808b",
+    "texto3": "#8b929e",
     "acento": "#8b7cf6",
     "aliado": "#4790ec",
     "rival": "#e5534d",
@@ -189,6 +190,11 @@ def imagen(url: str | None) -> str:
     return ""
 
 
+def arte(icono: str | None) -> str:
+    """El arte grande del campeón de ese retrato, para el fondo de una cabecera."""
+    return imagen(icono).replace("/campeon/", "/splash/")
+
+
 def icono_rango(nivel: str) -> str:
     return imagen(f"/img/rango/{nivel}.svg") if re.fullmatch(r"[a-z]+", nivel or "") else ""
 
@@ -211,7 +217,7 @@ def racha(lista: Sequence[bool] | None) -> Json | None:
 
 
 def barra_wr(v: float, n: float) -> Json:
-    """Barra de % de victorias con la marca del 50 %. El color lo lleva la cifra, no la barra."""
+    """Barra de % de victorias (BarraWr.qml: lo que se aparta del 50 %). El color lo lleva la cifra, no la barra."""
     return {"ancho": pct(v, n) / 100, "titulo": f"{v} de {n}"}
 
 
@@ -275,6 +281,16 @@ def grafico_gank(valor: object) -> Json | None:
     }
 
 
+def valor_gank(valor: str) -> str:
+    """'min 4:33 · top 4 · mid 1 · bot 2' -> 'Top en 4 de 7, min 4:33'. Con empate o si no tiene ese formato, como estaba."""
+    veces = [(int(n), l) for l, n in re.findall(r"\b(top|mid|bot)\s+(\d+)", valor)]
+    minuto = re.search(r"min \d+:\d+", valor)
+    maximo = max(veces, default=(0, ""))
+    if not minuto or not maximo[0] or [n for n, _ in veces].count(maximo[0]) > 1:
+        return valor
+    return f"{maximo[1].capitalize()} en {maximo[0]} de {sum(n for n, _ in veces)}, {minuto[0]}"
+
+
 def tarjetas(j: Mapping[str, Any], compacto: bool = False) -> list[Json]:
     """Las tarjetas del jungla rival; la del primer gank, con su gráfico (salvo en el overlay)."""
 
@@ -284,7 +300,7 @@ def tarjetas(j: Mapping[str, Any], compacto: bool = False) -> list[Json]:
     return [
         {
             "titulo": t.get("titulo", ""),
-            "valor": t.get("valor", ""),
+            "valor": valor_gank(t["valor"]) if re.search("gank", t.get("titulo", ""), re.I) else t.get("valor", ""),
             "tono": t.get("tono", ""),
             "detalle": "" if compacto else t.get("detalle", ""),
             "gank": gank(t),
@@ -351,7 +367,7 @@ def tabla_comparacion(c: Mapping[str, Any] | None, pie: str) -> Json | None:
             }
         )
     return {
-        "ref": c.get("ref", ""),
+        "ref": "Quienes ganan este duelo" if c.get("ref") == "Ganan este duelo" else c.get("ref", ""),
         "filas": filas,
         "pie": f"{pie} {esc(c.get('ref', ''))}: media de {c.get('n_ref', 0)} partidas. Se cambia en Ajustes.",
     }
@@ -407,8 +423,9 @@ def duelo(d: Mapping[str, Any] | None, compacto: bool = False) -> Json | None:
 
 
 # --- pestaña Partida: el panel ----------------------------------------------------------------------------
-def lados(l: Mapping[str, Any] | None) -> Json | None:
-    """Ir a top o a bot, en cifras: siempre los dos lados, y en gris lo que no llega a ser una diferencia clara."""
+def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None) -> Json | None:
+    """Ir a top o a bot, en cifras: siempre los dos lados, y en gris lo que no llega a ser una diferencia clara.
+    retratos: la imagen de cada campeón de la partida, por nombre."""
     if not l:
         return None
     if l["poco"]:
@@ -417,7 +434,10 @@ def lados(l: Mapping[str, Any] | None) -> Json | None:
         return {"sub": "", "falta": falta, "cabeceras": [], "filas": [], "contra": "", "comunes": []}
 
     def celda(c: Mapping[str, Any]) -> Json:
-        return {"txt": f"{c['pct']}%", "tono": c["tono"]}
+        return {"txt": f"{c['pct']}%", "tono": c["tono"], "ancho": c["pct"] / 100}
+
+    def caras(nombres: Sequence[str]) -> list[Json]:
+        return [{"nombre": n, "retrato": (retratos or {}).get(n, "")} for n in nombres]
 
     comunes = [{"que": l["ritmo"]["que"], "celdas": [celda(l["ritmo"])]}]
     if peleas := l.get("peleas"):
@@ -434,7 +454,12 @@ def lados(l: Mapping[str, Any] | None) -> Json | None:
         "sub": f"{separar_miles(l['partidas'])} partidas de Master+ · en gris, sin diferencia clara",
         "falta": "",
         "cabeceras": [
-            {"lado": lado.capitalize(), "quienes": f"{' + '.join(l[lado]['mios'])} vs {' + '.join(l[lado]['suyos'])}"}
+            {
+                "lado": lado.capitalize(),
+                "quienes": f"{' + '.join(l[lado]['mios'])} vs {' + '.join(l[lado]['suyos'])}",
+                "mios": caras(l[lado]["mios"]),
+                "suyos": caras(l[lado]["suyos"]),
+            }
             for lado in ("top", "bot")
         ],
         "filas": [{"que": f["que"], "nota": f["nota"], "celdas": [celda(f["top"]), celda(f["bot"])]} for f in l["filas"]],
@@ -454,7 +479,9 @@ def fila(f: Mapping[str, Any], basico: bool = False) -> Json:
         c = f.get("camp") or {}
         if c.get("n"):
             con_campeon = {
-                "txt": num(f"{pct(c['v'], c['n'])}%", clase_wr(c["v"], c["n"])) + " " + num(f"{c['v']}/{c['n']}", "suave"),
+                "txt": num(f"{pct(c['v'], c['n'])}%", clase_wr(c["v"], c["n"]))
+                + " "
+                + num(f"{c['v']}V {c['n'] - c['v']}D", "suave"),
                 "barra": barra_wr(c["v"], c["n"]),
                 "kda": " / ".join(coma(x) for x in c["kda"]) if c.get("kda") else "",
             }
@@ -610,6 +637,11 @@ def estado_carga(p: Mapping[str, Any], cuota: Mapping[str, Any]) -> Json:
     return {"cargando": cargando, "txt": txt, "ancho": pct(prog["hechas"], prog["total"]) if prog["total"] else 0}
 
 
+def caras_de(p: Mapping[str, Any]) -> dict[str, str]:
+    """El retrato de cada campeón de la partida, por su nombre."""
+    return {f["campeon"]: imagen(f.get("icono")) for eq in p["equipos"].values() for f in eq if f.get("campeon")}
+
+
 def panel(e: Mapping[str, Any]) -> Json:
     """La pestaña Partida con una partida (pantalla de carga, en juego o ya terminada)."""
     p = e["panel"]
@@ -619,15 +651,20 @@ def panel(e: Mapping[str, Any]) -> Json:
     mi_fila = next((f for f in p["equipos"]["aliado"] if f.get("soy_yo")), None)
     # Fuera de la Grieta (ARAM, Arena...), lo básico de cada jugador: ni jungla, ni líneas, ni duelo, ni plan.
     basico = not p.get("completo", True)
+    rival = (p.get("rival_linea") or p.get("jungla") or {}) if not basico else {}
     sub = f"En {p.get('cola', '')} no hay posiciones: de cada jugador, su rango y su maestría con el campeón. " if basico else ""
     return {
         "basico": basico,
         "hero": {
             "retrato": imagen(mi_fila.get("icono")) if mi_fila else "",
+            # Tu rival directo, y su arte de fondo: tu campeón ya lo sabes.
+            "rival": rival.get("campeon", ""),
+            "retrato_rival": imagen(rival.get("icono")),
+            "arte": arte(rival.get("icono") or (mi_fila or {}).get("icono")),
             "cabecera": f"{p.get('cola', '')} · {etapa(modo, p)}",
             "titulo": yo.get("campeon") or "Partida en vivo",
             "rol": ROL_TXT.get(mi_fila.get("rol", ""), "") if mi_fila else "",
-            "sub": esc(sub) + c["txt"],
+            "sub": esc(sub) + (c["txt"] if c["cargando"] else ""),
             "bans": [{"retrato": imagen(x.get("icono")), "nombre": x.get("nombre", "")} for x in p.get("bans") or []],
             "carga": c,
         },
@@ -639,7 +676,7 @@ def panel(e: Mapping[str, Any]) -> Json:
         "jungla": jungla(p.get("jungla")),
         "lineas": lineas(p.get("lineas") or [], p.get("gank"), modo),
         "historial": historial(p.get("historial")),
-        "lados": lados(p.get("lados")),
+        "lados": lados(p.get("lados"), caras_de(p)),
         "duelo": duelo(p.get("duelo")),
         # El plan es interpretación: solo antes de empezar a jugar (la app ya lo vacía en juego).
         "plan": list(p.get("plan") or []) if modo != "juego" else [],
@@ -663,7 +700,7 @@ def pool(pl: Mapping[str, Any] | None, pos: str | None) -> Json | None:
             master: Json = {"linea2": f"{f['n']} partidas, pocas" if f.get("n") else "sin partidas"}
         else:
             master = {
-                "wr": num(f"{f['wr']}%", "bien" if f["wr"] >= 53 else "mal" if f["wr"] <= 47 else ""),
+                "wr": num(f"{f['wr']}%", {1: "bien", -1: "mal"}.get(claro(f["n"], f["v"]), "")),
                 "barra": barra_wr(f["v"], f["n"]),
                 "n": f["n"],
             }
@@ -698,6 +735,7 @@ def campeones(d: Mapping[str, Any]) -> Json:
                 "nombre": c["nombre"],
                 "retrato": imagen(c["icono"]),
                 "sub": f"{ROL_TXT.get(c['pos'], c['pos'])} · {c['v']}V {c['n'] - c['v']}D",
+                "wr": {"txt": f"{pct(c['v'], c['n'])}%", "tono": clase_wr(c["v"], c["n"]), "barra": barra_wr(c["v"], c["n"])},
             }
             for c in d["pool"]
         ],
@@ -730,6 +768,7 @@ def campeon(f: Mapping[str, Any]) -> Json:
         "id": f"{f['campeon']}:{f['pos']}",
         "nombre": f["nombre"],
         "retrato": imagen(f["icono"]),
+        "arte": arte(f["icono"]),
         "cabecera": f"Campeones · {pos}",
         "sub": yo + master,
         "aviso": ""
@@ -774,6 +813,7 @@ def seleccion(s: Mapping[str, Any]) -> Json:
     return {
         "hero": {
             "retrato": imagen(mio.get("icono")) if mio else "",
+            "arte": arte(mio.get("icono")) if mio else "",
             "titulo": mio["nombre"] if mio else "Aún no has elegido",
             "sub": sub,
             "racha": racha(c.get("racha")),
@@ -798,6 +838,7 @@ def seleccion_basica(s: Mapping[str, Any]) -> Json:
     return {
         "hero": {
             "retrato": imagen(mio.get("icono")) if mio else "",
+            "arte": arte(mio.get("icono")) if mio else "",
             "titulo": mio["nombre"] if mio else "Aún no has elegido",
             "sub": esc(f"{modo}: el panel con los diez sale en la pantalla de carga."),
             "racha": None,
@@ -854,7 +895,7 @@ def inicio(revs: Mapping[str, Any], pl: Mapping[str, Any], ahora: datetime | Non
         return None
     p = revs.get("progreso")
     return {
-        "ultima": item_lista(lista[0]) if lista else None,
+        "ultima": {**item_lista(lista[0]), "arte": arte(lista[0].get("icono"))} if lista else None,
         "recientes": [item_lista(x) for x in lista[1:6]],
         "hoy": hoy(lista, ahora),
         "objetivo": _objetivo(p["objetivo"]) if p else None,
@@ -875,9 +916,13 @@ def fila_overlay(f: Mapping[str, Any], basico: bool = False) -> Json:
     elif muestra.get("n"):
         c = f.get("camp") or {}
         if c.get("n"):
-            wr = {"txt": f"{c['v']}/{c['n']}", "tono": clase_wr(c["v"], c["n"]), "linea2": "campeón"}
+            wr = {"txt": f"{c['v']}V {c['n'] - c['v']}D", "tono": clase_wr(c["v"], c["n"]), "linea2": "con él"}
         else:
-            wr = {"txt": f"{muestra['v']}/{muestra['n']}", "tono": clase_wr(muestra["v"], muestra["n"]), "linea2": "últimas"}
+            wr = {
+                "txt": f"{muestra['v']}V {muestra['n'] - muestra['v']}D",
+                "tono": clase_wr(muestra["v"], muestra["n"]),
+                "linea2": "últimas",
+            }
     return {
         "soy_yo": bool(f.get("soy_yo")),
         "rol": rol(f.get("rol")),
@@ -913,10 +958,10 @@ def overlay(e: Mapping[str, Any]) -> Json:
         destacado = {
             "titulo": "Antes de empezar",
             "plan": list(p.get("plan") or []),
-            "avisos": [{"texto": a.get("texto", ""), "tono": a.get("tono", "")} for a in avisos[:2]],
+            "avisos": [{"texto": a.get("texto", ""), "tono": a.get("tono", "")} for a in avisos[: 1 if len(ns) > 1 else 2]],
         }
     destacado["notas"] = ns
-    tabla = lados(p.get("lados"))
+    tabla = lados(p.get("lados"), caras_de(p))
     if tabla and tabla["falta"]:
         tabla = None
     con_duelo = bool(modo != "juego" and p.get("duelo") and not tabla)
@@ -1070,7 +1115,7 @@ def _fila_progreso(f: Mapping[str, Any]) -> Json:
         "tono": {"favor": "bien", "contra": "mal"}.get(f["estado"], ""),
         "bloques": [round(x / tope, 3) for x in f["bloques"]],
         "tip": f"{f['n']} partidas, de las más antiguas a las últimas",
-        "cambio": {"mejor": "Mejorando", "peor": "Empeorando"}.get(f["cambio"], "Sin cambio claro"),
+        "cambio": {"mejor": "Mejorando", "peor": "Empeorando"}.get(f["cambio"], ""),
         "tono_cambio": {"mejor": "bien", "peor": "mal"}.get(f["cambio"], ""),
     }
 
@@ -1079,7 +1124,10 @@ def _objetivo(o: Mapping[str, Any] | None) -> Json | None:
     if not o:
         return None
     meta = _cifra(o["meta"], o) + o["unidad"]
-    antes = f"Antes de ponértelo, {o['antes_v']} de {separar_miles(o['antes_n'])}." if o["antes_n"] else ""
+    antes = ""
+    if o["antes_n"]:
+        antes = f"Antes de ponértelo, {o['antes_v']} de {separar_miles(o['antes_n'])} ({pct(o['antes_v'], o['antes_n'])}%)."
+    ahora = f"Lo cumples en {o['v']} de {o['n']} ({pct(o['v'], o['n'])}%). " if o["n"] else ""
     return {
         "id": o["id"],
         "de": o["pos"],
@@ -1087,7 +1135,7 @@ def _objetivo(o: Mapping[str, Any] | None) -> Json | None:
         "pos": ROL_TXT.get(o["pos"], ""),
         "partidas": list(o["partidas"]),
         "conseguido": bool(o["conseguido"]),
-        "texto": (f"Lo cumples en {o['v']} de {o['n']}. " if o["n"] else "Empieza a contar en tu próxima partida. ") + antes,
+        "texto": (ahora or "Empieza a contar en tu próxima partida. ") + antes,
     }
 
 
@@ -1141,7 +1189,7 @@ def revisiones(datos: Mapping[str, Any], ahora: datetime | None = None) -> Json:
         "hoy": hoy(lista, ahora),
         "tendencias": (
             {
-                "sub": f"{t['n']} clasificatorias de la temporada · barra = % de victorias, la marca es el 50%",
+                "sub": f"{t['n']} clasificatorias de la temporada · la barra es lo que se aparta del 50%",
                 "tablas": [
                     x
                     for x in (
@@ -1165,6 +1213,27 @@ def quien(o: Mapping[str, Any]) -> str:
     return ("tu equipo, contigo" if o.get("participaste") else "tu equipo, sin ti") if o.get("tuyo") else "rival"
 
 
+def separar(puntos: Sequence[Sequence[float]], minimo: float = 0.056) -> list[list[float]]:
+    """Los mismos puntos del mapa (de 0 a 1), apartando lo justo los que se pisan. minimo: lo que mide un punto dibujado."""
+    salida = [list(p) for p in puntos]
+    for _ in range(30):
+        quietos = True
+        for i, a in enumerate(salida):
+            for c in salida[i + 1 :]:
+                dx, dy = c[0] - a[0], c[1] - a[1]
+                d = math.hypot(dx, dy)
+                if d >= minimo - 1e-6:
+                    continue
+                quietos = False
+                ux, uy = (dx / d, dy / d) if d else (1.0, 0.0)
+                mitad = (minimo - d) / 2
+                a[0], a[1] = a[0] - ux * mitad, a[1] - uy * mitad
+                c[0], c[1] = c[0] + ux * mitad, c[1] + uy * mitad
+        if quietos:
+            break
+    return [[min(1.0, max(0.0, x)), min(1.0, max(0.0, y))] for x, y in salida]
+
+
 def recorrido(r: Mapping[str, Any] | None) -> Json | None:
     """Los primeros minutos en el mapa: tú y el jungla rival, con dónde estaba cada uno. None si la revisión no lo tiene."""
     if not r:
@@ -1173,9 +1242,13 @@ def recorrido(r: Mapping[str, Any] | None) -> Json | None:
     def punto(p: Sequence[Any]) -> Json:
         return {"xy": en_mapa(p[0], p[1]), "donde": p[2]}
 
+    minutos: list[Json] = [{"min": str(m["min"]), "yo": punto(m["yo"]), "rival": punto(m["rival"])} for m in r["minutos"]]
+    puntos: list[Json] = [m[de] for m in minutos for de in ("yo", "rival")]
+    for p, xy in zip(puntos, separar([p["xy"] for p in puntos]), strict=True):
+        p["xy"] = xy
     return {
         "rival": r["rival"],
-        "minutos": [{"min": str(m["min"]), "yo": punto(m["yo"]), "rival": punto(m["rival"])} for m in r["minutos"]],
+        "minutos": minutos,
     }
 
 
@@ -1213,7 +1286,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
         "campeon": r["campeon"],
         "duracion": r["duracion"],
         "retrato": imagen(r.get("icono")),
-        "arte": imagen(r.get("icono")).replace("/campeon/", "/splash/"),
+        "arte": arte(r.get("icono")),
         "cabecera": " · ".join(t for t in (fecha(r["fecha"]), liga_txt) if t),
         "lp": lp((r.get("lp") or {}).get("cambio")),
         # La partida entera en el reproductor de la app, si aún tiene el vídeo; si no, la carpeta (los clips).
@@ -1227,6 +1300,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
             {"que": "Daño del equipo", "v": f"{r['dano_pct']}%"},
             {"que": "Visión", "v": str(r["vision"]), "sub": f"{r['wards']} wards · {r['control']} de control"},
         ],
+        "resumen": oro.resumen(dif_oro, r["muertes"]) if dif_oro else "",
         "grafico": oro.grafico(dif_oro, r["duracion"], r["objetivos"], r["muertes"]) if dif_oro else None,
         "muertes": [
             {
@@ -1535,7 +1609,10 @@ def comun(e: Mapping[str, Any]) -> Json:
     v = e.get("version") or {}
     clave = e.get("clave") or {"ok": True}
     return {
-        "fase": {"txt": e.get("fase_txt", ""), "tono": "vivo" if fase == "InProgress" else "activo" if fase else ""},
+        "fase": {
+            "txt": "Pantalla de carga" if e.get("modo") == "carga" else e.get("fase_txt", ""),
+            "tono": "vivo" if fase == "InProgress" else "activo" if fase else "",
+        },
         "grabacion": (
             {
                 "txt": "Grabación parada" if g.get("parada") else "Grabando" if g.get("carpeta") else "Grabación lista",
@@ -1548,7 +1625,12 @@ def comun(e: Mapping[str, Any]) -> Json:
             else None
         ),
         "cuenta": e.get("cuenta") or "",
-        "cuota": {"txt": f"{cuota.get('usadas', 0)}/{cuota.get('tope', 0)}", "ancho": usadas / 100, "lleno": usadas >= 90},
+        "cuota": {
+            "txt": f"{cuota.get('usadas', 0)}/{cuota.get('tope', 0)}",
+            "ancho": usadas / 100,
+            "lleno": usadas >= 90,
+            "ver": usadas >= 50,
+        },
         "clave": None if clave.get("ok") else clave.get("error") or "",
         "ultima_revision": e.get("ultima_revision"),
         "version": v.get("nueva") if v.get("lista") else None,

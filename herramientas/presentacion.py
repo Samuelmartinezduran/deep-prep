@@ -29,7 +29,7 @@ from deepprep.nativa.ventanas import ALTO_OVERLAY, ANCHO_OVERLAY, VentanasQt  # 
 VENTANA = (1500, 950)
 GIF = (1200, 760)
 PASO = 0.08  # segundos por fotograma al desplazar y al fundir
-FONDO, TEXTO, SUAVE, TENUE, ACENTO = "#13121c", "#f4f5f6", "#a3aab4", "#79808b", "#8b7cf6"
+FONDO, TEXTO, SUAVE, TENUE, ACENTO = "#13121c", "#f4f5f6", "#a3aab4", "#8b929e", "#8b7cf6"
 
 
 def esperar(ms):
@@ -189,7 +189,7 @@ def social(carga, destino):
     p = QPainter(img)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
     # La tabla de los dos lados, a la derecha, con los jugadores saliéndose por abajo.
-    recorte = carga.copy(256, 262, 868, 688)
+    recorte = carga.copy(256, 248, 868, 688)
     p.drawImage(QRectF(552, 72, 868 * 0.8, 688 * 0.8), recorte)
     QSvgRenderer(str(RAIZ / "docs" / "img" / "logo.svg")).render(p, QRectF(66, 74, 56, 56))
     p.setPen(QColor(TEXTO))

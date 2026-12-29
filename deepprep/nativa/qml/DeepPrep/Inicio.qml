@@ -102,100 +102,126 @@ Column {
         columnSpacing: 24
         rowSpacing: 24
 
-        Caja {
+        Rectangle {
+            // La última partida, con el arte de su campeón a todo el ancho.
             id: cajaUltima
 
             visible: !!inicio.ultima
             width: inicio.mitad
-            height: Math.max(implicitHeight, inicio.estrecha ? 0 : cajaMeta.implicitHeight)
-            titulo: "Tu última partida"
-            sub: inicio.ultima ? inicio.ultima.linea2 : ""
+            height: Math.max(184, inicio.estrecha ? 0 : cajaMeta.implicitHeight)
+            color: Tema.panel
+            border.color: zonaUltima.containsMouse ? Tema.linea3 : Tema.linea
+            radius: Tema.radio
 
-            Item {
-                width: cajaUltima.anchoDentro
-                height: 72
+            ArteCampeon {
+                x: 1
+                y: 1
+                width: parent.width - 2
+                height: parent.height - 2
+                fuente: inicio.ultima ? inicio.ultima.arte : ""
+                fuerza: 0.8
+                subir: 0.08
+                ancho: 560
+            }
+            Text {
+                x: 20
+                y: 18
+                text: "Tu última partida"
+                color: Tema.texto
+                font.family: Tema.sans
+                font.pixelSize: 16
+                font.weight: Font.Bold
+            }
+            Column {
+                x: 20
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 18
+                width: parent.width - 40
+                spacing: 4
 
-                Retrato {
-                    id: cara
-
-                    tam: 72
-                    fuente: inicio.ultima ? inicio.ultima.retrato : ""
+                Text {
+                    width: parent.width - 150
+                    text: inicio.ultima ? inicio.ultima.campeon : ""
+                    color: Tema.texto
+                    font.family: Tema.sans
+                    font.pixelSize: 32
+                    font.weight: Font.Bold
+                    font.letterSpacing: -0.8
+                    elide: Text.ElideRight
                 }
-                Column {
-                    x: 88
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 88 - ver.width - 16
-                    spacing: 4
+                Row {
+                    spacing: 12
 
                     Text {
-                        width: parent.width
-                        text: inicio.ultima ? inicio.ultima.campeon : ""
-                        color: Tema.texto
+                        text: inicio.ultima ? inicio.ultima.gana ? "Victoria" : "Derrota" : ""
+                        color: inicio.ultima && inicio.ultima.gana ? Tema.bien : Tema.mal
                         font.family: Tema.sans
-                        font.pixelSize: 20
+                        font.pixelSize: 16
                         font.weight: Font.Bold
-                        elide: Text.ElideRight
                     }
-                    Row {
-                        spacing: 12
-
-                        Text {
-                            text: inicio.ultima ? inicio.ultima.gana ? "Victoria" : "Derrota" : ""
-                            color: inicio.ultima && inicio.ultima.gana ? Tema.bien : Tema.mal
-                            font.family: Tema.sans
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
-                        }
-                        Text {
-                            text: inicio.ultima ? inicio.ultima.kda : ""
-                            color: Tema.texto
-                            font.family: Tema.mono
-                            font.pixelSize: 14
-                        }
-                        Text {
-                            visible: !!inicio.ultima && !!inicio.ultima.lp
-                            text: visible ? inicio.ultima.lp.txt : ""
-                            color: visible ? Tema.tono(inicio.ultima.lp.tono) : Tema.texto
-                            font.family: Tema.mono
-                            font.pixelSize: 14
-                        }
+                    Text {
+                        text: inicio.ultima ? inicio.ultima.kda : ""
+                        color: Tema.texto
+                        font.family: Tema.mono
+                        font.pixelSize: 16
+                    }
+                    Text {
+                        visible: !!inicio.ultima && !!inicio.ultima.lp
+                        text: visible ? inicio.ultima.lp.txt : ""
+                        color: visible ? Tema.tono(inicio.ultima.lp.tono) : Tema.texto
+                        font.family: Tema.mono
+                        font.pixelSize: 16
                     }
                 }
-                Boton {
-                    id: ver
-
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    texto: "Ver la revisión"
-                    onPulsar: inicio.revision(inicio.ultima.id)
+                Text {
+                    text: inicio.ultima ? inicio.ultima.linea2 : ""
+                    color: Tema.texto2
+                    font.family: Tema.sans
+                    font.pixelSize: 13
                 }
+            }
+            MouseArea {
+                id: zonaUltima
+
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: inicio.revision(inicio.ultima.id)
+            }
+            Boton {
+                id: ver
+
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 20
+                texto: "Ver la revisión"
+                onPulsar: inicio.revision(inicio.ultima.id)
             }
         }
         Caja {
             id: cajaMeta
 
             width: inicio.ultima ? inicio.mitad : inicio.width
-            height: Math.max(implicitHeight, inicio.estrecha ? 0 : cajaUltima.implicitHeight)
+            height: Math.max(implicitHeight, inicio.ultima && !inicio.estrecha ? cajaUltima.height : 0)
             titulo: inicio.meta && inicio.meta.conseguido ? "Objetivo conseguido" : "Tu objetivo"
             sub: inicio.meta ? inicio.meta.pos : ""
 
             Item {
                 width: cajaMeta.anchoDentro
-                height: Math.max(72, textoMeta.implicitHeight)
+                height: Math.max(textoMeta.implicitHeight, cajaMeta.height - 80)
 
                 Column {
                     id: textoMeta
 
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - irProgreso.width - 16
-                    spacing: 8
+                    width: parent.width
+                    spacing: 12
 
                     Text {
                         width: parent.width
                         text: inicio.meta ? inicio.meta.titulo : "Aún no tienes ninguno"
                         color: Tema.texto
                         font.family: Tema.sans
-                        font.pixelSize: 18
+                        font.pixelSize: 22
+                        font.letterSpacing: -0.4
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
                     }
@@ -209,8 +235,8 @@ Column {
                             Rectangle {
                                 required property bool modelData
 
-                                width: 14
-                                height: 14
+                                width: 22
+                                height: 22
                                 radius: 2
                                 color: modelData ? Tema.bien : "transparent"
                                 border.color: modelData ? Tema.bien : Tema.linea3
@@ -218,7 +244,7 @@ Column {
                         }
                     }
                     Text {
-                        width: parent.width
+                        width: parent.width - irProgreso.width - 16
                         text: inicio.meta ? inicio.meta.texto : "Elige algo de lo que se repite en tu contra y la app cuenta en cuántas partidas lo cumples."
                         color: Tema.texto2
                         font.family: Tema.sans
@@ -230,7 +256,7 @@ Column {
                     id: irProgreso
 
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.bottom: parent.bottom
                     texto: "Tu progreso"
                     onPulsar: inicio.progreso()
                 }
@@ -360,7 +386,7 @@ Column {
                     Text {
                         x: 40
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 40 - 200
+                        width: parent.width - 40 - 300
                         text: mio.modelData.nombre
                         color: Tema.texto
                         font.family: Tema.sans
@@ -368,13 +394,29 @@ Column {
                         elide: Text.ElideRight
                     }
                     Text {
+                        x: parent.width - 300
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 150
+                        horizontalAlignment: Text.AlignRight
+                        text: mio.modelData.sub
+                        color: Tema.texto2
+                        font.family: Tema.sans
+                        font.pixelSize: 13
+                    }
+                    BarraWr {
+                        x: parent.width - 126
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 64
+                        datos: mio.modelData.wr.barra
+                    }
+                    Text {
                         anchors.right: parent.right
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        text: mio.modelData.sub
-                        color: Tema.texto2
+                        text: mio.modelData.wr.txt
+                        color: mio.modelData.wr.tono === "" ? Tema.texto : Tema.tono(mio.modelData.wr.tono)
                         font.family: Tema.mono
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                     }
                     MouseArea {
                         id: zonaMio

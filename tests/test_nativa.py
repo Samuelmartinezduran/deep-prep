@@ -117,7 +117,43 @@ class OroDeLaPartida(unittest.TestCase):
         self.assertTrue(g["muertes"][0]["cara"])
 
 
+class ResumenDeLaPartida(unittest.TestCase):
+    def test_desde_cuando_mando_un_equipo_y_que_costaron_las_muertes(self):
+        dif = [0, 100, 200, 300, 400, -500, -1500, -4000]
+        muertes = [{"perdido": "Dragón"}, {"perdido": ""}]
+        self.assertEqual(
+            oro.resumen(dif, muertes),
+            "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k. 1 de tus 2 muertes costó un objetivo.",
+        )
+
+    def test_de_principio_a_fin_igualada_y_sin_datos(self):
+        self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000], []))
+        self.assertIn("casi igualada", oro.resumen([0, 2000, -400], []))
+        self.assertEqual(oro.resumen([0], []), "")
+
+
+class PuntosDelRecorrido(unittest.TestCase):
+    def test_los_que_se_pisan_se_apartan_y_el_resto_no_se_mueve(self):
+        lejos = [0.9, 0.1]
+        a, c, otro = vistas.separar([[0.5, 0.5], [0.5, 0.5], lejos])
+        self.assertGreaterEqual(((a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2) ** 0.5, 0.055)
+        self.assertEqual(otro, lejos)
+        self.assertTrue(all(0 <= v <= 1 for p in vistas.separar([[1, 1], [1, 1], [1, 1]]) for v in p))
+
+
 class Piezas(unittest.TestCase):
+    def test_el_primer_gank_en_una_frase(self):
+        self.assertEqual(vistas.valor_gank("min 4:33 · top 4 · mid 1 · bot 2"), "Top en 4 de 7, min 4:33")
+        for igual in ("min 4:33 · top 2 · mid 1 · bot 2", "Sin ganks", ""):
+            self.assertEqual(vistas.valor_gank(igual), igual)
+
+    def test_el_mismo_color_para_el_mismo_duelo_en_las_dos_tablas(self):
+        # 47 % en 214 partidas no es una diferencia clara: ni en Campeones ni en la selección va en rojo.
+        app = demo(self)
+        app.elegir_escena("seleccion")
+        s = vistas.partida(app.estado())["datos"]["pool"]["filas"]
+        self.assertNotIn("color", next(f for f in s if f["nombre"] == "Diana")["master"]["wr"].split("47")[0])
+
     def test_cifras(self):
         self.assertEqual(vistas.pct(1, 3), 33)
         self.assertEqual(vistas.pct(1, 2), 50)
@@ -337,6 +373,11 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertIsNotNone(d["duelo"])
         self.assertEqual([c["lado"] for c in d["lados"]["cabeceras"]], ["Top", "Bot"])
         self.assertTrue(all(len(f["celdas"]) == 2 for f in d["lados"]["filas"]))  # nunca un lado solo
+        self.assertEqual([len(c["mios"]) + len(c["suyos"]) for c in d["lados"]["cabeceras"]], [2, 4])
+        self.assertTrue(all(x["retrato"] for c in d["lados"]["cabeceras"] for x in c["mios"] + c["suyos"]))
+        self.assertEqual((d["hero"]["titulo"], d["hero"]["rival"]), ("Diana", "Talon"))
+        self.assertTrue(d["hero"]["arte"].endswith("/splash/Talon"))
+        self.assertEqual(d["hero"]["sub"], "")  # con los datos completos no hay nada que avisar
         self.assertIsNotNone(d["jungla"]["mapa"])
         self.assertEqual(d["jungla"]["mapa"]["inicial"], "3")
         self.assertTrue(d["plan"])
@@ -444,7 +485,8 @@ class VistasDeLaDemo(unittest.TestCase):
     def test_espera_y_lo_comun(self):
         e = self.estado("carga")
         c = vistas.comun(e)
-        self.assertEqual(c["fase"], {"txt": "En partida", "tono": "vivo"})
+        self.assertEqual(c["fase"], {"txt": "Pantalla de carga", "tono": "vivo"})  # lo mismo que la cabecera
+        self.assertEqual(vistas.comun(self.estado("juego"))["fase"]["txt"], "En partida")
         self.assertEqual(c["cuota"]["txt"], "0/96")
         self.assertIsNone(c["clave"])
         self.assertEqual(c["demo"], {"escena": "carga"})
