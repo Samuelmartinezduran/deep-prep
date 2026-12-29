@@ -118,6 +118,7 @@ deep-prep/
 │   ├── analisis.py        perfiles del jungla rival y de tu rival de línea, posiciones e historial (lógica pura)
 │   ├── duelos.py          duelos de Master+ (lógica pura)
 │   ├── revision.py        revisión de la partida (lógica pura)
+│   ├── campeones.py       tu pool contra cada rival, contado en segundo plano
 │   ├── progreso.py        qué se repite en tus partidas y tu objetivo (lógica pura)
 │   ├── riot.py, lcu.py    API de Riot con su limitador y cliente del LoL
 │   ├── cache.py, ...      SQLite, configuración, Data Dragon

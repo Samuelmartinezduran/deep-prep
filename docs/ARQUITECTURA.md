@@ -297,6 +297,10 @@ Con cien partidas y diez medidas siempre hay alguna que parece un error que se r
 
 Se calcula al abrir la pestaña con las partidas que ya están en `cache.db`, sin pedir nada a Riot (unos 20 ms con 650). El objetivo que eliges se guarda en el clave/valor de esa misma base. Todo esto se ve solo en Revisiones, nunca en el overlay ni en el panel de la partida.
 
+### 4.16 Los duelos de tu pool se cuentan aparte
+
+La pestaña Campeones enseña unos cien rivales por campeón. Sacarlo al abrirla sería leer entre 17 000 y 230 000 registros comprimidos, hasta 15 s con el disco frío. `campeones.py` lo hace en segundo plano, un campeón por vuelta y una vez al día, y guarda solo las cuentas en el clave/valor de `duelos.db`. Lee de rival en rival, soltando la base entre uno y otro, y lo deja si empieza una partida. Con unos cien rivales, a 2 errores típicos ya saldrían varios duelos «buenos» o «malos» por azar; por eso el color pide 3. Al ordenar se suman 100 partidas al 50 %, para que 6 de 8 no quede por delante de 550 de 1 000. El duelo entero no se enseña durante una partida, como en el resto de la app.
+
 ## 5. Calidad
 
 | Qué | Cifra | Cómo se mide |

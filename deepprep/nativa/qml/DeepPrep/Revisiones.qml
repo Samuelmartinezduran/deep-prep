@@ -12,6 +12,19 @@ Hoja {
     property var revision: null
     property string error: ""
     property string filtro: "todas"
+    property string deCampeon: ""
+    property string dePos: ""
+    property string deCola: ""
+    property string deResultado: ""
+    readonly property bool filtrando: deCampeon + dePos + deCola + deResultado !== ""
+    // Las partidas que pasan los filtros, y sus ids: el mapa de muertes enseña solo las de esas.
+    readonly property var filtradas: (datos ? datos.lista : []).filter(x => (!deCampeon || x.campeon === deCampeon) && (!dePos || x.pos === dePos) && (!deCola || x.cola === deCola) && (!deResultado || x.gana === (deResultado === "v")))
+    readonly property var idsFiltradas: new Set(filtradas.map(x => x.id))
+    readonly property var puntosMuertes: {
+        const m = datos ? datos.muertes : null;
+        const p = m ? m.puntos[filtro] : [];
+        return filtrando ? p.filter(x => idsFiltradas.has(x.id)) : p;
+    }
     readonly property bool estrecha: anchoContenido < 1100
 
     function cargar() {
@@ -51,6 +64,10 @@ Hoja {
         }
     }
     property string ultimaVista: ""
+
+    // Al filtrar, si la partida abierta se queda fuera, se abre la primera de las que quedan.
+    onFiltradasChanged: if (filtrando && filtradas.length && !filtradas.some(x => x.id === elegida))
+        elegir(filtradas[0].id)
 
     Text {
         visible: vista.error !== ""
@@ -287,7 +304,7 @@ Hoja {
                 id: mapaMuertes
 
                 width: muertes.anchoDentro
-                puntos: muertes.m ? muertes.m.puntos[vista.filtro] : []
+                puntos: vista.puntosMuertes
                 resaltado: vista.elegida // las de la partida que estás viendo, en violeta
                 onPulsar: id => vista.elegir(id)
             }
@@ -296,11 +313,79 @@ Hoja {
 
                 width: muertes.anchoDentro
                 topPadding: 8
-                text: muertes.m ? `${muertes.m.puntos[vista.filtro].length} muertes` + (n === 1 ? "; la de esta partida, en violeta" : n > 1 ? `; las ${n} de esta partida, en violeta` : "") + ". Pulsa una para abrir su partida." : ""
+                text: muertes.m ? `${vista.puntosMuertes.length} muertes` + (vista.filtrando ? " de las partidas filtradas" : "") + (n === 1 ? "; la de esta partida, en violeta" : n > 1 ? `; las ${n} de esta partida, en violeta` : "") + ". Pulsa una para abrir su partida." : ""
                 color: Tema.texto3
                 font.family: Tema.sans
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
+            }
+        }
+    }
+    Flow {
+        // Los filtros: valen para la lista de partidas y para el mapa de muertes, no para tus tendencias.
+        id: filtros
+
+        readonly property var f: vista.datos ? vista.datos.filtros : null
+
+        visible: !!f && vista.datos.lista.length > 1
+        width: vista.anchoContenido
+        spacing: 12
+
+        Etiqueta {
+            height: 30
+            verticalAlignment: Text.AlignVCenter
+            text: "Filtrar"
+        }
+        Selector {
+            opciones: filtros.f ? filtros.f.resultado : []
+            actual: vista.deResultado
+            onElegir: id => vista.deResultado = id
+        }
+        Selector {
+            visible: opciones.length > 0
+            opciones: filtros.f ? filtros.f.pos : []
+            actual: vista.dePos
+            onElegir: id => vista.dePos = id
+        }
+        Selector {
+            visible: opciones.length > 0
+            opciones: filtros.f ? filtros.f.cola : []
+            actual: vista.deCola
+            onElegir: id => vista.deCola = id
+        }
+        Repeater {
+            model: filtros.f ? filtros.f.campeones : []
+
+            Rectangle {
+                id: porCampeon
+
+                required property var modelData
+                readonly property bool activo: vista.deCampeon === modelData.nombre
+
+                width: 30
+                height: 30
+                radius: 3
+                color: "transparent"
+                border.width: activo ? 2 : 1
+                border.color: activo ? Tema.acento : zonaCampeon.containsMouse ? Tema.linea3 : Tema.linea2
+
+                Retrato {
+                    anchors.centerIn: parent
+                    tam: 24
+                    fuente: porCampeon.modelData.retrato
+                    opacity: !vista.deCampeon || porCampeon.activo ? 1 : 0.4
+                }
+                MouseArea {
+                    id: zonaCampeon
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: vista.deCampeon = porCampeon.activo ? "" : porCampeon.modelData.nombre
+                }
+                Tip {
+                    texto: porCampeon.modelData.nombre
+                    texto2: porCampeon.modelData.tip
+                }
             }
         }
     }
@@ -337,7 +422,10 @@ Hoja {
                     }
                     Text {
                         anchors.baseline: parent.children[0].baseline
-                        text: vista.datos ? vista.datos.resumen : ""
+                        text: {
+                            const v = vista.filtradas.filter(x => x.gana).length;
+                            return vista.filtradas.length ? `${v}V ${vista.filtradas.length - v}D` : "";
+                        }
                         color: Tema.texto3
                         font.family: Tema.mono
                         font.pixelSize: 12
@@ -354,8 +442,19 @@ Hoja {
                     font.pixelSize: 14
                     wrapMode: Text.Wrap
                 }
+                Text {
+                    visible: vista.filtrando && vista.filtradas.length === 0
+                    x: 12
+                    width: parent.width - 24
+                    bottomPadding: 12
+                    text: "Ninguna partida pasa estos filtros."
+                    color: Tema.texto3
+                    font.family: Tema.sans
+                    font.pixelSize: 14
+                    wrapMode: Text.Wrap
+                }
                 Repeater {
-                    model: vista.datos ? vista.datos.lista : []
+                    model: vista.filtradas
 
                     Rectangle {
                         id: item

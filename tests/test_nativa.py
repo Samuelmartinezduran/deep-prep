@@ -788,9 +788,12 @@ class PuenteConLaApp(unittest.TestCase):
                 "ajustes",
                 "borrarVideo",
                 "buscar",
+                "campeon",
+                "campeones",
                 "carpeta",
                 "clave",
                 "clip",
+                "duelo",
                 "escena",
                 "grabaciones",
                 "guardarAjustes",
@@ -998,13 +1001,71 @@ class VentanasConQt(unittest.TestCase):
         principal = self.v.preparar()
         self.assertEqual(principal.title(), "Deep Prep · prueba")
         self.assertIsNotNone(self.v.flotante)  # el overlay, con la configuración de la demo
-        for vista in ("partida", "revisiones", "grabaciones", "ajustes"):  # cada pestaña pide sus datos al abrirse
+        for vista in ("partida", "campeones", "revisiones", "grabaciones", "ajustes"):  # cada pestaña pide sus datos al abrirse
             principal.setProperty("vista", vista)
             self.esperar()
         for escena in ("seleccion", "juego", "carga"):
             self.app.elegir_escena(escena)
             principal.setProperty("vista", "partida")
             self.esperar(1300)
+        self.assertEqual(self.avisos, [])
+
+    def pieza(self, principal, nombre: str):
+        """La pestaña con ese nombre de QML (la que se ve)."""
+
+        def buscar(item):
+            if item.metaObject().className().startswith(nombre + "_QMLTYPE"):
+                return item
+            return next((x for x in map(buscar, item.childItems()) if x is not None), None)
+
+        return buscar(principal.contentItem())
+
+    @staticmethod
+    def valor(pieza, propiedad: str):
+        """Una propiedad «var» de QML: según de dónde salga, Qt la da ya en Python o envuelta."""
+        v = pieza.property(propiedad)
+        return v.toVariant() if hasattr(v, "toVariant") else v
+
+    def test_los_campeones_se_ordenan_y_se_buscan(self):
+        principal = self.v.preparar()
+        principal.setProperty("vista", "campeones")
+        hoja = self.pieza(principal, "Campeones")
+
+        def filas():
+            return self.valor(hoja, "filas")
+
+        def duelo():
+            return (self.valor(hoja, "duelo") or {}).get("duelo")
+
+        self.esperar_a(lambda: len(filas()) > 5 and duelo())
+        self.assertEqual((filas()[0]["nombre"], duelo()["b"]), ("Talon", "Talon"))  # el que más te toca, ya abierto
+        hoja.setProperty("orden", "peores")
+        ordenes = [f["orden"] for f in filas()]
+        self.assertEqual(ordenes, sorted(ordenes))
+        hoja.setProperty("orden", "mejores")
+        self.assertEqual([f["orden"] for f in filas()], ordenes[::-1])
+        hoja.setProperty("busca", "vie")
+        self.assertEqual([f["nombre"] for f in filas()], ["Viego"])
+        self.esperar()
+        self.assertEqual(self.avisos, [])
+
+    def test_los_filtros_de_las_revisiones(self):
+        principal = self.v.preparar()
+        principal.setProperty("vista", "revisiones")
+        hoja = self.pieza(principal, "Revisiones")
+
+        def ver(propiedad: str):
+            return [x["id"] for x in self.valor(hoja, propiedad)]
+
+        self.esperar_a(lambda: hoja.property("elegida"))
+        diana, yi = (x["id"] for x in self.app.revisiones()["lista"])
+        self.assertEqual((ver("filtradas"), set(ver("puntosMuertes"))), ([diana, yi], {diana, yi}))
+        hoja.setProperty("deResultado", "v")
+        self.assertEqual((ver("filtradas"), set(ver("puntosMuertes"))), ([yi], {yi}))
+        self.assertEqual(hoja.property("elegida"), yi)  # la que estaba abierta ya no pasa el filtro
+        hoja.setProperty("deCampeon", "Diana")
+        self.assertEqual(ver("filtradas"), [])
+        self.esperar()
         self.assertEqual(self.avisos, [])
 
     def test_el_objetivo_se_pone_y_se_deja_desde_revisiones(self):

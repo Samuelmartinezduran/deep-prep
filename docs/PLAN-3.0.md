@@ -68,6 +68,10 @@ El bloque 5 (`deepprep/progreso.py`) se midió antes de escribirlo, con unas 650
 - **Muchas medidas son consecuencia de perder.** Por eso un patrón tiene que salir también en las victorias.
 - **Los centinelas puestos se quitaron**: dependen del talismán. Con la lente se ponen un tercio y la puntuación de visión sale igual.
 
+## Para después
+
+- **¿El cambio de dragón sale a cuenta?** En jungla, el primer dragón propio puede llegar tarde porque a cambio se gana una torre o un dive arriba. Falta medir qué se lleva tu equipo mientras el rival hace el dragón y si esas partidas se ganan más. Con eso, el progreso podría decir si es un cambio o un regalo.
+
 ## Bloques
 
 Una rama y un pull request por bloque; se unen a `main` con merge commit. Nada se publica hasta que la 3.0 esté entera y probada en partidas de verdad.

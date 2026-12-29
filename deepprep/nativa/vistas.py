@@ -10,14 +10,15 @@ Qt, hecho aquí: todo lo que viene de la app pasa por esc(), así que un nombre 
 import html
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from .. import config
-from ..analisis import NOMBRE_POS
-from ..constantes import MODOS, modo_activo
+from ..analisis import NOMBRE_POS, con_signo
+from ..constantes import DE_CINCO, FLEXIBLE, MODOS, SOLO_DUO, modo_activo
 from ..grabaciones import ANTES_DE_MORIR_S
 from . import oro
 
@@ -47,7 +48,13 @@ NOTA_MODO = {
     "arena": "Lo básico: rango y maestría.",
     "otros": "URF, Uno para todos, contra la IA, personalizadas… Lo básico.",
 }
-TITULOS = {"partida": "Partida", "revisiones": "Revisiones", "grabaciones": "Grabaciones", "ajustes": "Ajustes"}
+TITULOS = {
+    "partida": "Partida",
+    "campeones": "Campeones",
+    "revisiones": "Revisiones",
+    "grabaciones": "Grabaciones",
+    "ajustes": "Ajustes",
+}
 NIVEL_TXT = {
     "iron": "Hierro",
     "bronze": "Bronce",
@@ -680,6 +687,66 @@ def pool(pl: Mapping[str, Any] | None, pos: str | None) -> Json | None:
     }
 
 
+# --- pestaña Campeones ---------------------------------------------------------------------------------------
+def campeones(d: Mapping[str, Any]) -> Json:
+    return {
+        "pool": [
+            {
+                "id": f"{c['campeon']}:{c['pos']}",
+                "campeon": c["campeon"],
+                "pos": c["pos"],
+                "nombre": c["nombre"],
+                "retrato": imagen(c["icono"]),
+                "sub": f"{ROL_TXT.get(c['pos'], c['pos'])} · {c['v']}V {c['n'] - c['v']}D",
+            }
+            for c in d["pool"]
+        ],
+        "vacio": "" if d["pool"] else "Aquí salen los campeones con 5 clasificatorias o más esta temporada en la misma posición.",
+    }
+
+
+def campeon(f: Mapping[str, Any]) -> Json:
+    """Un campeón de tu pool: sus rivales, con Master+ y contigo. El orden lo elige quien mira."""
+    pos = NOMBRE_POS.get(f["pos"], f["pos"])
+
+    def fila(r: Mapping[str, Any]) -> Json:
+        return {
+            "campeon": r["campeon"],
+            "nombre": r["nombre"],
+            "retrato": imagen(r["icono"]),
+            "wr": "" if r["wr"] is None else f"{r['wr']}%",
+            "tono": {1: "bien", -1: "mal"}.get(r["claro"], ""),
+            "barra": None if r["wr"] is None else barra_wr(r["v"], r["n"]),
+            "n": separar_miles(r["n"]) if r["n"] else "",
+            "oro": "" if r["oro10"] is None else con_signo(r["oro10"]),
+            "yo": f"{r['yo_v']}V {r['yo_n'] - r['yo_v']}D" if r["yo_n"] else "",
+            "tocan": r["tocan"],
+            "orden": r["orden"],
+        }
+
+    yo = f"{pct(f['v'], f['n'])}% en tus {f['n']} de la temporada" if f["n"] else "Sin partidas tuyas esta temporada"
+    master = f" · {pct(f['master_v'], f['master_n'])}% en {separar_miles(f['master_n'])} de Master+" if f["master_n"] else ""
+    return {
+        "id": f"{f['campeon']}:{f['pos']}",
+        "nombre": f["nombre"],
+        "retrato": imagen(f["icono"]),
+        "cabecera": f"Campeones · {pos}",
+        "sub": yo + master,
+        "aviso": ""
+        if f["contado"]
+        else "Aún no se han contado sus partidas de Master+. Se hace solo en unos minutos, mientras no estés en partida.",
+        "filas": [fila(r) for r in f["rivales"]],
+        "pie": "En color, los duelos en los que la diferencia es clara para las partidas que hay; en gris puede ser casualidad. "
+        "El oro es de media sobre el rival al 10.",
+    }
+
+
+def duelo_de(d: Mapping[str, Any] | None) -> Json:
+    if not d:
+        return {"duelo": None, "aviso": "Durante la partida no se enseña el duelo. Vuelve al acabar."}
+    return {"duelo": duelo(d), "aviso": ""}
+
+
 def seleccion(s: Mapping[str, Any]) -> Json:
     mio = s.get("mio")
     if s.get("basico"):
@@ -897,6 +964,30 @@ def item_lista(x: Mapping[str, Any]) -> Json:
         "linea2": f"{fecha(x['fecha'])} · {x['duracion']}",
         "retrato": imagen(x.get("icono")),
         "lp": lp(x.get("lp")),
+        "pos": x.get("pos", ""),
+        "cola": str(x.get("cola", "")),
+    }
+
+
+def filtros(lista: Sequence[Mapping[str, Any]]) -> Json:
+    """Por qué se pueden filtrar las partidas revisadas: solo lo que hay en ellas, de más a menos veces. Con una sola
+    opción no hay nada que elegir y no sale."""
+
+    def opciones(clave: str, nombres: Mapping[str, str], todas: str) -> list[Json]:
+        hay = {str(x.get(clave, "")) for x in lista}
+        ops = [{"id": k, "txt": t} for k, t in nombres.items() if k in hay]
+        return [{"id": "", "txt": todas}, *ops] if len(ops) > 1 else []
+
+    veces = Counter(x["campeon"] for x in lista)
+    iconos = {x["campeon"]: imagen(x.get("icono")) for x in lista}
+    campeones = [
+        {"nombre": c, "retrato": iconos[c], "tip": f"{n} {'partida' if n == 1 else 'partidas'}"} for c, n in veces.most_common()
+    ]
+    return {
+        "resultado": [{"id": "", "txt": "Todas"}, {"id": "v", "txt": "Ganadas"}, {"id": "d", "txt": "Perdidas"}],
+        "pos": opciones("pos", ROL_TXT, "Todas"),
+        "cola": opciones("cola", {str(SOLO_DUO): "Solo/dúo", str(FLEXIBLE): "Flexible", str(DE_CINCO): "De 5"}, "Todas"),
+        "campeones": campeones if len(campeones) > 1 else [],
     }
 
 
@@ -1028,6 +1119,7 @@ def revisiones(datos: Mapping[str, Any], ahora: datetime | None = None) -> Json:
     t = datos.get("tendencias")
     return {
         "lista": [item_lista(x) for x in lista],
+        "filtros": filtros(lista),
         "resumen": f"{v}V {len(lista) - v}D" if lista else "",
         "hoy": hoy(lista, ahora),
         "tendencias": (

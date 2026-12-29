@@ -14,6 +14,8 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - En la revisión, esa tabla frente a lo que pasó: por dónde empezaste y dónde estabas al 3:00, qué línea acabó por delante, si chocasteis los junglas y dónde estaba el rival. Solo en las partidas que se jugaron con la tabla.
 - «Tu progreso», en Revisiones: por posición, qué se repite en tus clasificatorias frente a tu rival de cada partida (centinelas de control, CS, muertes, primer dragón…), cómo ha ido cambiando y si las 20 últimas son distintas de verdad. Algo solo sale si pasa en las partidas antiguas y en las recientes, ganando y perdiendo; lo demás se dice que no se sostiene. También dice si mueres antes de los objetivos rivales más de lo que tocaría por azar.
 - Un objetivo cada vez: eliges uno de los que tienes en contra y la app cuenta en cuántas partidas lo cumples desde entonces, y en cuántas antes.
+- La pestaña Campeones: tu pool con todos los rivales de cada campeón, sin esperar a la selección. De cada rival, cuánto se le gana en Master+, el oro de más al 10, cómo te va a ti y cuántas veces te ha tocado; al pulsarlo sale el duelo entero. Los duelos se cuentan solos una vez al día, cuando no estás en partida.
+- Filtros en Revisiones por resultado, posición, cola y campeón. Valen para la lista y para el mapa de muertes.
 
 ### Cambiado
 

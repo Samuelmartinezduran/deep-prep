@@ -166,6 +166,9 @@ class Puente(QObject):
         return {
             "revisiones": lambda: vistas.revisiones(a.revisiones()),
             "revision": self._revision,
+            "campeones": lambda: vistas.campeones(a.campeones()),
+            "campeon": lambda c, pos: vistas.campeon(a.campeon(int(c), str(pos))),
+            "duelo": lambda c, pos, rival: vistas.duelo_de(a.duelo_de(int(c), str(pos), int(rival))),
             "objetivo": lambda pos, id_: a.poner_objetivo(str(pos), str(id_)),
             "ajustes": self._ajustes,
             "guardarAjustes": self._guardar_ajustes,

@@ -10,6 +10,7 @@ BarraWr 1.0 BarraWr.qml
 Boton 1.0 Boton.qml
 BotonVentana 1.0 BotonVentana.qml
 Caja 1.0 Caja.qml
+Campeones 1.0 Campeones.qml
 CajaDuelo 1.0 CajaDuelo.qml
 CajaHistorial 1.0 CajaHistorial.qml
 CajaJungla 1.0 CajaJungla.qml

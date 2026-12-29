@@ -24,6 +24,7 @@ from . import recolector as rec
 from .ajustes import Ajustes
 from .base_duelos import BaseDuelos
 from .cache import Cache
+from .campeones import Campeones
 from .comparador import Comparador
 from .cuentas import Cuentas
 from .ddragon import Datos
@@ -139,6 +140,7 @@ class App:
         self.partidas = Partidas(cache, cliente, self.cuentas, self.cfg["inicio_temporada"])
         self.comparador = Comparador(self.cfg, duelos, cliente, datos, self.cuentas, self.partidas)
         self.calculadora = calculadora.Calculadora(duelos)
+        self.pool = Campeones(duelos, datos, self.cuentas, self.partidas)
         self._ajustes = Ajustes(
             configuracion, datos, self.comparador, self.actualizador, arranque_windows, self._ajustes_guardados
         )
@@ -304,6 +306,8 @@ class App:
             self.podar_cache()
         if self.recolector and self.fase not in PARTIDA_CERCA + EN_JUEGO:
             self.calculadora.poner_al_dia()
+        if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO:
+            self.pool.poner_al_dia(ocupada=lambda: self.fase in PARTIDA_CERCA + EN_JUEGO)
 
     def podar_cache(self) -> None:
         """Quita de cache.db las partidas de otros de hace meses y lo que ya caducó (Cache.podar); la primera vez, que
@@ -406,6 +410,16 @@ class App:
 
     def revisiones(self) -> Json:
         return self.revisor.lista()
+
+    def campeones(self) -> Json:
+        return self.pool.lista()
+
+    def campeon(self, a: int, pos: str) -> Json:
+        return self.pool.ficha(a, pos)
+
+    def duelo_de(self, a: int, pos: str, b: int) -> Json | None:
+        """El duelo entero, para estudiarlo. En partida no: lo que hacen los que ganan es una lectura (para_el_modo)."""
+        return None if self.fase in EN_JUEGO else self.comparador.duelo(a, pos, b)
 
     def poner_objetivo(self, pos: str, id_: str) -> Resultado:
         return self.revisor.poner_objetivo(pos, id_)

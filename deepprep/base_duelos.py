@@ -156,6 +156,11 @@ class BaseDuelos(BaseSQLite):
             filas = self._db.execute("SELECT puuid, datos FROM reg WHERE a=? AND pos=? AND b=?", (a, pos, b)).fetchall()
         return [dict(desempaquetar(d), _p=p) for p, d in filas if p not in excluir]
 
+    def rivales(self, a: int, pos: str) -> list[int]:
+        """Los campeones contra los que hay algún registro de a en pos (sale del índice, sin leer los datos)."""
+        with self._lock:
+            return [b for (b,) in self._db.execute("SELECT DISTINCT b FROM reg WHERE a=? AND pos=?", (a, pos)).fetchall()]
+
     def campeon(self, a: int, pos: str, puuids: Collection[str | None]) -> list[Registro]:
         """Registros de ese campeón en esa posición (contra cualquiera) de los jugadores en puuids.
 
