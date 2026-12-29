@@ -11,7 +11,7 @@ En la pantalla de carga y en el overlay, con las dos opciones siempre a la vista
 | Tu línea va por delante al 10 | Los campeones de cada línea |
 | Quién llega antes | El ritmo de limpieza de los dos campeones y por qué lado empieza el jungla rival |
 | Si chocáis, quién gana la pelea | Los campeones de la línea y los dos junglas: 2 contra 2 arriba, 3 contra 3 abajo |
-| Tú contra su jungla, 1 contra 1 | Los duelos de Master+ por nivel, que la app ya tiene |
+| Tú contra su jungla | Las peleas de Master+ entre los dos, antes y después de tu 6. Son de 2 a 4 jugadores, no solo 1 contra 1 |
 
 Las [normas de Riot](https://developer.riotgames.com/docs/lol) dejan enseñar en un overlay datos estáticos de antes de la partida y destacar decisiones con varias opciones, pero no dictarlas. Por eso la tabla:
 
@@ -32,6 +32,10 @@ Con unas 3 600 clasificatorias, prediciendo siempre partidas que el cálculo no 
 | ¿Limpiar más rápido gana más partidas? | **No se ve**: 51 % (±2,4) |
 
 De ahí sale una regla: la tabla dice qué línea o qué pelea es más probable que ganes, **nunca «por este lado ganas más partidas»**.
+
+### Cómo ha quedado
+
+El bloque 3 la enseña en la pantalla de carga y en el overlay (`deepprep/calculadora.py`, `CajaLados.qml`), solo si juegas jungla. «Quién llega antes» son dos cosas distintas y van separadas: quién llega antes a nivel 4, que no depende del lado, y dónde estará el rival al 3:00, con una fila si empieza arriba y otra si empieza abajo.
 
 ### Lo que acierta el cálculo
 
