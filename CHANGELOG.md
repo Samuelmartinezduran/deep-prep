@@ -16,6 +16,7 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - Un objetivo cada vez: eliges uno de los que tienes en contra y la app cuenta en cuántas partidas lo cumples desde entonces, y en cuántas antes.
 - La pestaña Campeones: tu pool con todos los rivales de cada campeón, sin esperar a la selección. De cada rival, cuánto se le gana en Master+, el oro de más al 10, cómo te va a ti y cuántas veces te ha tocado; al pulsarlo sale el duelo entero. Los duelos se cuentan solos una vez al día, cuando no estás en partida.
 - Pantalla de inicio: sin partida, la app abre con tu última partida, tu objetivo, las recientes y tus campeones, y cada cosa lleva a su pestaña. Recién instalada, sin partidas tuyas todavía, sigue saliendo la explicación.
+- El aviso de Riot Games (la app no es suya ni la respalda), siempre a la vista en Ajustes, con su texto oficial.
 - Filtros en Revisiones por resultado, posición, cola y campeón. Valen para la lista y para el mapa de muertes.
 
 ### Seguridad

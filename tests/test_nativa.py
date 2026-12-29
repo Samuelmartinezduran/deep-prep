@@ -1232,6 +1232,36 @@ class VentanasConQt(unittest.TestCase):
         self.esperar_a(lambda: interruptor.property("activo"))
         self.assertEqual(self.avisos, [])
 
+    def test_el_aviso_de_riot_siempre_a_la_vista_en_ajustes(self):
+        """El texto obligatorio, palabra por palabra, y entero dentro de la ventana más pequeña sin desplazarse."""
+        from PySide6.QtCore import QPointF
+
+        oficial = (
+            "Deep Prep isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone "
+            "officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties "
+            "are trademarks or registered trademarks of Riot Games, Inc."
+        )
+
+        def buscar(item):
+            if item.property("text") == oficial and item.isVisible():
+                return item
+            return next((x for x in map(buscar, item.childItems()) if x is not None), None)
+
+        principal = self.v.preparar()
+        principal.resize(principal.minimumWidth(), principal.minimumHeight())
+        principal.setProperty("vista", "ajustes")
+        raiz = principal.contentItem()
+        self.esperar_a(lambda: buscar(raiz) is not None)
+        self.esperar(100)
+        aviso = buscar(raiz)
+        assert aviso is not None
+        self.assertFalse(aviso.property("truncated"))
+        self.assertLessEqual(aviso.property("contentWidth"), aviso.width())
+        fin = aviso.mapToItem(raiz, QPointF(aviso.width(), aviso.height()))
+        self.assertLessEqual(fin.x(), principal.width())
+        self.assertLessEqual(fin.y(), principal.height())
+        self.assertEqual(self.avisos, [])
+
     def test_cerrar_solo_esconde_y_el_acceso_directo_la_vuelve_a_ensenar(self):
         self.v.preparar()
         self.assertFalse(self.v.cerrar())

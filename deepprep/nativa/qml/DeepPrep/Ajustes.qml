@@ -515,12 +515,12 @@ Item {
         }
     }
     Rectangle {
-        // Guardar, siempre a la vista.
+        // Guardar y el aviso de Riot, siempre a la vista.
         id: barraGuardar
 
         anchors.bottom: parent.bottom
         width: parent.width
-        height: 72
+        height: 72 + avisoRiot.height + 16
         visible: ajustes.cargado
         color: Tema.fondo
 
@@ -531,10 +531,11 @@ Item {
         }
         Row {
             x: Math.max(32, (parent.width - 1680) / 2)
-            anchors.verticalCenter: parent.verticalCenter
+            height: 72
             spacing: 16
 
             Boton {
+                anchors.verticalCenter: parent.verticalCenter
                 primario: true
                 texto: "Guardar cambios"
                 onPulsar: ajustes.guardar()
@@ -550,11 +551,26 @@ Item {
         Text {
             anchors.right: parent.right
             anchors.rightMargin: Math.max(32, (parent.width - 1680) / 2)
-            anchors.verticalCenter: parent.verticalCenter
+            y: (72 - height) / 2
             text: ajustes.version
             color: Tema.texto3
             font.family: Tema.sans
             font.pixelSize: 12
+        }
+        Text {
+            // El texto obligatorio de Riot para las apps de terceros, tal cual: ni se traduce ni se cambia.
+            // https://developer.riotgames.com/policies/general
+            id: avisoRiot
+
+            x: Math.max(32, (parent.width - 1680) / 2)
+            y: 72
+            width: parent.width - 2 * x
+            text: "Deep Prep isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
+            textFormat: Text.PlainText
+            color: Tema.texto3
+            font.family: Tema.sans
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
         }
     }
 }
