@@ -166,6 +166,7 @@ class Puente(QObject):
         return {
             "revisiones": lambda: vistas.revisiones(a.revisiones()),
             "revision": self._revision,
+            "objetivo": lambda pos, id_: a.poner_objetivo(str(pos), str(id_)),
             "ajustes": self._ajustes,
             "guardarAjustes": self._guardar_ajustes,
             "guardarInterruptor": self._guardar_interruptor,

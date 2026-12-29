@@ -59,6 +59,15 @@ Queda por medir con partidas de Master+: estas son del nivel del panel, y el seg
 
 Límites de los datos: Riot da la posición una vez por minuto, y de una pelea solo se sabe quién mata, asiste o muere. Un gank que solo quita un flash no se ve.
 
+## Qué se sostiene en el progreso
+
+El bloque 5 (`deepprep/progreso.py`) se midió antes de escribirlo, con unas 650 clasificatorias reales y las 117 que tenían revisión (29/12/2026). Lo que cambió el diseño:
+
+- **Morir justo antes de un objetivo rival parecía el error más claro y no lo era.** Pasaba en 120 de 447 muertes, pero con las mismas partidas tocarían 117 por azar. Por eso se compara siempre con lo esperado.
+- **Mezclar posiciones inventa empeoramientos.** Las muertes antes del 10 subían de 1,1 a 1,9 al juntarlas todas; en jungla sola no había cambio claro. Era jugar más de ADC.
+- **Muchas medidas son consecuencia de perder.** Por eso un patrón tiene que salir también en las victorias.
+- **Los centinelas puestos se quitaron**: dependen del talismán. Con la lente se ponen un tercio y la puntuación de visión sale igual.
+
 ## Bloques
 
 Una rama y un pull request por bloque; se unen a `main` con merge commit. Nada se publica hasta que la 3.0 esté entera y probada en partidas de verdad.

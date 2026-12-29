@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DeepPrep
 
-// Pestaña Revisiones: lo de hoy, tus tendencias, dónde mueres, las partidas revisadas y la revisión de la que elijas.
+// Pestaña Revisiones: lo de hoy, tu progreso, tus tendencias, dónde mueres, las partidas revisadas y la revisión de la que elijas.
 // Los datos se piden a la app al abrir la pestaña y cuando hay una revisión nueva (vistas.revisiones y detalle).
 Hoja {
     id: vista
@@ -146,6 +146,12 @@ Hoja {
             height: 1
             color: Tema.linea
         }
+    }
+    CajaProgreso {
+        visible: !!vista.datos && !!vista.datos.progreso
+        width: vista.anchoContenido
+        datos: vista.datos ? vista.datos.progreso : null
+        onObjetivo: (pos, id) => puente.llamar("objetivo", [pos, id], () => vista.cargar())
     }
     Grid {
         // Tus tendencias y dónde mueres.

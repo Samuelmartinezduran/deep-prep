@@ -537,6 +537,21 @@ class RevisionYAjustes(unittest.TestCase):
         self.assertEqual(app.revision(id_)["kda"], rev["kda"])
         json.dumps(app.revisiones())
 
+    def test_ponerse_un_objetivo_y_dejarlo(self):
+        from tests.test_progreso import partida
+
+        app, _, _ = montar()
+        yo = next(iter(app.cuentas))
+        for i in range(40):
+            app.cache.guardar_partida(partida(1_800_000_000_000 + i, i % 2 == 0, mio={"control": 0, "puuid": yo}))
+        self.assertEqual(app.revisiones()["progreso"]["posiciones"][0]["n"], 40)
+        self.assertFalse(app.poner_objetivo("JUNGLE", "vision")["ok"])  # en eso no hay diferencia
+        self.assertIsNone(app.revisiones()["progreso"]["objetivo"])
+        self.assertTrue(app.poner_objetivo("JUNGLE", "control")["ok"])
+        self.assertEqual(app.revisiones()["progreso"]["objetivo"]["meta"], 1)
+        self.assertTrue(app.poner_objetivo("", "")["ok"])
+        self.assertIsNone(app.revisiones()["progreso"]["objetivo"])
+
     def test_la_revision_compara_la_tabla_de_top_o_bot(self):
         import gzip
 

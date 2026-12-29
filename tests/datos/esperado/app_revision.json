@@ -450,7 +450,13 @@
     "gana": true,
     "asesino": "Campeón 555"
    }
-  ]
+  ],
+  "progreso": {
+   "posiciones": [],
+   "minimo": 20,
+   "mas": 2,
+   "objetivo": null
+  }
  },
  "una_revision": {
   "id": "EUW1_7000000001",

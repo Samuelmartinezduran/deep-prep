@@ -160,6 +160,16 @@ class Revisiones(SinRed):
         self.assertEqual(len(r["muertes"]), muertes)  # el mapa de muertes sale de todas
         self.assertIsNone(self.app.revision("EUW1_1"))
 
+    def test_tu_progreso_y_el_objetivo(self):
+        p = self.app.revisiones()["progreso"]
+        self.assertEqual([x["pos"] for x in p["posiciones"]], ["JUNGLE", "MIDDLE"])
+        self.assertEqual({f["estado"] for f in p["posiciones"][0]["filas"]}, {"contra", "favor", ""})
+        self.assertGreater(p["objetivo"]["n"], 0)
+        self.app.poner_objetivo("", "")
+        self.assertIsNone(self.app.revisiones()["progreso"]["objetivo"])
+        self.app.poner_objetivo("JUNGLE", "dragon")
+        self.assertEqual(self.app.revisiones()["progreso"]["objetivo"]["n"], 0)
+
     def test_sin_grabaciones_ni_busquedas(self):
         rev = self.app.revisiones()["lista"][0]["id"]
         for r in (

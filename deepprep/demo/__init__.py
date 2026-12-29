@@ -14,6 +14,7 @@ Los datos de ejemplo van en esta carpeta, en JSON, y no son de nadie: todos los 
   que las de verdad (revision.revisar); revisiones.json dice cuáles hay, sus LP, lo que preveía el panel y la
   comparación con tu referencia, y trae los primeros minutos de esa partida (rutas.extraer) y tus tendencias de la
   temporada (inventadas).
+- Tu progreso sale de partidas inventadas (partidas_de_ejemplo) con el mismo cálculo que el de verdad.
 - ajustes.json: la configuración con la que empieza (cuentas, reglas, notas y referencias) y las partidas guardadas
   de cada jugador de referencia.
 - campeones.json: nombre y clave de cada campeón en Data Dragon, para no pedirlos a la red.
@@ -24,6 +25,7 @@ Los datos de ejemplo van en esta carpeta, en JSON, y no son de nadie: todos los 
 import copy
 import json
 import logging
+import random
 import shutil
 import threading
 import time
@@ -33,16 +35,18 @@ from typing import Any
 
 from .. import analisis as an
 from .. import config
+from .. import progreso as pr
 from .. import revision as rv
 from ..actualizador import Actualizador
 from ..ajustes import Ajustes
 from ..app import para_el_modo, sin_arranque_windows
+from ..constantes import SOLO_DUO
 from ..contraste import contrastar
 from ..ddragon import Datos
 from ..revisiones import CLAVES_INDICE
 from ..riot import Limitador
 from ..sesion import ORDEN_POS, plan_de_linea
-from ..tipos import Cfg, EstadoVersion, Json, Panel, Resultado, Revision
+from ..tipos import Cfg, EstadoVersion, Json, Jugador, Panel, Partida, Resultado, Revision
 from ..vigia import FASES
 
 logger = logging.getLogger(__name__)
@@ -120,6 +124,61 @@ class ReferenciasDemo:
         return por_campeon, self.partidas.get(perfil.lower()) if perfil else None
 
 
+def partidas_de_ejemplo(ahora: float, n: int) -> list[Partida]:
+    """Las clasificatorias inventadas de las que sale tu progreso, de la última a la primera: tú y tu rival de jungla (y en
+    una de cada cinco, de mid). Siempre las mismas: el azar va con semilla."""
+    azar = random.Random(3)
+
+    def cuenta(media: float) -> int:
+        return max(0, round(azar.gauss(media, media**0.5)))
+
+    def jugador(puuid: str, equipo: int, pos: str, gana: bool, medias: Json, minutos: int) -> Jugador:
+        ch = {
+            "jungleCsBefore10Minutes": max(20, azar.gauss(medias["cs10"], 9)),
+            "scuttleCrabKills": cuenta(medias["cangrejos"]),
+            "earliestDragonTakedown": max(320, azar.gauss(medias["dragon"], 150)),
+        }
+        return {
+            "puuid": puuid,
+            "equipo": equipo,
+            "pos": pos,
+            "campeon": 131,
+            "gana": gana,
+            "k": cuenta(8 if gana else 5),
+            "a": cuenta(8 if gana else 6),
+            "d": cuenta(4.5 if gana else 7),
+            "control": cuenta(medias["control"]),
+            "cs": round(minutos * azar.gauss(medias["cs"], 0.9)),
+            "vision": cuenta(minutos * 0.9),
+            "dano": round(minutos * azar.gauss(780, 190)),
+            "ch": ch if pos == "JUNGLE" else {},
+        }
+
+    partidas: list[Partida] = []
+    for i in range(n):
+        gana, minutos = azar.random() < 0.52, azar.randint(22, 38)
+        pos = "MIDDLE" if i % 5 == 4 else "JUNGLE"
+        # Lo que se repite en el ejemplo: menos centinelas de control y el dragón más tarde, pero mejor limpieza.
+        mias = {"control": 1.6 if i < 10 else 0.4, "cs": 7.4, "cs10": 71, "cangrejos": 3.4, "dragon": 760}
+        suyas = {"control": 1.4, "cs": 6.6, "cs10": 64, "cangrejos": 3.1, "dragon": 640}
+        jugadores = [jugador(YO_DEMO, 100, pos, gana, mias, minutos), jugador("rival", 200, pos, not gana, suyas, minutos)]
+        jugadores += [dict(j, puuid="", pos="TOP", k=cuenta(9), a=0) for j in jugadores]
+        partidas.append(
+            {
+                "id": f"DEMO_{i}",
+                "creacion": int((ahora - (i + 1) * 9 * 3600) * 1000),
+                "duracion": minutos * 60,
+                "cola": SOLO_DUO,
+                "remake": False,
+                "jug": jugadores,
+            }
+        )
+    return partidas
+
+
+YO_DEMO = "yo"
+
+
 class AppDemo:
     """Lo mismo que app.App para el servidor y las ventanas (tipos.AppDelPanel), con la partida de ejemplo.
 
@@ -168,7 +227,11 @@ class AppDemo:
         self._novedades = novedades
         revisiones = leer("revisiones.json")
         self._tendencias: Json = revisiones["tendencias"]
-        self._revisiones = self._preparar_revisiones(revisiones, time.time() if ahora is None else ahora)
+        ahora = time.time() if ahora is None else ahora
+        self._revisiones = self._preparar_revisiones(revisiones, ahora)
+        self._partidas = partidas_de_ejemplo(ahora, self._tendencias["n"])
+        # Un objetivo ya empezado, para que se vea cómo cuenta: puesto hace diez partidas.
+        self._objetivo: Json | None = {"pos": "JUNGLE", "id": "control", "meta": 1, "desde": self._partidas[9]["creacion"]}
         self.ultima_consulta = time.time()  # última vez que el panel pidió el estado
         self.barra = barra  # la barra de escenas de la demo (sin ella, para las capturas del README)
         self.al_mostrar: Callable[[], None] | None = None
@@ -304,7 +367,19 @@ class AppDemo:
     def revisiones(self) -> Json:
         revisiones = sorted(self._revisiones.values(), key=lambda r: r["fecha"], reverse=True)
         lista = [dict({k: r[k] for k in CLAVES_INDICE}, lp=(r.get("lp") or {}).get("cambio")) for r in revisiones]
-        return {"lista": lista, "tendencias": self._tendencias, "muertes": rv.mapa_muertes(revisiones)}
+        return {
+            "lista": lista,
+            "tendencias": self._tendencias,
+            "muertes": rv.mapa_muertes(revisiones),
+            "progreso": self._progreso(),
+        }
+
+    def _progreso(self) -> Json:
+        return pr.calcular(self._partidas, {YO_DEMO}, [], self._objetivo)
+
+    def poner_objetivo(self, pos: str, id_: str) -> Resultado:
+        self._objetivo = pr.nuevo_objetivo(self._progreso(), pos, id_, int(time.time() * 1000)) if id_ else None
+        return {"ok": True}
 
     def revision(self, id_: str) -> Revision | None:
         rev = self._revisiones.get(id_)

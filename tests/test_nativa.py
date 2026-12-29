@@ -796,6 +796,7 @@ class PuenteConLaApp(unittest.TestCase):
                 "guardarAjustes",
                 "guardarInterruptor",
                 "novedadesVistas",
+                "objetivo",
                 "revision",
                 "revisiones",
                 "rol",
@@ -1004,6 +1005,29 @@ class VentanasConQt(unittest.TestCase):
             self.app.elegir_escena(escena)
             principal.setProperty("vista", "partida")
             self.esperar(1300)
+        self.assertEqual(self.avisos, [])
+
+    def test_el_objetivo_se_pone_y_se_deja_desde_revisiones(self):
+        from PySide6.QtCore import QMetaObject
+        from PySide6.QtQuick import QQuickItem
+
+        def botones(item: QQuickItem, texto: str) -> list[QQuickItem]:
+            suyo = [item] if item.property("texto") == texto and item.isVisible() else []
+            return suyo + [b for x in item.childItems() for b in botones(x, texto)]
+
+        def pulsar(texto: str) -> None:
+            QMetaObject.invokeMethod(botones(principal.contentItem(), texto)[0], "pulsar")
+
+        principal = self.v.preparar()
+        principal.setProperty("vista", "revisiones")
+        # Con los centinelas ya de objetivo, solo queda el botón del dragón.
+        self.esperar_a(lambda: len(botones(principal.contentItem(), "Usar como objetivo")) == 1)
+        pulsar("Dejarlo")
+        self.esperar_a(lambda: len(botones(principal.contentItem(), "Usar como objetivo")) == 2)
+        self.assertEqual(botones(principal.contentItem(), "Dejarlo"), [])
+        pulsar("Usar como objetivo")
+        self.esperar_a(lambda: len(botones(principal.contentItem(), "Dejarlo")) == 1)
+        self.assertIsNotNone(self.app.revisiones()["progreso"]["objetivo"])
         self.assertEqual(self.avisos, [])
 
     def test_el_interruptor_de_grabar_se_guarda_y_ensena_lo_guardado(self):

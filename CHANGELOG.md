@@ -12,6 +12,8 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - El cálculo de los dos lados del mapa (`deepprep/lados.py`): con los diez campeones, qué línea irá por delante, qué jungla llega antes a nivel 4, quién gana la pelea si chocáis y dónde estará su jungla al 3:00. `herramientas/validar_lados.py` mide cuánto acierta con partidas que no ha visto.
 - «¿Top o bot?», la tabla de los dos lados, si juegas jungla: arriba en la pantalla de carga y en el overlay, donde ocupa el sitio del duelo (que sigue en el panel). Da cifras de los dos lados, nunca cuál elegir, y en gris las que no son una diferencia clara. Se calcula antes de empezar y no cambia durante la partida. Hasta tener 2 000 partidas de Master+ dice cuántas lleva.
 - En la revisión, esa tabla frente a lo que pasó: por dónde empezaste y dónde estabas al 3:00, qué línea acabó por delante, si chocasteis los junglas y dónde estaba el rival. Solo en las partidas que se jugaron con la tabla.
+- «Tu progreso», en Revisiones: por posición, qué se repite en tus clasificatorias frente a tu rival de cada partida (centinelas de control, CS, muertes, primer dragón…), cómo ha ido cambiando y si las 20 últimas son distintas de verdad. Algo solo sale si pasa en las partidas antiguas y en las recientes, ganando y perdiendo; lo demás se dice que no se sostiene. También dice si mueres antes de los objetivos rivales más de lo que tocaría por azar.
+- Un objetivo cada vez: eliges uno de los que tienes en contra y la app cuenta en cuántas partidas lo cumples desde entonces, y en cuántas antes.
 
 ### Cambiado
 
