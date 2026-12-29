@@ -33,6 +33,24 @@ Con unas 3 600 clasificatorias, prediciendo siempre partidas que el cálculo no 
 
 De ahí sale una regla: la tabla dice qué línea o qué pelea es más probable que ganes, **nunca «por este lado ganas más partidas»**.
 
+### Lo que acierta el cálculo
+
+El bloque 2 ya está escrito (`deepprep/lados.py`) y se mide con `herramientas/validar_lados.py`. Con 3 580 clasificatorias del panel, prediciendo partidas no vistas (29/12/2026):
+
+| Fila | Acierta | Cuando dice que hay diferencia (5 puntos o más) |
+|---|---|---|
+| La línea de top va por delante al 10 | 58,3 % (±1,7) | 61,6 % (±2,1) |
+| La línea de bot va por delante al 10 | 58,2 % (±1,7) | 61,6 % (±2,2) |
+| Quién llega antes a nivel 4 | 59,9 % (±2,7) | 65,3 % (±3,4) |
+| Quién gana el choque de junglas en una línea | 56,3 % (±3,7) | 60,4 % (±4,9) |
+| En qué lado está su jungla al 3:00, **sabiendo por dónde empezó** | 92,1 % (±1,2) | — |
+
+Las de línea y la del choque son algo más bajas que las del estudio de arriba, que dejaba fuera las partidas igualadas; aquí cuentan todas las que dan un favorito. Todas pasan el corte.
+
+La última es la que más dice, pero depende de acertar por dónde empieza el rival. Eso sale de su perfil y se sabe antes de la partida solo como costumbre: el bloque 3 tiene que enseñarlo como «si empieza por…» y no como un hecho.
+
+Queda por medir con partidas de Master+: estas son del nivel del panel, y el segundo en que se llega a nivel 4 está estimado con la experiencia de cada minuto.
+
 Límites de los datos: Riot da la posición una vez por minuto, y de una pelea solo se sabe quién mata, asiste o muere. Un gank que solo quita un flash no se ve.
 
 ## Bloques

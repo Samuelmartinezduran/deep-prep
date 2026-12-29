@@ -1,0 +1,277 @@
+"""Qué lado del mapa conviene, antes de empezar: el cálculo de la tabla de la 3.0 (docs/PLAN-3.0.md).
+
+De los primeros minutos de las partidas de Master+ (rutas.py) sale un Modelo, y del modelo y los diez campeones de una
+partida, las cifras de cada lado. Funciones puras: ni red, ni base de datos, ni interfaz.
+
+Cada campeón tiene una fuerza por posición (el oro que saca de más al 10) y un ritmo (los segundos de más o de menos
+que tarda en llegar a nivel 4). Las dos salen de comparar a cada campeón con los rivales que ha tenido, y se acercan a
+cero cuando hay pocas partidas: de un campeón que casi no se ha visto se dice «sin diferencia clara», no un disparate.
+
+Las cifras hablan de la línea, de la pelea y de quién llega antes. Nunca de ganar la partida: se comprobó y no se ve.
+herramientas/validar_lados.py mide cuánto acierta cada una con partidas que el modelo no ha visto.
+"""
+
+import math
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import NamedTuple
+
+from . import analisis as an
+from .rutas import ESCALA, MINUTOS_ORO, MINUTOS_POSICION, NIVELES
+from .tipos import Json
+
+N = len(an.POSICIONES)
+JUNGLA = an.POSICIONES.index("JUNGLE")
+JUNGLAS = 1 << JUNGLA | 1 << (JUNGLA + N)
+# Por lado del mapa, las posiciones de su línea lateral.
+LADOS = {"top": (an.POSICIONES.index("TOP"),), "bot": (an.POSICIONES.index("BOTTOM"), an.POSICIONES.index("UTILITY"))}
+LADO_DE_ZONA = {"sup": "top", "inf": "bot"}
+
+ORO_10 = MINUTOS_ORO.index(10)
+NIVEL_4 = NIVELES.index(4)
+MINUTO_CRUCE = 3  # con la primera vuelta acabándose, el jungla está en el lado contrario al que empezó
+LIMPIA_HASTA = 210  # una kill del jungla antes de este segundo estropea la medida de su ritmo
+CHOQUE = (150, 420)  # segundos entre los que se busca la primera pelea con los dos junglas
+ENCOGER = 30  # como si cada campeón llevara además 30 partidas en las que no destaca
+VUELTAS = 25
+CLARO = 5  # puntos por encima o por debajo del 50 % para decir que hay diferencia
+
+
+class Dato(NamedTuple):
+    """pct: la probabilidad a tu favor. partidas: las del campeón menos visto de los que cuentan."""
+
+    pct: int
+    partidas: int
+
+    @property
+    def claro(self) -> bool:
+        return abs(self.pct - 50) >= CLARO
+
+
+class Lado(NamedTuple):
+    linea: Dato  # tu línea va por delante en oro al 10
+    choque: Dato  # si os peleáis ahí con los dos junglas, mata primero tu equipo
+    rival_alli: Dato | None  # su jungla está en ese lado al 3:00. None si no se sabe por dónde empieza
+
+
+class Tabla(NamedTuple):
+    ritmo: Dato  # tu campeón llega a nivel 4 antes que el suyo. Es la misma en los dos lados
+    top: Lado
+    bot: Lado
+
+
+class _Pares:
+    """Diferencias entre campeones, sumadas por pareja: con cientos de miles de partidas no cabe guardarlas sueltas."""
+
+    def __init__(self) -> None:
+        self.suma: dict[tuple[int, int], list[float]] = defaultdict(lambda: [0, 0.0])
+
+    def anotar(self, a: int, b: int, dif: float) -> None:
+        if a == b:
+            return  # el mismo campeón en los dos lados no dice nada de él
+        par = self.suma[(a, b) if a < b else (b, a)]
+        par[0] += 1
+        par[1] += dif if a < b else -dif
+
+    def fuerzas(self) -> tuple[dict[int, float], dict[int, int]]:
+        """({campeón: fuerza}, {campeón: partidas}). Cada fuerza es la media de sus diferencias corregida por la de sus
+        rivales, así que se repasan todas VUELTAS veces, hasta que dejan de moverse."""
+        rivales: dict[int, list[tuple[int, float, float]]] = defaultdict(list)
+        for (a, b), (n, dif) in self.suma.items():
+            rivales[a].append((b, n, dif))
+            rivales[b].append((a, n, -dif))
+        veces = {c: int(sum(n for _, n, _ in filas)) for c, filas in rivales.items()}
+        f = dict.fromkeys(rivales, 0.0)
+        for _ in range(VUELTAS):
+            for c, filas in rivales.items():
+                f[c] = sum(dif + n * f[b] for b, n, dif in filas) / (veces[c] + ENCOGER)
+        return f, veces
+
+
+class _Dispersion:
+    """Cuánto varía una diferencia de una partida a otra: convierte la que se espera en una probabilidad.
+
+    Sale de la media de los valores absolutos, no de los cuadrados: unas pocas partidas disparatadas la inflarían y
+    todas las cifras se quedarían cortas."""
+
+    def __init__(self) -> None:
+        self.n = 0
+        self.absolutos = 0.0
+
+    def anotar(self, dif: float) -> None:
+        self.n += 1
+        self.absolutos += abs(dif)
+
+    def valor(self) -> float:
+        return self.absolutos / self.n * math.sqrt(math.pi / 2) if self.absolutos else 1.0
+
+
+@dataclass
+class Modelo:
+    oro: list[dict[int, float]]  # por posición, la fuerza de cada campeón
+    ritmo: dict[int, float]  # segundos que le saca al campeón medio (más es más rápido)
+    partidas_oro: list[dict[int, int]]
+    partidas_ritmo: dict[int, int]
+    dispersion: dict[str, float]  # de cada línea lateral ('top', 'bot') y del 'ritmo'
+    pendiente: float  # del oro que se espera a ganar el choque
+    cruce: dict[str, tuple[int, int]]  # por lado en que empieza: (veces en el contrario al 3:00, partidas)
+    partidas: int
+
+    def tabla(self, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None = None) -> Tabla:
+        """Las cifras de una partida. mios y suyos: los cinco campeones de cada equipo, en el orden de POSICIONES.
+        inicio_rival: el lado ('top' o 'bot') por el que suele empezar su jungla."""
+        yo, el = mios[JUNGLA], suyos[JUNGLA]
+        ventaja = self.ritmo.get(yo, 0.0) - self.ritmo.get(el, 0.0)
+        ritmo = _dato(_normal(ventaja / self.dispersion["ritmo"]), (self.partidas_ritmo.get(c, 0) for c in (yo, el)))
+        top, bot = (self._lado(lado, mios, suyos, inicio_rival) for lado in LADOS)
+        return Tabla(ritmo, top, bot)
+
+    def _lado(self, lado: str, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None) -> Lado:
+        linea = LADOS[lado]
+        pelea = (*linea, JUNGLA)
+        return Lado(
+            _dato(_normal(self._oro(linea, mios, suyos) / self.dispersion[lado]), self._vistos(linea, mios, suyos)),
+            _dato(_logistica(self.pendiente * self._oro(pelea, mios, suyos)), self._vistos(pelea, mios, suyos)),
+            self._rival_alli(lado, inicio_rival),
+        )
+
+    def _oro(self, posiciones: Iterable[int], mios: Sequence[int], suyos: Sequence[int]) -> float:
+        return _oro_esperado(self.oro, posiciones, mios, suyos)
+
+    def _vistos(self, posiciones: Iterable[int], mios: Sequence[int], suyos: Sequence[int]) -> list[int]:
+        return [self.partidas_oro[i].get(equipo[i], 0) for i in posiciones for equipo in (mios, suyos)]
+
+    def _rival_alli(self, lado: str, inicio: str | None) -> Dato | None:
+        cruza, n = self.cruce.get(inicio or "", (0, 0))
+        if not n:
+            return None
+        return Dato(round(100 * (cruza if inicio != lado else n - cruza) / n), n)
+
+
+def ajustar(registros: Iterable[Json]) -> Modelo:
+    """El modelo que sale de los registros de rutas.extraer. Los lee una vez y de uno en uno: pueden ser un generador."""
+    # En dos mitades: la pendiente del choque se ajusta en cada una con las fuerzas de la otra. Con las suyas saldría
+    # demasiado alta, porque la pelea ya cuenta en el oro de esa misma partida.
+    mitades = [[_Pares() for _ in range(N)] for _ in range(2)]
+    ritmo = _Pares()
+    dispersion = {nombre: _Dispersion() for nombre in (*LADOS, "ritmo")}
+    choques: list[list[tuple[str, list[int], int]]] = [[], []]
+    cruce = {lado: [0, 0] for lado in LADOS}
+    total = 0
+    for total, r in enumerate(registros, 1):
+        mitad = total % 2
+        campeones, oro = r["c"], [linea[ORO_10] for linea in r["oro"]]
+        for i, dif in enumerate(oro):
+            mitades[mitad][i].anotar(campeones[i], campeones[i + N], dif)
+        for lado, posiciones in LADOS.items():
+            dispersion[lado].anotar(sum(oro[i] for i in posiciones))
+        if (segundos := ventaja_de_ritmo(r)) is not None:
+            ritmo.anotar(campeones[JUNGLA], campeones[JUNGLA + N], segundos)
+            dispersion["ritmo"].anotar(segundos)
+        if pelea := primer_choque(r):
+            choques[mitad].append((pelea[0], campeones, pelea[1]))
+        for posiciones_jungla in r["pos"]:
+            if ruta := inicio_y_cruce(posiciones_jungla):
+                cruce[ruta[0]][0] += ruta[0] != ruta[1]
+                cruce[ruta[0]][1] += 1
+    puntos: list[tuple[float, int]] = []
+    for mitad in (0, 1):
+        fuerzas = [p.fuerzas()[0] for p in mitades[1 - mitad]]
+        for lado, c, gana_azul in choques[mitad]:
+            puntos.append((_oro_esperado(fuerzas, (*LADOS[lado], JUNGLA), c[:N], c[N:]), gana_azul))
+    de_oro = [_juntar(mitades[0][i], mitades[1][i]).fuerzas() for i in range(N)]
+    de_ritmo = ritmo.fuerzas()
+    return Modelo(
+        oro=[f for f, _ in de_oro],
+        ritmo=de_ritmo[0],
+        partidas_oro=[n for _, n in de_oro],
+        partidas_ritmo=de_ritmo[1],
+        dispersion={nombre: d.valor() for nombre, d in dispersion.items()},
+        pendiente=_pendiente(puntos),
+        cruce={lado: (veces, n) for lado, (veces, n) in cruce.items()},
+        partidas=total,
+    )
+
+
+# --- lo que pasó en una partida ------------------------------------------------------------
+def ventaja_de_ritmo(r: Json) -> int | None:
+    """Los segundos que el jungla azul llega antes a nivel 4 (negativo si llega después). None si alguno no llega o
+    pelea antes de LIMPIA_HASTA: entonces no mide lo rápido que limpia su campeón."""
+    if any(k[0] < LIMPIA_HASTA and k[4] & JUNGLAS for k in r["kills"]):
+        return None
+    azul, rojo = (niveles[NIVEL_4] for niveles in r["niveles"])
+    return None if azul is None or rojo is None else rojo - azul
+
+
+def primer_choque(r: Json) -> tuple[str, int] | None:
+    """(lado, 1 si mata el azul) de la primera kill con los dos junglas implicados. None si no la hay o no es en una
+    línea lateral."""
+    for segundo, x, y, victima, implicados in r["kills"]:
+        if CHOQUE[0] <= segundo <= CHOQUE[1] and implicados & JUNGLAS == JUNGLAS:
+            donde = an.linea_de_kill(x * ESCALA, y * ESCALA)
+            return (donde, int(victima >= N)) if donde in LADOS else None
+    return None
+
+
+def inicio_y_cruce(posiciones: Sequence[Sequence[int]]) -> tuple[str, str] | None:
+    """(lado por el que empieza un jungla, lado en el que está al 3:00), o None si no se sabe alguno."""
+    for minuto in (1, 2):
+        tipo, lado, _ = _zona(posiciones, minuto)
+        if tipo == "jungla":
+            break
+    else:
+        return None
+    tipo, despues, _ = _zona(posiciones, MINUTO_CRUCE)
+    return None if tipo == "base" else (LADO_DE_ZONA[lado], LADO_DE_ZONA[despues])
+
+
+def _zona(posiciones: Sequence[Sequence[int]], minuto: int) -> tuple[str, str, int]:
+    x, y = posiciones[MINUTOS_POSICION.index(minuto)]
+    return an.zona(x * ESCALA, y * ESCALA)
+
+
+# --- cuentas -------------------------------------------------------------------------------
+def _juntar(a: _Pares, b: _Pares) -> _Pares:
+    junto = _Pares()
+    for pares in (a, b):
+        for clave, (n, dif) in pares.suma.items():
+            junto.suma[clave][0] += n
+            junto.suma[clave][1] += dif
+    return junto
+
+
+def _oro_esperado(
+    fuerzas: Sequence[Mapping[int, float]], posiciones: Iterable[int], mios: Sequence[int], suyos: Sequence[int]
+) -> float:
+    return sum(fuerzas[i].get(mios[i], 0.0) - fuerzas[i].get(suyos[i], 0.0) for i in posiciones)
+
+
+def _pendiente(puntos: Sequence[tuple[float, int]]) -> float:
+    """La de una logística sin término fijo (con las mismas fuerzas, 50 %), por Newton. Nunca negativa: sin datos que
+    digan lo contrario, el choque queda en el 50 %."""
+    escala = math.sqrt(sum(x * x for x, _ in puntos) / len(puntos)) if puntos else 0.0
+    if not escala:
+        return 0.0
+    b = 0.0
+    for _ in range(20):
+        pendiente, curva = -b, 1.0  # el 1 frena el ajuste cuando hay pocos choques
+        for x, gana in puntos:
+            z = x / escala
+            p = _logistica(b * z)
+            pendiente += (gana - p) * z
+            curva += p * (1 - p) * z * z
+        b += pendiente / curva
+    return max(b, 0.0) / escala
+
+
+def _logistica(x: float) -> float:
+    return 1 / (1 + math.exp(-max(-30.0, min(30.0, x))))
+
+
+def _normal(x: float) -> float:
+    return (1 + math.erf(x / math.sqrt(2))) / 2
+
+
+def _dato(p: float, partidas: Iterable[int]) -> Dato:
+    return Dato(round(100 * p), min(partidas))

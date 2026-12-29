@@ -9,6 +9,7 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 ### Añadido
 
 - El recolector guarda los primeros minutos de cada partida de Master+: el oro de las cinco líneas, cuándo sube de nivel cada jungla, por dónde va y las kills. Todavía no se enseña: es la base para saber qué lado del mapa conviene. Se quedan 20 días, unos 240 MB.
+- El cálculo de los dos lados del mapa (`deepprep/lados.py`): con los diez campeones, qué línea irá por delante, qué jungla llega antes a nivel 4, quién gana la pelea si chocáis y dónde estará su jungla al 3:00. Todavía no se enseña. `herramientas/validar_lados.py` mide cuánto acierta con partidas que no ha visto.
 
 ## [2.3.0] - 2026-12-29
 
