@@ -179,6 +179,7 @@ module = [
     "deepprep.ddragon",
     "deepprep.demo",
     "deepprep.duelos",
+    "deepprep.firma",
     "deepprep.grabacion",
     "deepprep.inicio_windows",
     "deepprep.lados",

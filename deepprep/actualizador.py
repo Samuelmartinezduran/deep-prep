@@ -3,9 +3,10 @@
 - Instalar: la primera vez que se abre el .exe desde donde se haya descomprimido, se copia a
   %LOCALAPPDATA%\\Programs\\DeepPrep, deja un acceso directo en el escritorio y arranca desde ahí.
 - Actualizar: cada 6 horas mira la última versión publicada en GitHub. Si hay una nueva, la descarga,
-  comprueba su huella (sha256) y la instala cuando no estorba: sin partida, sin selección, sin grabación
-  y sin revisión pendiente. Sola espera a que la ventana esté cerrada; con «Actualizar ahora», en el aviso de la
-  versión nueva, se instala en el momento. Los datos del usuario están en otra carpeta y no se tocan.
+  comprueba que la ha firmado el autor (firma.py) y que ha llegado entera (sha256), y la instala cuando no estorba:
+  sin partida, sin selección, sin grabación y sin revisión pendiente. Sola espera a que la ventana esté cerrada; con
+  «Actualizar ahora», en el aviso de la versión nueva, se instala en el momento.
+  Los datos del usuario están en otra carpeta y no se tocan.
 - De Porofesor a Deep Prep: hasta la 1.0.2 la app se llamaba Porofesor. Esas versiones se actualizan desde
   su repositorio de descargas, donde va también la 2.0.0 (zip puente, ver herramientas/publicar.py), y piden
   instalarla en %LOCALAPPDATA%\\Programs\\Porofesor. La 2.0.0 se instala en la carpeta nueva, cambia los
@@ -20,16 +21,18 @@ import json
 import logging
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, config, inicio_windows
+from . import __version__, config, firma, inicio_windows
 from .sistema import SIN_VENTANA, crear_acceso_directo, pedir_a_la_copia_en_marcha
 from .tipos import EstadoVersion, Json, Resultado
 
@@ -58,6 +61,10 @@ ARRANQUE_RECIENTE_S = 10 * 60
 MIRANDO_S = 120
 # Lo que se dice cuando «Actualizar ahora» no puede: se puede volver a pulsar o dejar que se instale sola.
 OTRA_VEZ = " Vuelve a pulsar al acabar o se instalará sola."
+# Se escribe si una versión descargada no se pudo instalar. Sin esto, la que se vuelve a abrir la bajaría y se cerraría
+# para instalarla una y otra vez; así, sola no lo reintenta hasta pasado un día (el botón sí).
+FALLO = CARPETA_DESCARGA / "fallo.txt"
+TRAS_UN_FALLO_S = 24 * 3600
 # Notas de la versión que se acaba de descargar: la versión nueva las enseña una vez al abrirse.
 NOVEDADES = config.DATOS / "novedades.json"
 # Última versión cuyas novedades se han visto. Si no está, quien viene de una versión que no la guardaba.
@@ -193,28 +200,107 @@ def quitar_restos_de_porofesor(carpeta: str | Path | None = None) -> None:
         logger.exception("No se pudo quitar lo que dejó Porofesor (%s): %r", carpeta, e)
 
 
-def _quitar_sobrantes(origen: Path, destino: Path) -> int:
-    """Tras copiar la versión nueva encima, quita de destino/_internal lo que ella ya no trae. Devuelve cuántos archivos.
+def _al_lado(destino: Path) -> tuple[Path, Path]:
+    """(donde se prepara la versión nueva, donde se aparta la de antes): al lado, que en otro disco no se renombra."""
+    return destino.with_name(destino.name + ".nueva"), destino.with_name(destino.name + ".anterior")
 
-    Copiar encima no borra: quien venía de la 2.0.0 seguía con el panel web entero (pywebview) dentro. Solo se mira
-    _internal, que es del empaquetado y no tiene nada del usuario. Lo que no se pueda quitar se queda, que no estorba.
-    """
-    nuevo, instalado = origen / "_internal", destino / "_internal"
-    if not nuevo.is_dir() or not instalado.is_dir() or nuevo.resolve() == instalado.resolve():
-        return 0
-    quitados = 0
-    for ruta in sorted(instalado.rglob("*"), reverse=True):  # primero lo de dentro, luego su carpeta
-        if (nuevo / ruta.relative_to(instalado)).exists():
-            continue
+
+def _reintentar(hacer: Callable[[], None]) -> OSError | None:
+    """Lo intenta durante medio minuto: el antivirus o Windows pueden tener algo abierto. Devuelve el último error."""
+    error: OSError | None = None
+    for _intento in range(20):
         try:
-            if ruta.is_dir() and not ruta.is_symlink():
-                ruta.rmdir()
-            else:
-                ruta.unlink()
-                quitados += 1
+            hacer()
+            return None
         except OSError as e:
-            logger.warning("No se pudo quitar %s, de la versión anterior: %s", ruta, e)
-    return quitados
+            error = e
+            time.sleep(1.5)
+    return error
+
+
+def _copiar_al_disco(origen: str, destino: str) -> str:
+    """copy2, y hasta que no está escrito en el disco no vuelve: si se va la luz, no queda un archivo lleno de ceros."""
+    shutil.copy2(origen, destino)
+    os.chmod(destino, stat.S_IWRITE)  # uno de solo lectura no se podría abrir aquí ni borrar la próxima vez
+    with open(destino, "r+b") as f:
+        os.fsync(f.fileno())
+    return destino
+
+
+def _tamanos(carpeta: Path) -> dict[Path, int]:
+    return {f.relative_to(carpeta): f.stat().st_size for f in carpeta.rglob("*") if f.is_file()}
+
+
+def _preparar(origen: Path, instalada: Path, nueva: Path) -> None:
+    """La versión nueva entera en su carpeta aparte, con lo que hubiera en la instalada que no es del programa."""
+    if nueva.exists():
+        shutil.rmtree(nueva)
+    shutil.copytree(origen, nueva, ignore=shutil.ignore_patterns(EXE_VIEJO), copy_function=_copiar_al_disco)
+    if _tamanos(nueva) != {f: t for f, t in _tamanos(origen).items() if f.name != EXE_VIEJO}:
+        raise OSError(f"La copia en {nueva} no ha quedado igual")
+    _marcar_version(nueva)
+    # _internal es del empaquetado: lo que la nueva ya no trae sobra. Fuera de ahí puede haber algo de la persona.
+    for archivo in _tamanos(instalada) if instalada.exists() else ():
+        if archivo.parts[0] != "_internal" and archivo.name != EXE_VIEJO and not (nueva / archivo).exists():
+            (nueva / archivo).parent.mkdir(parents=True, exist_ok=True)
+            _copiar_al_disco(str(instalada / archivo), str(nueva / archivo))
+
+
+def _cambiar(origen: Path, destino: Path, nueva: Path, anterior: Path) -> None:
+    """Aparta la instalada y pone la nueva en su sitio. Si lo segundo falla, la instalada vuelve."""
+    if destino.exists():
+        if anterior == origen:  # han abierto a mano la apartada: no puede borrarse a sí misma
+            raise OSError(f"Ya hay una instalada en {destino}")
+        if _en_uso(destino):  # Windows sí deja renombrar la carpeta de un programa abierto, y se quedaría sin sus archivos
+            raise PermissionError(f"Aún corre algo desde {destino}")
+        if anterior.exists():
+            shutil.rmtree(anterior)
+        os.rename(destino, anterior)
+    try:
+        os.rename(nueva, destino)
+    except OSError:
+        if anterior.exists() and anterior != origen:
+            os.rename(anterior, destino)
+        raise
+
+
+def _poner(origen: Path, destino: Path) -> OSError | None:
+    """Instala en destino la versión que hay en origen, o la deja como estaba y devuelve por qué.
+
+    Primero se copia entera al lado y luego se cambian los nombres de las dos carpetas, que es un momento: en destino
+    nunca hay mezcla de versiones. La de antes se queda en «.anterior» hasta que la nueva arranca (_quitar_apartadas).
+    """
+    nueva, anterior = _al_lado(destino)
+    instalada = destino if destino.exists() else anterior  # se quedó apartada si se fue la luz entre los dos cambios
+    error = _reintentar(lambda: _preparar(origen, instalada, nueva)) or _reintentar(
+        lambda: _cambiar(origen, destino, nueva, anterior)
+    )
+    if error:
+        shutil.rmtree(nueva, ignore_errors=True)
+        if not destino.exists() and anterior.exists() and anterior != origen:  # tampoco se pudo volver atrás
+            _reintentar(lambda: os.rename(anterior, destino))
+    return error
+
+
+def _apuntar_fallo(error: OSError) -> None:
+    try:
+        FALLO.parent.mkdir(parents=True, exist_ok=True)
+        FALLO.write_text(f"{__version__}: {error!r}", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _fallo_hace_poco() -> bool:
+    try:
+        return time.time() - FALLO.stat().st_mtime < TRAS_UN_FALLO_S
+    except OSError:
+        return False
+
+
+def _quitar_apartadas() -> None:
+    """Lo que deja _poner al lado, cuando ya ha arrancado la versión instalada."""
+    for carpeta in _al_lado(CARPETA_PROGRAMA):
+        shutil.rmtree(carpeta, ignore_errors=True)
 
 
 def _pasar_de_porofesor(exe: Path, vieja: Path) -> None:
@@ -248,10 +334,13 @@ def instalar_si_hace_falta() -> bool:
         _abrir_la_instalada()
         return True
     _cerrar_la_instalada()
-    if CARPETA_PROGRAMA.exists():
-        shutil.rmtree(CARPETA_PROGRAMA, ignore_errors=True)
-    shutil.copytree(aqui, CARPETA_PROGRAMA, dirs_exist_ok=True, ignore=shutil.ignore_patterns(EXE_VIEJO))
-    _marcar_version(CARPETA_PROGRAMA)
+    error = _poner(aqui, CARPETA_PROGRAMA)
+    if error:
+        logger.error("No se pudo instalar la %s en %s: %r", __version__, CARPETA_PROGRAMA, error)
+        if not (CARPETA_PROGRAMA / EXE).is_file():
+            return False  # sin instalar también funciona: sigue desde donde se ha abierto
+        _abrir_la_instalada()
+        return True
     try:
         VISTA.parent.mkdir(parents=True, exist_ok=True)
         VISTA.write_text(__version__, encoding="utf-8")  # instalación nueva: no hay novedades que contar
@@ -282,7 +371,7 @@ def _cerrar_la_instalada(puerto: int | None = None) -> None:
 
 def terminar_actualizacion(pid: str | int, destino: str | Path, modo: str | None = None) -> bool:
     """Lo hace la versión nueva ("--actualizar PID DESTINO [--oculta|--mostrar]"): espera a que la vieja se cierre,
-    se copia encima y la abre. Sin modo (lo piden la 1.0.0 y la 1.0.1), se decide por el arranque del PC.
+    se pone en su sitio (_poner) y se abre. Sin modo (lo piden la 1.0.0 y la 1.0.1), se decide por el arranque del PC.
 
     Si la pide una Porofesor (1.0.x), DESTINO es su carpeta (...\\Programs\\Porofesor): la versión nueva se instala
     en la de Deep Prep, sin Porofesor.exe, pone los accesos directos nuevos y quita los viejos y el programa viejo."""
@@ -296,29 +385,13 @@ def terminar_actualizacion(pid: str | int, destino: str | Path, modo: str | None
     vieja: Path | None = None
     if destino.name.lower() == "porofesor" and destino.resolve() != CARPETA_PROGRAMA.resolve():
         vieja, destino = destino, CARPETA_PROGRAMA
-    # Se copia encima (sin borrar antes): si algo falla a medias, sigue habiendo una app que abrir.
-    copiada = False
-    error: OSError | None = None
-    for _intento in range(20):  # el antivirus o el propio Windows pueden tener algo abierto un momento
-        try:
-            shutil.copytree(origen, destino, dirs_exist_ok=True, ignore=shutil.ignore_patterns(EXE_VIEJO))
-            copiada = True
-            break
-        except OSError as e:
-            error = e
-            time.sleep(1.5)
-    if copiada:
-        _marcar_version(destino)
-        try:
-            quitados = _quitar_sobrantes(origen, destino)
-            if quitados:
-                logger.info("Quitados %d archivos que dejó la versión anterior", quitados)
-        except OSError as e:  # la limpieza nunca puede tumbar la actualización
-            logger.warning("No se pudo limpiar lo de la versión anterior: %r", e)
+    error = _poner(origen, destino)
+    if not error:
         if vieja:
             _pasar_de_porofesor(destino / EXE, vieja)
     else:
         logger.error("No se pudo instalar la %s en %s: %r. Se abre la que había.", __version__, destino, error)
+        _apuntar_fallo(error)
         if vieja:  # la Porofesor de antes sigue entera: se abre esa, que ya lo volverá a intentar
             destino = vieja
     if modo not in ("--oculta", "--mostrar"):
@@ -328,8 +401,9 @@ def terminar_actualizacion(pid: str | int, destino: str | Path, modo: str | None
         logger.error("No está %s: hay que volver a descargar la app", exe)
         return False
     subprocess.Popen([str(exe)] + (["--oculta"] if modo == "--oculta" else []), cwd=str(destino), creationflags=DESLIGADO)
-    logger.info("Versión %s instalada; se abre %s", __version__, "escondida" if modo == "--oculta" else "a la vista")
-    return copiada
+    if not error:
+        logger.info("Versión %s instalada; se abre %s", __version__, "escondida" if modo == "--oculta" else "a la vista")
+    return not error
 
 
 # --- actualizaciones ----------------------------------------------------------------------------------------
@@ -349,6 +423,8 @@ class Actualizador:
             # Restos de una actualización ya instalada.
             if not Path(sys.executable).resolve().is_relative_to(CARPETA_DESCARGA.resolve()):
                 shutil.rmtree(CARPETA_DESCARGA / "nueva", ignore_errors=True)
+            if Path(sys.executable).parent.resolve() == CARPETA_PROGRAMA.resolve():
+                threading.Thread(target=_quitar_apartadas, name="apartadas", daemon=True).start()
             # Lo de Porofesor que no se pudo quitar al pasar a Deep Prep (p. ej. aún corría algo desde ahí).
             if CARPETA_PROGRAMA_VIEJA.exists() or ESCRITORIO_VIEJO.exists() or inicio_windows.ACCESO_VIEJO.exists():
                 threading.Thread(target=quitar_restos_de_porofesor, name="restos", daemon=True).start()
@@ -384,6 +460,7 @@ class Actualizador:
                     return
             except Exception as e:  # noqa: BLE001  sin red o GitHub caído: se reintenta más tarde
                 self.estado["error"] = str(e)[:200]
+                logger.warning("No se pudo actualizar: %s", e)
             time.sleep(60)
 
     def comprobar(self) -> bool:
@@ -398,7 +475,12 @@ class Actualizador:
         zip_nombre = next((n for n in activos if n.endswith(".zip")), None)
         if not zip_nombre or f"{zip_nombre}.sha256" not in activos:
             raise RuntimeError(f"La versión {nueva} no trae el zip con su huella")
+        if f"{zip_nombre}.firma" not in activos:
+            raise RuntimeError(f"La versión {nueva} no está firmada; no se instala")
         huella = _get(activos[f"{zip_nombre}.sha256"], binario=True).decode().split()[0].lower()
+        # La firma es de la huella y del número de versión: se mira antes de bajar el zip, que son 70 MB.
+        if not firma.firma_valida(nueva, huella, _get(activos[f"{zip_nombre}.firma"], binario=True).decode("ascii", "replace")):
+            raise RuntimeError(f"La firma de la versión {nueva} no es del autor; no se instala")
         CARPETA_DESCARGA.mkdir(parents=True, exist_ok=True)
         zip_ruta = CARPETA_DESCARGA / zip_nombre
         datos = _get(activos[zip_nombre], binario=True)
@@ -468,7 +550,7 @@ class Actualizador:
         app = self.app
         visible = getattr(app, "ventana_visible", None)
         mirando = visible() if visible else time.time() - getattr(app, "ultima_consulta", 0) < MIRANDO_S
-        return not self.que_estorba() and not mirando
+        return not self.que_estorba() and not mirando and not _fallo_hace_poco()
 
     def actualizar_ahora(self) -> Resultado:
         """El botón «Actualizar ahora»: con la versión nueva ya descargada y sin nada que estorbe, se instala ya, con la

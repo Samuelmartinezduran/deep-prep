@@ -100,7 +100,7 @@ class Main(unittest.TestCase):
         self.llamadas.pasar_comprobaciones.return_value = []
         self.llamadas.empaquetar.side_effect = lambda salida: salida / "dist" / "DeepPrep"
         self.llamadas.comprimir.side_effect = lambda v, puente=False, dist=None, carpeta=None: carpeta / f"DeepPrep-{v}.zip"
-        for nombre in ("pasar_comprobaciones", "poner_version", "empaquetar", "comprimir", "publicar", "token"):
+        for nombre in ("pasar_comprobaciones", "poner_version", "empaquetar", "comprimir", "publicar", "token", "firmar"):
             parche = mock.patch.object(self.publicar, nombre, getattr(self.llamadas, nombre))
             parche.start()
             self.addCleanup(parche.stop)
@@ -119,6 +119,14 @@ class Main(unittest.TestCase):
         self.llamadas.poner_version.assert_not_called()
         self.llamadas.publicar.assert_not_called()
         self.llamadas.token.assert_not_called()
+        self.llamadas.firmar.firmar_zip.assert_not_called()
+
+    def test_sin_la_clave_de_firma_no_se_empieza(self):
+        self.llamadas.firmar.comprobar_clave.side_effect = SystemExit("no está la clave")
+        with self.assertRaises(SystemExit):
+            self.main("2.0.1", "Notas")
+        self.llamadas.pasar_comprobaciones.assert_not_called()
+        self.llamadas.publicar.assert_not_called()
 
     def test_solo_construir_con_otra_version_no_hace_nada(self):
         with self.assertRaises(SystemExit):
@@ -142,6 +150,9 @@ class Main(unittest.TestCase):
         self.llamadas.empaquetar.assert_called_once_with(emp)
         zip_ruta, zip_puente = emp / "DeepPrep-2.0.1.zip", emp / "puente" / "DeepPrep-2.0.1.zip"
         self.assertEqual(
+            self.llamadas.firmar.firmar_zip.call_args_list, [mock.call("2.0.1", zip_ruta), mock.call("2.0.1", zip_puente)]
+        )
+        self.assertEqual(
             self.llamadas.publicar.call_args_list,
             [mock.call("2.0.1", "Notas", zip_ruta), mock.call("2.0.1", "Notas", zip_puente, self.publicar.REPO_PUENTE)],
         )
@@ -153,8 +164,24 @@ class Main(unittest.TestCase):
         self.llamadas.publicar.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
+class Subir(unittest.TestCase):
+    def test_en_borrador_hasta_que_esta_todo(self):
+        publicar = cargar_publicar()
+        pedidos = []
+
+        def github(metodo, url, datos=None, tipo="", tok=None):
+            pedidos.append((metodo, url.split("name=")[-1], datos))
+            return {"upload_url": "https://subir{?name}", "url": "https://version", "html_url": "https://web"}
+
+        with tempfile.TemporaryDirectory() as d:
+            zip_ruta = Path(d) / "a.zip"
+            for sufijo in ("", ".sha256", ".firma"):
+                Path(f"{zip_ruta}{sufijo}").write_bytes(b"x")
+            with mock.patch.multiple(publicar, github=github, token=lambda: "de mentira"), sin_salida():
+                publicar.publicar("2.0.1", "Notas", zip_ruta)
+        self.assertTrue(pedidos[0][2]["draft"])
+        self.assertEqual([p[1] for p in pedidos[1:4]], ["a.zip", "a.zip.sha256", "a.zip.firma"])
+        self.assertEqual(pedidos[4], ("PATCH", "https://version", {"draft": False, "make_latest": "true"}))
 
 
 class RecorteDeQt(unittest.TestCase):
@@ -236,3 +263,7 @@ class RecorteDeQt(unittest.TestCase):
             self.skipTest("PySide6-Addons no está instalado aquí")
         self.assertIn("Qt6Multimedia.dll", complementos)
         self.assertNotIn("Qt6Core.dll", complementos)
+
+
+if __name__ == "__main__":
+    unittest.main()

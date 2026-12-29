@@ -17,8 +17,13 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - La pestaña Campeones: tu pool con todos los rivales de cada campeón, sin esperar a la selección. De cada rival, cuánto se le gana en Master+, el oro de más al 10, cómo te va a ti y cuántas veces te ha tocado; al pulsarlo sale el duelo entero. Los duelos se cuentan solos una vez al día, cuando no estás en partida.
 - Filtros en Revisiones por resultado, posición, cola y campeón. Valen para la lista y para el mapa de muertes.
 
+### Seguridad
+
+- Las actualizaciones van firmadas. La app solo instala una versión si la ha firmado el autor con una clave que no está en GitHub, y la firma incluye el número de versión, así que tampoco vale un zip viejo publicado como nuevo. Hasta ahora solo comprobaba que la descarga llegara entera. El aviso de Windows la primera vez que se abre sigue saliendo: eso lo quita una firma de pago.
+
 ### Cambiado
 
+- Instalar una versión ya no copia los archivos encima de la anterior: se prepara entera en una carpeta aparte y se cambia una por otra. Si algo falla, vuelve la que había, y no lo reintenta sola hasta el día siguiente.
 - El overlay es 60 píxeles más alto, para que quepan las seis tarjetas del jungla rival junto a la tabla.
 
 ## [2.3.0] - 2026-12-29

@@ -1,8 +1,10 @@
 """Pruebas del actualizador (sin red: GitHub de mentira)."""
 
+import base64
 import hashlib
 import io
 import json
+import os
 import tempfile
 import threading
 import time
@@ -14,7 +16,11 @@ from typing import Any
 from unittest import mock
 
 from deepprep import actualizador as act
+from deepprep import firma
+from herramientas import firmar
 from tests import registro_de
+
+SEMILLA = bytes(range(32))  # clave de mentira: la de verdad no está en el repositorio
 
 
 def zip_con_exe():
@@ -46,6 +52,13 @@ class Actualizador(unittest.TestCase):
         self.parche_notas.start()
         self.parche_vista = mock.patch.object(act, "VISTA", Path(self.tmp.name) / "version_vista.txt")
         self.parche_vista.start()
+        for nombre, valor in (
+            (act, {"FALLO": Path(self.tmp.name) / "fallo.txt"}),
+            (firma, {"CLAVES": (firmar.publica(SEMILLA).hex(),)}),
+        ):
+            parche = mock.patch.multiple(nombre, **valor)
+            parche.start()
+            self.addCleanup(parche.stop)
 
     def tearDown(self):
         self.parche_vista.stop()
@@ -53,7 +66,8 @@ class Actualizador(unittest.TestCase):
         self.parche.stop()
         self.tmp.cleanup()
 
-    def github(self, tag, datos, huella=None):
+    def github(self, tag, datos, huella=None, semilla=SEMILLA, firmada=None):
+        """firmada: la versión que dice la firma, si no es la publicada. semilla None: sin archivo de firma."""
         huella = huella or hashlib.sha256(datos).hexdigest()
         rel = {
             "tag_name": tag,
@@ -63,6 +77,9 @@ class Actualizador(unittest.TestCase):
             ],
         }
         respuestas = {"zip": datos, "sha": f"{huella}  DeepPrep-9.9.9.zip\n".encode()}
+        if semilla:
+            rel["assets"].append({"name": "DeepPrep-9.9.9.zip.firma", "browser_download_url": "firma"})
+            respuestas["firma"] = base64.b64encode(firmar.firmar(semilla, firma.mensaje_de(firmada or tag, huella)))
         return lambda url, binario=False: respuestas[url] if binario else rel
 
     def test_versiones(self):
@@ -85,6 +102,43 @@ class Actualizador(unittest.TestCase):
         ):
             a.comprobar()
         self.assertFalse(a.estado["lista"])
+
+    def test_sin_firma_buena_no_se_instala(self):
+        casos: dict[str, tuple[dict[str, Any], str]] = {
+            "sin firma": ({"semilla": None}, "no está firmada"),
+            "con otra clave": ({"semilla": b"x" * 32}, "no es del autor"),
+            "un zip viejo como si fuera nuevo": ({"firmada": "2.0.0"}, "no es del autor"),
+        }
+        for caso, (cambio, motivo) in casos.items():
+            a = act.Actualizador(AppFalsa())
+            get = mock.Mock(side_effect=self.github("v9.9.9", zip_con_exe(), **cambio))
+            with self.subTest(caso), mock.patch.object(act, "_get", get):
+                with self.assertRaisesRegex(RuntimeError, motivo):
+                    a.comprobar()
+                self.assertNotIn("zip", [c.args[0] for c in get.call_args_list])  # ni se baja
+                self.assertFalse(a.estado["lista"])
+                self.assertFalse(a.aplicar())
+
+    def test_un_zip_cambiado_no_se_instala(self):
+        """La firma y la huella son las buenas, pero el zip es otro."""
+        bueno = self.github("v9.9.9", zip_con_exe())
+        a = act.Actualizador(AppFalsa())
+        with (
+            mock.patch.object(act, "_get", lambda url, binario=False: b"otro zip" if url == "zip" else bueno(url, binario)),
+            self.assertRaisesRegex(RuntimeError, "no coincide"),
+        ):
+            a.comprobar()
+        self.assertFalse(a.estado["lista"])
+
+    def test_tras_un_fallo_espera_un_dia_salvo_con_el_boton(self):
+        a = self.lista(AppFalsa())
+        act._apuntar_fallo(OSError("en uso"))
+        self.assertFalse(a.puede_instalar())
+        with mock.patch.object(act.threading, "Timer"):
+            self.assertTrue(a.actualizar_ahora()["ok"])
+        hace_dos_dias = time.time() - 2 * 86400
+        os.utime(act.FALLO, (hace_dos_dias, hace_dos_dias))
+        self.assertTrue(a.puede_instalar())
 
     def test_misma_version_no_hace_nada(self):
         a = act.Actualizador(AppFalsa())
