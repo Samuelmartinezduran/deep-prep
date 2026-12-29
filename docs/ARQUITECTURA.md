@@ -90,7 +90,7 @@ Lo que corre en cada momento:
 El código va por capas, de más estable a más pegado a Windows:
 
 - **Composición.** `app.py`: `App` recibe sus piezas ya hechas (configuración, caché, datos de campeones, cliente de Riot, cliente del LoL, base de duelos, grabador) y las conecta. `crear_app()` crea las de verdad y las pruebas pasan falsos. Hasta el commit `ed193af` `App` tenía unas 1 000 líneas; ahora delega en `Cuentas`, `Partidas`, `Comparador`, `Ajustes`, `Revisor`, `Sesiones`, `Vigia` y `Seleccion`.
-- **Lógica pura**, sin red ni disco: `analisis.py`, `duelos.py`, `revision.py`. Es donde está el valor del producto y donde más se prueba.
+- **Lógica pura**, sin red ni disco: `analisis.py`, `duelos.py`, `revision.py`, `lados.py`, `progreso.py`. Es donde está el valor del producto y donde más se prueba.
 - **Datos:** `riot.py`, `lcu.py`, `ddragon.py`, `almacen.py`, `cache.py`, `base_duelos.py`, `config.py`.
 - **Windows:** `overlay.py`, `grabacion.py`, `grabaciones.py`, `clips.py`, `sistema.py`, `inicio_windows.py`, `actualizador.py`.
 - **Interfaz:** `deepprep/nativa/`: `vistas.py` (lo que se escribe en pantalla, Python puro), `oro.py` (el gráfico de oro), `puente.py`, `ventanas.py`, `marco.py` (la barra de la ventana) y `qml/`; sus imágenes, en `deepprep/recursos/`. Y `servidor.py`, el canal de control.
@@ -290,6 +290,12 @@ Ahora la pestaña Grabaciones y la revisión abren un reproductor de la app (`Re
 El tope va de 5 GB en adelante (`config.normalizar` pasa el 0 de antes al de fábrica). Al pasarlo, `grabacion.limpiar` borra primero el vídeo entero de las más viejas y deja su revisión y sus clips, que ocupan unos megas y siguen sirviendo en Revisiones; carpetas enteras solo si no basta. El orden sale del nombre de la carpeta, porque su fecha cambia al borrar algo dentro.
 
 **Alternativas:** juntar los trozos en un solo archivo al acabar la partida (con ffmpeg, sin recodificar) y abrirlo con el reproductor de Windows: el doble de disco mientras se copia, y desde fuera no se puede saltar a una muerte. O el reproductor de Qt con su FFmpeg: unos 20 MB más en el paquete, cuando Media Foundation ya lee los MKV en H.264 que graba la app. **Coste:** un trozo recién cargado y en pausa se queda en negro con Media Foundation, así que el reproductor lo reproduce un instante y lo para (`unFotograma`); y el paquete lleva PySide6-Addons solo por Qt Multimedia (`publicar.quitar_complementos` quita el resto).
+
+### 4.15 Un patrón solo sale si se sostiene
+
+Con cien partidas y diez medidas siempre hay alguna que parece un error que se repite. `progreso.py` compara cada partida con tu rival de posición de esa misma partida (mismo nivel, duración y versión) y solo da algo por repetido si la media está a más de 3 errores típicos de cero y va en el mismo sentido en las partidas antiguas, en las recientes, en las ganadas y en las perdidas. Esto último aparta lo que es consecuencia del resultado: quien pierde muere más. Las posiciones no se mezclan nunca. Lo que no pasa se dice, en vez de callarlo.
+
+Se calcula al abrir la pestaña con las partidas que ya están en `cache.db`, sin pedir nada a Riot (unos 20 ms con 650). El objetivo que eliges se guarda en el clave/valor de esa misma base. Todo esto se ve solo en Revisiones, nunca en el overlay ni en el panel de la partida.
 
 ## 5. Calidad
 

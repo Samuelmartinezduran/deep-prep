@@ -37,6 +37,8 @@ Una ventana aparte, encima del juego, que deja pasar los clics y no coge el foco
 
 Graba cada partida en la Grieta y, cuando Riot la publica, la revisa: la diferencia de oro entre los equipos minuto a minuto, con los objetivos y tus muertes encima; dónde estabais tú y el jungla rival en cada uno de los 8 primeros minutos; cada muerte con su miniatura, quién la causó, dónde y si costó un objetivo; oro, CS y experiencia contra tu rival al 10 y al 15; qué acertó y qué falló el panel; los LP ganados o perdidos, y un clip de cada muerte (20 s antes y 4 s después) recortado de la grabación. La partida entera se ve en el reproductor de la app, en el reloj de la partida, con tus muertes y los objetivos marcados en la barra de tiempo; desde la revisión, cada muerte se abre 15 s antes. La pestaña Grabaciones dice cuánto ocupan frente al tope, y al pasarlo las más viejas pierden el vídeo entero pero conservan su revisión y sus clips. Con las revisiones salen tus tendencias de la temporada (por hora, por duración y después de ganar o de perder) y un mapa de dónde mueres, con las muertes de la partida que estás viendo en violeta.
 
+Tu progreso compara cada clasificatoria con tu rival de posición y enseña solo lo que se sostiene: lo que pasa en las partidas antiguas y en las recientes, ganando y perdiendo. De lo que tengas en contra eliges un objetivo, uno cada vez, y la app cuenta en cuántas partidas lo cumples.
+
 ![La revisión de una derrota: la diferencia de oro minuto a minuto, el mapa de los primeros minutos frente al jungla rival y las muertes con su miniatura](docs/img/revision.png)
 
 ## Pruébalo en un minuto
@@ -116,6 +118,7 @@ deep-prep/
 │   ├── analisis.py        perfiles del jungla rival y de tu rival de línea, posiciones e historial (lógica pura)
 │   ├── duelos.py          duelos de Master+ (lógica pura)
 │   ├── revision.py        revisión de la partida (lógica pura)
+│   ├── progreso.py        qué se repite en tus partidas y tu objetivo (lógica pura)
 │   ├── riot.py, lcu.py    API de Riot con su limitador y cliente del LoL
 │   ├── cache.py, ...      SQLite, configuración, Data Dragon
 │   ├── overlay.py, grabacion.py, clips.py   Windows: overlay, grabación y recortes

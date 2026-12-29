@@ -407,6 +407,9 @@ class App:
     def revisiones(self) -> Json:
         return self.revisor.lista()
 
+    def poner_objetivo(self, pos: str, id_: str) -> Resultado:
+        return self.revisor.poner_objetivo(pos, id_)
+
     def revision(self, id_: str) -> Revision | None:
         """La revisión de una partida y, en video, el nombre de su grabación si aún tiene el vídeo entero."""
         rev = self.revisor.una(id_)

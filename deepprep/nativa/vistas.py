@@ -948,6 +948,80 @@ def mapa_muertes(lista: Sequence[Mapping[str, Any]]) -> Json | None:
     }
 
 
+def _cifra(x: float, f: Mapping[str, Any]) -> str:
+    return f"{x:.{f['decimales']}f}".replace(".", ",")
+
+
+def _fila_progreso(f: Mapping[str, Any]) -> Json:
+    tope = max((abs(x) for x in f["bloques"]), default=0) or 1
+    return {
+        "id": f["id"],
+        "nombre": f["nombre"],
+        "tu": _cifra(f["tu"], f) + f["unidad"],
+        "rival": _cifra(f["rival"], f) + f["unidad"],
+        "tono": {"favor": "bien", "contra": "mal"}.get(f["estado"], ""),
+        "bloques": [round(x / tope, 3) for x in f["bloques"]],
+        "tip": f"{f['n']} partidas, de las más antiguas a las últimas",
+        "cambio": {"mejor": "Mejorando", "peor": "Empeorando"}.get(f["cambio"], "Sin cambio claro"),
+        "tono_cambio": {"mejor": "bien", "peor": "mal"}.get(f["cambio"], ""),
+    }
+
+
+def _objetivo(o: Mapping[str, Any] | None) -> Json | None:
+    if not o:
+        return None
+    meta = _cifra(o["meta"], o) + o["unidad"]
+    antes = f"Antes de ponértelo, {o['antes_v']} de {separar_miles(o['antes_n'])}." if o["antes_n"] else ""
+    return {
+        "id": o["id"],
+        "de": o["pos"],
+        "titulo": f"{o['nombre']}: {meta} o {'menos' if o['menos'] else 'más'}",
+        "pos": ROL_TXT.get(o["pos"], ""),
+        "partidas": list(o["partidas"]),
+        "conseguido": bool(o["conseguido"]),
+        "texto": (f"Lo cumples en {o['v']} de {o['n']}. " if o["n"] else "Empieza a contar en tu próxima partida. ") + antes,
+    }
+
+
+def progreso(p: Mapping[str, Any] | None) -> Json | None:
+    """Tu progreso por posición: lo que se repite en contra y a favor, lo que no se sostiene y tu objetivo."""
+    if not p:
+        return None
+    posiciones = []
+    for x in p["posiciones"]:
+        grupos = {e: [_fila_progreso(f) for f in x["filas"] if f["estado"] == e] for e in ("contra", "favor")}
+        nada = [f["nombre"].lower() for f in x["filas"] if not f["estado"]]
+        o = x["objetivos"]
+        posiciones.append(
+            {
+                "id": x["pos"],
+                "txt": ROL_TXT.get(x["pos"], x["pos"]),
+                "sub": f"{separar_miles(x['n'])} clasificatorias de la temporada, cada una frente a tu rival de posición",
+                "grupos": [
+                    {"titulo": t, "id": e, "filas": grupos[e]}
+                    for e, t in (("contra", "Se repite en tu contra"), ("favor", "Se repite a tu favor"))
+                    if grupos[e]
+                ],
+                "nada": f"Sin diferencia que se sostenga: {', '.join(nada)}." if nada else "",
+                "objetivos": (
+                    f"{o['vistas']} de tus {o['n']} muertes revisadas fueron justo antes de un objetivo rival. "
+                    + (
+                        f"Son más de las que tocarían por azar (unas {round(o['azar'])}): se repite."
+                        if o["sostiene"]
+                        else f"Por azar tocarían unas {round(o['azar'])}, así que no es un patrón."
+                    )
+                    if o
+                    else ""
+                ),
+            }
+        )
+    return {
+        "posiciones": posiciones,
+        "falta": "" if posiciones else f"Sale con {p['minimo']} clasificatorias en la misma posición. Llevas {p['mas']}.",
+        "objetivo": _objetivo(p["objetivo"]),
+    }
+
+
 def revisiones(datos: Mapping[str, Any], ahora: datetime | None = None) -> Json:
     lista = datos.get("lista") or []
     v = sum(1 for x in lista if x["gana"])
@@ -974,6 +1048,7 @@ def revisiones(datos: Mapping[str, Any], ahora: datetime | None = None) -> Json:
             else None
         ),
         "muertes": mapa_muertes(datos.get("muertes") or []),
+        "progreso": progreso(datos.get("progreso")),
     }
 
 

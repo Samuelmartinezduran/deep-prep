@@ -13,6 +13,7 @@ from typing import Any
 from . import analisis as an
 from . import clips, rutas
 from . import duelos as du
+from . import progreso as pr
 from . import revision as rv
 from .base_duelos import BaseDuelos
 from .cache import Cache
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 # Revisiones que se guardan en el índice (las más recientes).
 MAX_REVISIONES = 100
+CLAVE_OBJETIVO = "objetivo"  # en la caché: el que te has puesto (progreso.nuevo_objetivo)
 CLAVES_INDICE = ("id", "fecha", "cola", "duracion", "gana", "campeon", "campeon_id", "kda", "icono")
 
 
@@ -333,17 +335,31 @@ class Revisor:
             return None
 
     def lista(self) -> Json:
-        """Tus revisiones guardadas, las tendencias de la temporada y el mapa de tus muertes."""
+        """Tus revisiones guardadas, las tendencias de la temporada, el mapa de tus muertes y tu progreso."""
 
         def hora(ms: int) -> int:
             return datetime.datetime.fromtimestamp(ms / 1000).hour
 
         lista = self.cache.kv_get("revisiones") or []
+        revisiones = [self.una(f["id"]) for f in lista]
         return {
             "lista": lista,
             "tendencias": rv.tendencias(self.partidas.todas_mis_partidas(), set(self.cuentas), self.datos.nombre, hora),
-            "muertes": rv.mapa_muertes(self.una(f["id"]) for f in lista),
+            "muertes": rv.mapa_muertes(revisiones),
+            "progreso": self._progreso(revisiones),
         }
+
+    def _progreso(self, revisiones: list[Revision | None]) -> Json:
+        objetivo = self.cache.kv_get(CLAVE_OBJETIVO)
+        return pr.calcular(self.partidas.todas_mis_partidas(), set(self.cuentas), revisiones, objetivo)
+
+    def poner_objetivo(self, pos: str, id_: str) -> Resultado:
+        """Tu objetivo pasa a ser esa medida en esa posición (solo hay uno: sustituye al que hubiera). Sin id_, se quita."""
+        nuevo = pr.nuevo_objetivo(self._progreso([]), pos, id_, int(time.time() * 1000)) if id_ else None
+        if id_ and not nuevo:
+            return {"ok": False, "error": "Eso ya no sale en contra en tus partidas."}
+        self.cache.kv_set(CLAVE_OBJETIVO, nuevo)
+        return {"ok": True}
 
     def una(self, id_: str) -> Revision | None:
         rev: Revision | None = self.cache.kv_get(f"revision:{id_}")
