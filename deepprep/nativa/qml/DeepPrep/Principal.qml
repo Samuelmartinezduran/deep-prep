@@ -13,6 +13,7 @@ Window {
     readonly property var comun: puente.comun
     readonly property var titulos: ({
             "partida": "Partida",
+            "campeones": "Campeones",
             "revisiones": "Revisiones",
             "grabaciones": "Grabaciones",
             "ajustes": "Ajustes"
@@ -134,6 +135,10 @@ Window {
             VistaPartida {
                 anchors.fill: parent
                 visible: ventana.vista === "partida"
+            }
+            Campeones {
+                anchors.fill: parent
+                visible: ventana.vista === "campeones"
             }
             Revisiones {
                 id: pestanaRevisiones

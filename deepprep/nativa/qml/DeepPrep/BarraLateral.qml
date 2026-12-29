@@ -64,6 +64,10 @@ Rectangle {
                     t: "Partida"
                 },
                 {
+                    v: "campeones",
+                    t: "Campeones"
+                },
+                {
                     v: "revisiones",
                     t: "Revisiones"
                 },

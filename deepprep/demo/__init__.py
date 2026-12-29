@@ -15,6 +15,7 @@ Los datos de ejemplo van en esta carpeta, en JSON, y no son de nadie: todos los 
   comparación con tu referencia, y trae los primeros minutos de esa partida (rutas.extraer) y tus tendencias de la
   temporada (inventadas).
 - Tu progreso sale de partidas inventadas (partidas_de_ejemplo) con el mismo cálculo que el de verdad.
+- Los duelos de la pestaña Campeones están inventados (_ficha_de_ejemplo); el pool es el de seleccion.json.
 - ajustes.json: la configuración con la que empieza (cuentas, reglas, notas y referencias) y las partidas guardadas
   de cada jugador de referencia.
 - campeones.json: nombre y clave de cada campeón en Data Dragon, para no pedirlos a la red.
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import analisis as an
+from .. import campeones as cp
 from .. import config
 from .. import progreso as pr
 from .. import revision as rv
@@ -177,6 +179,10 @@ def partidas_de_ejemplo(ahora: float, n: int) -> list[Partida]:
 
 
 YO_DEMO = "yo"
+RIVALES_DEMO = (
+    *("Talon", "Viego", "Lee Sin", "Graves", "Kha'Zix", "Hecarim", "Nocturne", "Jarvan IV", "Vi", "Zac", "Sejuani", "Ekko"),
+    *("Elise", "Nidalee", "Kindred", "Lillia", "Maestro Yi", "Warwick", "Amumu", "Shaco", "Rengar", "Udyr", "Diana", "Gwen"),
+)
 
 
 class AppDemo:
@@ -366,7 +372,7 @@ class AppDemo:
 
     def revisiones(self) -> Json:
         revisiones = sorted(self._revisiones.values(), key=lambda r: r["fecha"], reverse=True)
-        lista = [dict({k: r[k] for k in CLAVES_INDICE}, lp=(r.get("lp") or {}).get("cambio")) for r in revisiones]
+        lista = [dict({k: r[k] for k in CLAVES_INDICE}, lp=(r.get("lp") or {}).get("cambio"), pos=r["pos"]) for r in revisiones]
         return {
             "lista": lista,
             "tendencias": self._tendencias,
@@ -376,6 +382,67 @@ class AppDemo:
 
     def _progreso(self) -> Json:
         return pr.calcular(self._partidas, {YO_DEMO}, [], self._objetivo)
+
+    def campeones(self) -> Json:
+        return {
+            "pool": [
+                {"campeon": f["campeon"], "pos": "JUNGLE", "n": f["yo_n"], "v": f["yo_v"], **self._campeon(f["campeon"])}
+                for f in sorted(self._seleccion["pool"]["filas"], key=lambda f: -f["yo_n"])
+            ]
+        }
+
+    def _campeon(self, c: int) -> Json:
+        return {"nombre": self.datos.nombre(c), "icono": self.datos.icono(c)}
+
+    def campeon(self, a: int, pos: str) -> Json:
+        """Los rivales de ese campeón, inventados: siempre los mismos, porque el azar va con semilla."""
+        mio = next((f for f in self.campeones()["pool"] if f["campeon"] == a), {"n": 0, "v": 0})
+        azar = random.Random(a)
+        contados: dict[int, list[int]] = {}
+        contra: dict[int, list[int]] = {}
+        tocan: dict[int, int] = {}
+        quedan, ganadas = mio["n"], mio["v"]
+        for i, nombre in enumerate(RIVALES_DEMO):
+            b = self._por_nombre[nombre]
+            if b == a:
+                continue
+            n = azar.randint(300, 4000)
+            contados[b] = [n, round(n * azar.gauss(0.5, 0.025)), round(n * azar.gauss(0, 220)), n]
+            tocan[b] = max(1, 14 - i)
+            yo_n = min(quedan, azar.randint(0, 6))
+            if yo_n:
+                yo_v = max(0, min(ganadas, yo_n, azar.randint(0, yo_n)))
+                contra[b] = [yo_n, yo_v]
+                quedan, ganadas = quedan - yo_n, ganadas - yo_v
+        talon = self._seleccion["duelo"]
+        if a == self._por_nombre[talon["a"]]:  # el duelo de ejemplo tiene que decir lo mismo aquí
+            contados[self._por_nombre[talon["b"]]] = [talon["n"], 101, -40 * talon["n"], talon["n"]]
+        rivales = [dict(f, **self._campeon(f["campeon"])) for f in cp.filas(contados, contra, tocan)]
+        return {
+            "campeon": a,
+            "pos": pos,
+            **self._campeon(a),
+            "n": mio["n"],
+            "v": mio["v"],
+            "contado": True,
+            "master_n": sum(x[0] for x in contados.values()),
+            "master_v": sum(x[1] for x in contados.values()),
+            "rivales": rivales,
+        }
+
+    def duelo_de(self, a: int, pos: str, b: int) -> Json | None:
+        """El duelo de ejemplo con los nombres de los que elijas: enseña cómo se ve, no cómo es ese duelo."""
+        ejemplo = self._seleccion["duelo"]
+        fila = next((f for f in self.campeon(a, pos)["rivales"] if f["campeon"] == b), None)
+        if not fila:
+            return None
+        yo, rival = self._campeon(a), self._campeon(b)
+        datos = [
+            {k: v.replace(ejemplo["a"], yo["nombre"]).replace(ejemplo["b"], rival["nombre"]) for k, v in x.items()}
+            for x in ejemplo["datos"]
+        ]
+        nombres = {"a": yo["nombre"], "b": rival["nombre"], "icono_a": yo["icono"], "icono_b": rival["icono"]}
+        return dict(ejemplo, n=fila["n"], wr=fila["wr"], datos=datos, **nombres)
 
     def poner_objetivo(self, pos: str, id_: str) -> Resultado:
         self._objetivo = pr.nuevo_objetivo(self._progreso(), pos, id_, int(time.time() * 1000)) if id_ else None

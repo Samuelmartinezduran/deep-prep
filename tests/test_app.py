@@ -607,7 +607,9 @@ class RevisionYAjustes(unittest.TestCase):
         app, _, lol = montar()
         viejo = int((time.time() - 200 * 86400) * 1000)
         for id_, puuids in (("EUW1_MIA", ["puuid-yo", "otro"]), ("EUW1_AJENA", ["otro"])):
-            app.cache.guardar_partida({"id": id_, "creacion": viejo, "cola": 420, "jug": [{"puuid": p} for p in puuids]})
+            app.cache.guardar_partida(
+                {"id": id_, "creacion": viejo, "cola": 420, "jug": [{"puuid": p, "pos": ""} for p in puuids]}
+            )
         lol.fase = "ChampSelect"
         app.vigia.paso()
         app._fondo()

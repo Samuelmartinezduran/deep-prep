@@ -343,7 +343,8 @@ class Revisor:
         lista = self.cache.kv_get("revisiones") or []
         revisiones = [self.una(f["id"]) for f in lista]
         return {
-            "lista": lista,
+            # El índice no guarda la posición: se saca de cada revisión, para poder filtrar.
+            "lista": [dict(f, pos=(r or {}).get("pos", "")) for f, r in zip(lista, revisiones, strict=True)],
             "tendencias": rv.tendencias(self.partidas.todas_mis_partidas(), set(self.cuentas), self.datos.nombre, hora),
             "muertes": rv.mapa_muertes(revisiones),
             "progreso": self._progreso(revisiones),

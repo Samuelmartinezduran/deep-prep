@@ -169,6 +169,7 @@ module = [
     "deepprep.base_duelos",
     "deepprep.cache",
     "deepprep.calculadora",
+    "deepprep.campeones",
     "deepprep.clips",
     "deepprep.comparador",
     "deepprep.config",
