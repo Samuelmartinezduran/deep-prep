@@ -98,6 +98,19 @@ class Recogida(unittest.TestCase):
         self.assertEqual(self.base.niveles(), {YI: "CHALLENGER", "puuid-master": "MASTER"})
         self.assertEqual(self.base.resumen(), {"partidas": 1, "miradas": 2})
 
+    def test_guarda_los_primeros_minutos_de_las_de_master(self):
+        self.r._vuelta(self.cliente, propia=False)
+        self.assertEqual([r["c"][6] for r in self.base.rutas()], [131])  # una fila por partida; Diana, jungla del rojo
+
+    def test_sin_los_primeros_minutos_el_duelo_se_guarda_igual(self):
+        with (
+            mock.patch.object(rec.rutas, "extraer", side_effect=KeyError("position")),
+            registro_de("deepprep.recolector") as log,
+        ):
+            self.r._vuelta(self.cliente, propia=False)
+        self.assertEqual((len(self.base.duelo(131, "JUNGLE", 11)), self.base.rutas()), (1, []))
+        self.assertIn("formato inesperado", log.getvalue())
+
     def test_las_ligas_de_master_valen_un_dia(self):
         self.assertEqual(sorted(self.r._semillas(self.cliente, propia=False)), sorted([YI, "puuid-master"]))
         self.riot.ligas["masterleagues"] = ["otro"]

@@ -1,7 +1,8 @@
 """La base de duelos (duelos.db): los registros de los duelos de Master+ (y los tuyos) y las partidas ya miradas.
 
 La llena el recolector (y la revisión, con tus partidas) y la leen el comparador y los ajustes. El análisis de un
-duelo, con funciones puras, está en duelos.py.
+duelo, con funciones puras, está en duelos.py. De cada partida de Master+ se guardan además sus primeros minutos
+(tabla rutas; ver rutas.py).
 
 Cada registro lleva la fecha de su partida (t, en segundos) y el recolector quita los de hace más de unos días
 (podar). Hasta la 2.1.1 se guardaban los diez duelos de cada partida y para siempre: unos 95 MB al día, y casi
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from . import config
 from .almacen import BaseSQLite, desempaquetar, empaquetar
-from .tipos import Registro
+from .tipos import Json, Registro
 
 RUTA_DB = config.DATOS / "duelos.db"
 MARCA_REDUCIDA = "reducida_v1"  # en kv: los registros sin fecha ya se han reducido (o no había)
@@ -41,6 +42,8 @@ class BaseDuelos(BaseSQLite):
         {TABLA_REG.format("reg")}
         {INDICES_REG}
         CREATE TABLE IF NOT EXISTS vista (id TEXT PRIMARY KEY, util INTEGER, ts REAL);
+        CREATE TABLE IF NOT EXISTS rutas (id TEXT PRIMARY KEY, datos BLOB NOT NULL, t REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS ix_rutas_t ON rutas (t);
     """
 
     def __init__(self, ruta: str | Path = RUTA_DB) -> None:
@@ -64,22 +67,25 @@ class BaseDuelos(BaseSQLite):
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, int(util), time.time()))
             self._db.commit()
 
-    def guardar(self, id_: str, registros: list[Registro], cuando: float | None = None) -> None:
-        """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora)."""
+    def guardar(self, id_: str, registros: list[Registro], cuando: float | None = None, ruta: Json | None = None) -> None:
+        """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora). ruta: sus primeros minutos."""
         t = time.time() if cuando is None else cuando
         with self._lock:
             self._db.executemany(
                 "INSERT OR REPLACE INTO reg (id, pos, a, b, puuid, datos, t) VALUES (?,?,?,?,?,?,?)",
                 [(id_, r["pos"], r["a"], r["b"], r.pop("puuid", ""), empaquetar(r), t) for r in registros],
             )
+            if ruta:
+                self._db.execute("INSERT OR REPLACE INTO rutas (id, datos, t) VALUES (?,?,?)", (id_, empaquetar(ruta), t))
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, 1, time.time()))
             self._db.commit()
 
     # --- lo que ocupa ---------------------------------------------------------------------------
-    def podar(self, limite: float, conservar: Collection[str]) -> tuple[int, int]:
+    def podar(self, limite: float, conservar: Collection[str], limite_rutas: float | None = None) -> tuple[int, int]:
         """Quita los registros de partidas de antes de 'limite' (en segundos), salvo los de 'conservar' (tus
-        cuentas), y las partidas miradas antes de esa fecha que ya no tienen registros. El recolector no vuelve a
-        pedirlas, porque solo pide partidas de después del límite. Devuelve (registros, partidas) quitados.
+        cuentas); las rutas de antes de 'limite_rutas' (sin él, del mismo límite), y las partidas miradas antes de
+        'limite' que ya no tienen registros. El recolector no vuelve a pedirlas, porque solo pide partidas de después
+        del límite. Devuelve (registros, partidas) quitados.
 
         Los registros sin fecha (de antes de la 2.1.1) no se tocan: son cosa de reducir().
         """
@@ -88,6 +94,7 @@ class BaseDuelos(BaseSQLite):
             registros = self._db.execute(
                 f"DELETE FROM reg WHERE t < ? AND puuid NOT IN ({marcas})", (limite, *conservar)
             ).rowcount
+            self._db.execute("DELETE FROM rutas WHERE t < ?", (limite if limite_rutas is None else limite_rutas,))
             vistas = self._db.execute(
                 "DELETE FROM vista WHERE ts < ? AND NOT EXISTS (SELECT 1 FROM reg WHERE reg.id = vista.id)", (limite,)
             ).rowcount
@@ -200,6 +207,12 @@ class BaseDuelos(BaseSQLite):
             filas = self._db.execute(
                 f"SELECT datos FROM reg WHERE puuid IN ({marcas}) AND a=? {filtro}", (*puuids, a, *args)
             ).fetchall()
+        return [desempaquetar(d) for (d,) in filas]
+
+    def rutas(self) -> list[Json]:
+        """Los primeros minutos de todas las partidas de Master+ guardadas (rutas.extraer)."""
+        with self._lock:
+            filas = self._db.execute("SELECT datos FROM rutas").fetchall()
         return [desempaquetar(d) for (d,) in filas]
 
     def resumen(self) -> dict[str, int]:

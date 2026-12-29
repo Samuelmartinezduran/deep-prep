@@ -4,6 +4,12 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
+
+### Añadido
+
+- El recolector guarda los primeros minutos de cada partida de Master+: el oro de las cinco líneas, cuándo sube de nivel cada jungla, por dónde va y las kills. Todavía no se enseña: es la base para saber qué lado del mapa conviene. Se quedan 20 días, unos 240 MB.
+
 ## [2.3.0] - 2026-12-29
 
 ### Añadido
