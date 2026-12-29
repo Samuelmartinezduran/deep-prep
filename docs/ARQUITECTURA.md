@@ -1,6 +1,6 @@
 # Arquitectura de Deep Prep
 
-Documento técnico de la versión 2.2.1, con el repaso de diciembre de 2026 (lo que cambió, en [REPASO-2026-12.md](REPASO-2026-12.md)). Explica cómo está hecha la app y por qué. Las cifras de la sección 5 están medidas el 5 de diciembre de 2026.
+Documento técnico de la versión 2.3.0, con el repaso de diciembre de 2026 (lo que cambió, en [REPASO-2026-12.md](REPASO-2026-12.md)). Explica cómo está hecha la app y por qué. Las cifras de la sección 5 están medidas el 5 de diciembre de 2026.
 
 Deep Prep es una app de escritorio para Windows que acompaña al jugador de League of Legends antes, durante y después de cada partida. Es un paquete de Python 3.14 (`deepprep`, 41 módulos, unas 11 800 líneas) con la interfaz en Qt Quick (`deepprep/nativa`, 59 archivos de QML con unas 8 000 líneas). La interfaz es su única dependencia de ejecución: PySide6 6.12, los módulos esenciales y, de los complementos, solo Qt Multimedia. Lo demás es biblioteca estándar (`urllib`, `sqlite3`, `http.server`, `ctypes`) y un `ffmpeg` que va dentro del paquete para grabar. El panel web de la 2.0 (HTML, CSS y 19 módulos de JavaScript en WebView2, con `pywebview`) se quitó en la 2.1. El código y los textos están en español.
 

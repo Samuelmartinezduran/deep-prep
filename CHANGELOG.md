@@ -4,6 +4,8 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+## [2.3.0] - 2026-12-29
+
 ### Añadido
 
 - Los primeros minutos en cada revisión: dónde estabais tú y el jungla rival del minuto 1 al 8, en el mapa y en una lista; al pasar el ratón por un minuto se ve solo ese. Riot da una posición por minuto, así que las líneas unen puntos, no son el camino exacto. Las revisiones que ya tenías se completan solas, en segundo plano.
@@ -208,7 +210,8 @@ Primera versión, como Porofesor.
 - Grabación integrada de cada partida.
 - Actualizaciones automáticas desde GitHub Releases: la versión nueva espera a que se cierre la vieja y se instala ella.
 
-[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.2.1...HEAD
+[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.3.0
 [2.2.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.1
 [2.2.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.0
 [2.1.2]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.1.2
