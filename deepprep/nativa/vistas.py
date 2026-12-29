@@ -995,6 +995,28 @@ def recorrido(r: Mapping[str, Any] | None) -> Json | None:
     }
 
 
+def contraste(c: Mapping[str, Any] | None) -> Json | None:
+    """La tabla de top o bot de esa partida con lo que pasó debajo de cada cifra. None si la revisión no la tiene."""
+    if not c:
+        return None
+
+    def celda(x: Mapping[str, Any]) -> Json:
+        return {"txt": f"{x['pct']}%", "paso": x["paso"]["txt"], "tono": x["paso"]["tono"]}
+
+    return {
+        "tu": " ".join(t for t in (c["tu"], c["ritmo"]) if t),
+        "cabeceras": [
+            {
+                "lado": lado.capitalize(),
+                "quienes": f"{' + '.join(c[lado]['mios'])} vs {' + '.join(c[lado]['suyos'])}",
+                "aqui": c["al_tres"] == lado,
+            }
+            for lado in ("top", "bot")
+        ],
+        "filas": [{"que": f["que"], "celdas": [celda(f["top"]), celda(f["bot"])]} for f in c["filas"]],
+    }
+
+
 def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
     """La revisión de una partida, con el gráfico de oro si se sabe la diferencia minuto a minuto."""
     liga_txt = liga(r["lp"]) if r.get("lp") else ""
@@ -1039,6 +1061,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
             for i, m in enumerate(r["muertes"])
         ],
         "recorrido": recorrido(r.get("recorrido")),
+        "lados": contraste(r.get("lados")),
         "comparacion": (
             {
                 "rival": comp.get("rival", ""),

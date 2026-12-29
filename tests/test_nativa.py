@@ -529,6 +529,24 @@ class Revisiones(unittest.TestCase):
         self.assertEqual((d["recorrido"], d["muertes"][0]["foto"], d["muertes"][0]["xy"]), (None, "", None))
 
 
+class TopOBotEnLaRevision(unittest.TestCase):
+    def test_lo_que_decia_la_tabla_y_lo_que_paso(self):
+        app = demo(self)
+        rev = app.revision(app.revisiones()["lista"][0]["id"])
+        assert rev is not None
+        d = vistas.detalle(rev, None)["lados"]
+        self.assertEqual([c["aqui"] for c in d["cabeceras"]], [False, True])
+        self.assertEqual([c["paso"] for c in d["filas"][0]["celdas"]], ["−337 de oro", "+530 de oro"])
+        self.assertIn("A nivel 4 llegaste 3 s después", d["tu"])
+
+    def test_las_revisiones_de_antes_no_la_tienen(self):
+        app = demo(self)
+        rev = app.revision(app.revisiones()["lista"][0]["id"])
+        assert rev is not None
+        del rev["lados"]
+        self.assertIsNone(vistas.detalle(rev, None)["lados"])
+
+
 class GrabacionesYReproductor(unittest.TestCase):
     def test_cifras(self):
         self.assertEqual(

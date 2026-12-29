@@ -12,7 +12,8 @@ Los datos de ejemplo van en esta carpeta, en JSON, y no son de nadie: todos los 
   rangos, las maestrías y las rachas cambiados; el mapa del jungla rival, el duelo y la tabla de top o bot están inventados.
 - partida.json y linea.json: la partida de tests/datos, ya reducida. Las revisiones salen de ahí con el mismo código
   que las de verdad (revision.revisar); revisiones.json dice cuáles hay, sus LP, lo que preveía el panel y la
-  comparación con tu referencia, y trae tus tendencias de la temporada (inventadas).
+  comparación con tu referencia, y trae los primeros minutos de esa partida (rutas.extraer) y tus tendencias de la
+  temporada (inventadas).
 - ajustes.json: la configuración con la que empieza (cuentas, reglas, notas y referencias) y las partidas guardadas
   de cada jugador de referencia.
 - campeones.json: nombre y clave de cada campeón en Data Dragon, para no pedirlos a la red.
@@ -36,6 +37,7 @@ from .. import revision as rv
 from ..actualizador import Actualizador
 from ..ajustes import Ajustes
 from ..app import para_el_modo, sin_arranque_windows
+from ..contraste import contrastar
 from ..ddragon import Datos
 from ..revisiones import CLAVES_INDICE
 from ..riot import Limitador
@@ -166,7 +168,7 @@ class AppDemo:
         self._novedades = novedades
         revisiones = leer("revisiones.json")
         self._tendencias: Json = revisiones["tendencias"]
-        self._revisiones = self._preparar_revisiones(revisiones["revisiones"], time.time() if ahora is None else ahora)
+        self._revisiones = self._preparar_revisiones(revisiones, time.time() if ahora is None else ahora)
         self.ultima_consulta = time.time()  # última vez que el panel pidió el estado
         self.barra = barra  # la barra de escenas de la demo (sin ella, para las capturas del README)
         self.al_mostrar: Callable[[], None] | None = None
@@ -176,11 +178,11 @@ class AppDemo:
     def _guardar(self, valores: Cfg) -> None:
         config.escribir_atomico(self.carpeta / "config.json", json.dumps(valores, ensure_ascii=False, indent=2))
 
-    def _preparar_revisiones(self, ejemplos: list[Json], ahora: float) -> dict[str, Revision]:
+    def _preparar_revisiones(self, ejemplo: Json, ahora: float) -> dict[str, Revision]:
         """Las revisiones de ejemplo, de la partida de partida.json vista por cada jugador y fechadas hace un rato."""
         partida, linea = leer("partida.json"), leer("linea.json")
         revisiones: dict[str, Revision] = {}
-        for ej in ejemplos:
+        for ej in ejemplo["revisiones"]:
             empieza = int((ahora - ej["hace_min"] * 60) * 1000)
             rev = rv.revisar(
                 dict(partida, id=ej["id"], creacion=empieza), linea, ej["puuid"], self.datos.nombre, ej["panel"], ej["desfase"]
@@ -189,6 +191,9 @@ class AppDemo:
                 continue
             for i, m in enumerate(rev["muertes"]):
                 m["clip"] = f"clip_{i + 1:02d}.mp4"
+            ruta = ejemplo["ruta"]
+            nombres = [self.datos.nombre(c) for c in ruta["c"]]
+            rev["lados"] = contrastar(ej["panel"].get("lados"), ruta, rev["equipo"], nombres)
             rev.update(referencia=ej["referencia"], lp=ej["lp"], carpeta="demo", icono=self.datos.icono(rev["campeon_id"]))
             revisiones[rev["id"]] = rev
         return revisiones

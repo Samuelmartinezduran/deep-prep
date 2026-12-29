@@ -15,7 +15,90 @@
       "linea": "bot",
       "veredicto": "Aquí se equivocan"
      }
-    ]
+    ],
+    "lados": {
+     "poco": false,
+     "partidas": 68412,
+     "rival": "Maestro Yi",
+     "top": {
+      "mios": [
+       "Camille"
+      ],
+      "suyos": [
+       "Volibear"
+      ]
+     },
+     "bot": {
+      "mios": [
+       "Jhin",
+       "Xerath"
+      ],
+      "suyos": [
+       "Zeri",
+       "Senna"
+      ]
+     },
+     "filas": [
+      {
+       "id": "linea",
+       "que": "Tu línea, por delante al 10",
+       "nota": "",
+       "top": {
+        "pct": 46,
+        "tono": "suave"
+       },
+       "bot": {
+        "pct": 53,
+        "tono": "suave"
+       }
+      },
+      {
+       "id": "choque",
+       "que": "Si chocáis los dos junglas, ganáis",
+       "nota": "",
+       "top": {
+        "pct": 51,
+        "tono": "suave"
+       },
+       "bot": {
+        "pct": 57,
+        "tono": "bien"
+       }
+      },
+      {
+       "id": "inicio_top",
+       "que": "Maestro Yi ahí al 3:00 si empieza arriba",
+       "nota": "",
+       "top": {
+        "pct": 7,
+        "tono": ""
+       },
+       "bot": {
+        "pct": 93,
+        "tono": ""
+       }
+      },
+      {
+       "id": "inicio_bot",
+       "que": "Maestro Yi ahí al 3:00 si empieza abajo",
+       "nota": "",
+       "top": {
+        "pct": 90,
+        "tono": ""
+       },
+       "bot": {
+        "pct": 10,
+        "tono": ""
+       }
+      }
+     ],
+     "ritmo": {
+      "que": "Llegas antes a nivel 4",
+      "pct": 46,
+      "tono": "suave"
+     },
+     "peleas": null
+    }
    },
    "desfase": 14,
    "lp": {
@@ -71,7 +154,90 @@
       "linea": "top",
       "veredicto": "Aquí se equivocan"
      }
-    ]
+    ],
+    "lados": {
+     "poco": false,
+     "partidas": 68412,
+     "rival": "Diana",
+     "top": {
+      "mios": [
+       "Volibear"
+      ],
+      "suyos": [
+       "Camille"
+      ]
+     },
+     "bot": {
+      "mios": [
+       "Zeri",
+       "Senna"
+      ],
+      "suyos": [
+       "Jhin",
+       "Xerath"
+      ]
+     },
+     "filas": [
+      {
+       "id": "linea",
+       "que": "Tu línea, por delante al 10",
+       "nota": "",
+       "top": {
+        "pct": 54,
+        "tono": "suave"
+       },
+       "bot": {
+        "pct": 47,
+        "tono": "suave"
+       }
+      },
+      {
+       "id": "choque",
+       "que": "Si chocáis los dos junglas, ganáis",
+       "nota": "",
+       "top": {
+        "pct": 49,
+        "tono": "suave"
+       },
+       "bot": {
+        "pct": 43,
+        "tono": "mal"
+       }
+      },
+      {
+       "id": "inicio_top",
+       "que": "Diana ahí al 3:00 si empieza arriba",
+       "nota": "",
+       "top": {
+        "pct": 7,
+        "tono": ""
+       },
+       "bot": {
+        "pct": 93,
+        "tono": ""
+       }
+      },
+      {
+       "id": "inicio_bot",
+       "que": "Diana ahí al 3:00 si empieza abajo",
+       "nota": "",
+       "top": {
+        "pct": 90,
+        "tono": ""
+       },
+       "bot": {
+        "pct": 10,
+        "tono": ""
+       }
+      }
+     ],
+     "ritmo": {
+      "que": "Llegas antes a nivel 4",
+      "pct": 54,
+      "tono": "suave"
+     },
+     "peleas": null
+    }
    },
    "desfase": 12,
    "lp": {
@@ -214,6 +380,184 @@
     "v": 0,
     "campeon": 91
    }
+  ]
+ },
+ "ruta": {
+  "c": [
+   106,
+   11,
+   800,
+   221,
+   235,
+   164,
+   131,
+   105,
+   202,
+   101
+  ],
+  "g": 1,
+  "v": "16.20",
+  "niveles": [
+   [
+    72,
+    115,
+    174,
+    299,
+    374
+   ],
+   [
+    78,
+    115,
+    177,
+    304,
+    401
+   ]
+  ],
+  "pos": [
+   [
+    [
+     76,
+     36
+    ],
+    [
+     55,
+     54
+    ],
+    [
+     50,
+     91
+    ],
+    [
+     78,
+     17
+    ],
+    [
+     133,
+     15
+    ],
+    [
+     33,
+     85
+    ]
+   ],
+   [
+    [
+     70,
+     112
+    ],
+    [
+     98,
+     91
+    ],
+    [
+     101,
+     60
+    ],
+    [
+     45,
+     122
+    ],
+    [
+     79,
+     100
+    ],
+    [
+     136,
+     17
+    ]
+   ]
+  ],
+  "oro": [
+   [
+    -30,
+    78,
+    337
+   ],
+   [
+    0,
+    608,
+    2085
+   ],
+   [
+    44,
+    84,
+    -840
+   ],
+   [
+    -34,
+    -657,
+    -854
+   ],
+   [
+    78,
+    -274,
+    324
+   ]
+  ],
+  "kills": [
+   [
+    157,
+    63,
+    65,
+    2,
+    132
+   ],
+   [
+    159,
+    65,
+    65,
+    7,
+    132
+   ],
+   [
+    269,
+    113,
+    10,
+    4,
+    784
+   ],
+   [
+    273,
+    121,
+    11,
+    3,
+    776
+   ],
+   [
+    277,
+    121,
+    14,
+    8,
+    266
+   ],
+   [
+    299,
+    133,
+    15,
+    9,
+    514
+   ],
+   [
+    343,
+    67,
+    73,
+    2,
+    132
+   ],
+   [
+    367,
+    119,
+    11,
+    4,
+    848
+   ],
+   [
+    417,
+    65,
+    68,
+    2,
+    196
+   ]
   ]
  }
 }
