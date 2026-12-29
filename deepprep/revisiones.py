@@ -11,13 +11,14 @@ from pathlib import Path
 from typing import Any
 
 from . import analisis as an
-from . import clips
+from . import clips, rutas
 from . import duelos as du
 from . import revision as rv
 from .base_duelos import BaseDuelos
 from .cache import Cache
 from .comparador import Comparador
 from .constantes import DE_CINCO, FLEXIBLE, LIGA_COLA, SOLO_DUO
+from .contraste import contrastar
 from .ddragon import Datos
 from .grabacion import buscar_ffmpeg, inicio_de_series
 from .partidas import Partidas
@@ -116,6 +117,7 @@ class Revisor:
         if not rev:
             return None
         rev["referencia"] = self._referencia(crudo, linea, puuid)
+        rev["lados"] = self._lados(crudo, linea, panel, rev["equipo"])
         rev["lp"] = self.cambio_lp(puuid, panel, red["cola"])
         rev["carpeta"] = str(carpeta) if carpeta else ""
         # Con esto el reproductor pone el vídeo en el reloj de la partida (grabaciones.desfase_de).
@@ -317,6 +319,18 @@ class Revisor:
         self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo))
         ref, nombre = self.comparador.referencia(mio["a"], mio["pos"], mio["b"])
         return du.comparar([mio], ref, mio["pos"], nombre, minimo=3)
+
+    def _lados(self, crudo: Json, linea: Json, panel: Panel | None, equipo: int) -> Json | None:
+        """La tabla de top o bot del panel frente a lo que pasó. Si falla, la revisión sale igual, sin ella."""
+        tabla = (panel or {}).get("lados")
+        if not tabla:
+            return None
+        try:
+            ruta = rutas.extraer(crudo, linea)
+            return contrastar(tabla, ruta, equipo, [self.datos.nombre(c) for c in ruta["c"]] if ruta else [])
+        except (KeyError, TypeError, IndexError, ValueError) as e:
+            logger.warning("Top o bot en la revisión: %r", e)
+            return None
 
     def lista(self) -> Json:
         """Tus revisiones guardadas, las tendencias de la temporada y el mapa de tus muertes."""

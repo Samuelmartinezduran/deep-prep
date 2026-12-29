@@ -62,13 +62,17 @@ class Calculadora:
         }
         t = por_inicio[habitual]
         filas = [
-            _fila("Tu línea, por delante al 10", t.top.linea, t.bot.linea),
-            _fila("Si chocáis los dos junglas, ganáis", t.top.choque, t.bot.choque),
+            _fila("linea", "Tu línea, por delante al 10", t.top.linea, t.bot.linea),
+            _fila("choque", "Si chocáis los dos junglas, ganáis", t.top.choque, t.bot.choque),
         ]
         for lado, si in por_inicio.items():
             if si.top.rival_alli and si.bot.rival_alli:
                 fila = _fila(
-                    f"{rival} ahí al 3:00 si empieza {ARRIBA_ABAJO[lado]}", si.top.rival_alli, si.bot.rival_alli, suyo=True
+                    f"inicio_{lado}",
+                    f"{rival} ahí al 3:00 si empieza {ARRIBA_ABAJO[lado]}",
+                    si.top.rival_alli,
+                    si.bot.rival_alli,
+                    suyo=True,
                 )
                 if inicio and lado == habitual:
                     fila["nota"] = f"lo hizo en {inicio['veces']} de {inicio['n']}"
@@ -88,8 +92,8 @@ def _emparejamiento(posiciones: Sequence[int], mios: Sequence[int], suyos: Seque
     return {"mios": [nombres[mios[i]] for i in posiciones], "suyos": [nombres[suyos[i]] for i in posiciones]}
 
 
-def _fila(que: str, top: lados.Dato, bot: lados.Dato, suyo: bool = False) -> Json:
-    return {"que": que, "nota": "", "top": _celda(top, suyo), "bot": _celda(bot, suyo)}
+def _fila(id_: str, que: str, top: lados.Dato, bot: lados.Dato, suyo: bool = False) -> Json:
+    return {"id": id_, "que": que, "nota": "", "top": _celda(top, suyo), "bot": _celda(bot, suyo)}
 
 
 def _celda(d: lados.Dato, suyo: bool = False) -> Json:
