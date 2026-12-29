@@ -11,6 +11,7 @@ import io
 import logging
 import os
 import shutil
+import sys
 import tempfile
 
 _PRUEBAS = tempfile.mkdtemp(prefix="deepprep-pruebas-")
@@ -22,6 +23,10 @@ for _variable, _ruta in (
     ("DEEPPREP_INICIO", "Startup/Deep Prep.lnk"),
 ):
     os.environ[_variable] = os.path.join(_PRUEBAS, _ruta)
+# «python -m unittest» sin más busca pruebas también en deepprep y lo importa antes que esto, ya con las rutas de
+# verdad. Se olvida lo importado: las pruebas lo vuelven a cargar con las de arriba.
+for _modulo in [m for m in sys.modules if m.partition(".")[0] == "deepprep"]:
+    del sys.modules[_modulo]
 
 
 @contextlib.contextmanager

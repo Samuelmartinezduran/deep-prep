@@ -193,6 +193,30 @@ def quitar_restos_de_porofesor(carpeta: str | Path | None = None) -> None:
         logger.exception("No se pudo quitar lo que dejó Porofesor (%s): %r", carpeta, e)
 
 
+def _quitar_sobrantes(origen: Path, destino: Path) -> int:
+    """Tras copiar la versión nueva encima, quita de destino/_internal lo que ella ya no trae. Devuelve cuántos archivos.
+
+    Copiar encima no borra: quien venía de la 2.0.0 seguía con el panel web entero (pywebview) dentro. Solo se mira
+    _internal, que es del empaquetado y no tiene nada del usuario. Lo que no se pueda quitar se queda, que no estorba.
+    """
+    nuevo, instalado = origen / "_internal", destino / "_internal"
+    if not nuevo.is_dir() or not instalado.is_dir() or nuevo.resolve() == instalado.resolve():
+        return 0
+    quitados = 0
+    for ruta in sorted(instalado.rglob("*"), reverse=True):  # primero lo de dentro, luego su carpeta
+        if (nuevo / ruta.relative_to(instalado)).exists():
+            continue
+        try:
+            if ruta.is_dir() and not ruta.is_symlink():
+                ruta.rmdir()
+            else:
+                ruta.unlink()
+                quitados += 1
+        except OSError as e:
+            logger.warning("No se pudo quitar %s, de la versión anterior: %s", ruta, e)
+    return quitados
+
+
 def _pasar_de_porofesor(exe: Path, vieja: Path) -> None:
     """Deep Prep recién instalada encima de una Porofesor (1.0.x): accesos directos nuevos y fuera los viejos."""
     quitar_restos_de_porofesor(vieja)
@@ -285,6 +309,12 @@ def terminar_actualizacion(pid: str | int, destino: str | Path, modo: str | None
             time.sleep(1.5)
     if copiada:
         _marcar_version(destino)
+        try:
+            quitados = _quitar_sobrantes(origen, destino)
+            if quitados:
+                logger.info("Quitados %d archivos que dejó la versión anterior", quitados)
+        except OSError as e:  # la limpieza nunca puede tumbar la actualización
+            logger.warning("No se pudo limpiar lo de la versión anterior: %r", e)
         if vieja:
             _pasar_de_porofesor(destino / EXE, vieja)
     else:

@@ -317,6 +317,33 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         self.assertEqual(self.creados, [])
         self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
 
+    def test_quita_lo_que_la_version_nueva_ya_no_trae(self):
+        self.carpeta_de_mentira(self.nueva)
+        web = self.nueva / "_internal" / "webview" / "lib"
+        web.mkdir(parents=True)
+        (web / "WebView2Loader.dll").write_bytes(b"MZ")
+        (self.nueva / "notas.txt").write_text("mío", encoding="utf-8")  # fuera de _internal no se mira
+        with registro_de("deepprep.actualizador") as registro:
+            self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
+        self.assertFalse((self.nueva / "_internal" / "webview").exists())
+        self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
+        self.assertTrue((self.nueva / "notas.txt").is_file())
+        self.assertIn("Quitados 1 archivos", registro.getvalue())
+
+    def test_si_no_se_puede_limpiar_se_instala_igual(self):
+        self.carpeta_de_mentira(self.nueva)
+        (self.nueva / "_internal" / "viejo.dll").write_bytes(b"MZ")
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError("en uso")), registro_de("deepprep.actualizador") as r:
+            self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
+        self.assertIn("No se pudo quitar", r.getvalue())
+        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
+
+    def test_sin_la_carpeta_nueva_no_borra_nada(self):
+        self.carpeta_de_mentira(self.nueva)
+        self.assertEqual(act._quitar_sobrantes(self.tmp / "no-existe", self.nueva), 0)
+        self.assertEqual(act._quitar_sobrantes(self.nueva, self.nueva), 0)
+        self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
+
     def test_no_toca_carpetas_que_no_son_una_instalacion(self):
         codigo = self.tmp / "codigo" / "Porofesor"
         (codigo / ".git").mkdir(parents=True)
