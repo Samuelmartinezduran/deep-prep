@@ -98,6 +98,11 @@ Column {
             width: panel.estrecha ? panel.width : panel.width - panel.anchoLateral - 24
             spacing: 24
 
+            CajaLados {
+                visible: !!panel.datos && !!panel.datos.lados
+                width: principal.width
+                datos: panel.datos ? panel.datos.lados : null
+            }
             TablaEquipos {
                 width: principal.width
                 basico: !!panel.datos && panel.datos.basico

@@ -107,6 +107,11 @@ def miles(n: float) -> str:
     return f"{math.floor(n / 1000 + 0.5)}k" if n >= 1000 else str(n)
 
 
+def separar_miles(n: int) -> str:
+    """12345 -> '12 345', con un espacio que no se parte."""
+    return f"{n:,}".replace(",", "\u202f")
+
+
 def coma(x: float) -> str:
     return f"{x:.1f}".replace(".", ",")
 
@@ -395,6 +400,42 @@ def duelo(d: Mapping[str, Any] | None, compacto: bool = False) -> Json | None:
 
 
 # --- pestaña Partida: el panel ----------------------------------------------------------------------------
+def lados(l: Mapping[str, Any] | None) -> Json | None:
+    """Ir a top o a bot, en cifras: siempre los dos lados, y en gris lo que no llega a ser una diferencia clara."""
+    if not l:
+        return None
+    if l["poco"]:
+        cuantas = f"{l['partidas']} de {l['minimo']}"
+        falta = f"Aún hay pocas partidas de Master+ para compararlos ({cuantas}); el recolector sigue buscando."
+        return {"sub": "", "falta": falta, "cabeceras": [], "filas": [], "contra": "", "comunes": []}
+
+    def celda(c: Mapping[str, Any]) -> Json:
+        return {"txt": f"{c['pct']}%", "tono": c["tono"]}
+
+    comunes = [{"que": l["ritmo"]["que"], "celdas": [celda(l["ritmo"])]}]
+    if peleas := l.get("peleas"):
+        comunes.append(
+            {
+                "que": peleas["que"],
+                "celdas": [
+                    {"txt": f"{peleas['antes']}% antes de tu 6", "tono": ""},
+                    {"txt": f"{peleas['despues']}% después", "tono": ""},
+                ],
+            }
+        )
+    return {
+        "sub": f"{separar_miles(l['partidas'])} partidas de Master+ · en gris, sin diferencia clara",
+        "falta": "",
+        "cabeceras": [
+            {"lado": lado.capitalize(), "quienes": f"{' + '.join(l[lado]['mios'])} vs {' + '.join(l[lado]['suyos'])}"}
+            for lado in ("top", "bot")
+        ],
+        "filas": [{"que": f["que"], "nota": f["nota"], "celdas": [celda(f["top"]), celda(f["bot"])]} for f in l["filas"]],
+        "contra": f"Tú contra {l['rival']}",
+        "comunes": comunes,
+    }
+
+
 def fila(f: Mapping[str, Any], basico: bool = False) -> Json:
     """Un jugador de la tabla de equipos. basico: fuera de la Grieta, sin sus últimas partidas (no se piden)."""
     muestra = f.get("muestra") or {}
@@ -591,6 +632,7 @@ def panel(e: Mapping[str, Any]) -> Json:
         "jungla": jungla(p.get("jungla")),
         "lineas": lineas(p.get("lineas") or [], p.get("gank"), modo),
         "historial": historial(p.get("historial")),
+        "lados": lados(p.get("lados")),
         "duelo": duelo(p.get("duelo")),
         # El plan es interpretación: solo antes de empezar a jugar (la app ya lo vacía en juego).
         "plan": list(p.get("plan") or []) if modo != "juego" else [],
@@ -790,6 +832,10 @@ def overlay(e: Mapping[str, Any]) -> Json:
             "avisos": [{"texto": a.get("texto", ""), "tono": a.get("tono", "")} for a in avisos[:2]],
         }
     destacado["notas"] = ns
+    tabla = lados(p.get("lados"))
+    if tabla and tabla["falta"]:
+        tabla = None
+    con_duelo = bool(modo != "juego" and p.get("duelo") and not tabla)
     return {
         "esperando": False,
         "titulo": etapa(modo, p),
@@ -815,7 +861,9 @@ def overlay(e: Mapping[str, Any]) -> Json:
             if j
             else None
         ),
-        "duelo": duelo(p.get("duelo"), compacto=True) if modo != "juego" and p.get("duelo") else None,
+        # Ocupa el sitio del duelo, y es la misma antes de empezar y jugando. Sin partidas bastantes no quita sitio.
+        "lados": None if con_duelo else tabla,
+        "duelo": duelo(p.get("duelo"), compacto=True) if con_duelo else None,
         "destacado": destacado,
     }
 

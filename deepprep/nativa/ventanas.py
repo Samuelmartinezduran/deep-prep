@@ -48,7 +48,7 @@ AQUI = Path(__file__).resolve().parent
 RUTA_QML = AQUI / "qml"
 RUTA_FUENTES = AQUI / "fuentes"
 MINUTOS_PARA_SALIR = 5
-ANCHO_OVERLAY, ALTO_OVERLAY = 1180, 580
+ANCHO_OVERLAY, ALTO_OVERLAY = 1180, 640
 # Las cachés de Qt (QML compilado y lo preparado para la gráfica): en la carpeta de datos de la app (la de la demo,
 # en la demo), y no en la que elegiría Qt, %LOCALAPPDATA%\Deep Prep.
 CACHE_QT = config.DATOS / "qt"
