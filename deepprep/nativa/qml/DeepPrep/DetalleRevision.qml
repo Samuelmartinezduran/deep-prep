@@ -324,6 +324,15 @@ Rectangle {
             datos: detalle.r ? detalle.r.recorrido : null
         }
         Titulo {
+            visible: !!detalle.r && !!detalle.r.lados
+            texto: "¿Top o bot?"
+        }
+        Contraste {
+            visible: !!detalle.r && !!detalle.r.lados
+            width: parent.width
+            datos: detalle.r ? detalle.r.lados : null
+        }
+        Titulo {
             texto: "Tus muertes"
             cuenta: detalle.r ? String(detalle.r.muertes.length) : ""
         }

@@ -1288,6 +1288,7 @@
   },
   "filas": [
    {
+    "id": "linea",
     "que": "Tu línea, por delante al 10",
     "nota": "",
     "top": {
@@ -1300,6 +1301,7 @@
     }
    },
    {
+    "id": "choque",
     "que": "Si chocáis los dos junglas, ganáis",
     "nota": "",
     "top": {
@@ -1312,6 +1314,7 @@
     }
    },
    {
+    "id": "inicio_top",
     "que": "Talon ahí al 3:00 si empieza arriba",
     "nota": "lo hizo en 5 de 8",
     "top": {
@@ -1324,6 +1327,7 @@
     }
    },
    {
+    "id": "inicio_bot",
     "que": "Talon ahí al 3:00 si empieza abajo",
     "nota": "",
     "top": {

@@ -11,6 +11,7 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - El recolector guarda los primeros minutos de cada partida de Master+: el oro de las cinco líneas, cuándo sube de nivel cada jungla, por dónde va y las kills. Son la base para saber qué lado del mapa conviene. Se quedan 20 días, unos 240 MB.
 - El cálculo de los dos lados del mapa (`deepprep/lados.py`): con los diez campeones, qué línea irá por delante, qué jungla llega antes a nivel 4, quién gana la pelea si chocáis y dónde estará su jungla al 3:00. `herramientas/validar_lados.py` mide cuánto acierta con partidas que no ha visto.
 - «¿Top o bot?», la tabla de los dos lados, si juegas jungla: arriba en la pantalla de carga y en el overlay, donde ocupa el sitio del duelo (que sigue en el panel). Da cifras de los dos lados, nunca cuál elegir, y en gris las que no son una diferencia clara. Se calcula antes de empezar y no cambia durante la partida. Hasta tener 2 000 partidas de Master+ dice cuántas lleva.
+- En la revisión, esa tabla frente a lo que pasó: por dónde empezaste y dónde estabas al 3:00, qué línea acabó por delante, si chocasteis los junglas y dónde estaba el rival. Solo en las partidas que se jugaron con la tabla.
 
 ### Cambiado
 

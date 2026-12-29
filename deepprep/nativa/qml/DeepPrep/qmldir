@@ -17,6 +17,7 @@ CajaLados 1.0 CajaLados.qml
 CajaLineas 1.0 CajaLineas.qml
 Campo 1.0 Campo.qml
 DatoHeroe 1.0 DatoHeroe.qml
+Contraste 1.0 Contraste.qml
 Deslizador 1.0 Deslizador.qml
 DetalleRevision 1.0 DetalleRevision.qml
 ElegirRol 1.0 ElegirRol.qml

@@ -173,6 +173,7 @@ module = [
     "deepprep.comparador",
     "deepprep.config",
     "deepprep.constantes",
+    "deepprep.contraste",
     "deepprep.cuentas",
     "deepprep.ddragon",
     "deepprep.demo",

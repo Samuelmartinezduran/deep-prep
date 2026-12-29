@@ -37,6 +37,8 @@ De ahí sale una regla: la tabla dice qué línea o qué pelea es más probable 
 
 El bloque 3 la enseña en la pantalla de carga y en el overlay (`deepprep/calculadora.py`, `CajaLados.qml`), solo si juegas jungla. «Quién llega antes» son dos cosas distintas y van separadas: quién llega antes a nivel 4, que no depende del lado, y dónde estará el rival al 3:00, con una fila si empieza arriba y otra si empieza abajo.
 
+En la revisión (bloque 4, `deepprep/contraste.py`) cada cifra lleva debajo lo que pasó. No dice si la tabla acertó: un 55 % que no sale es lo normal en una partida suelta. Si en la carga se supusieron mal las posiciones, no sale, porque hablaba de otros emparejamientos.
+
 ### Lo que acierta el cálculo
 
 El bloque 2 ya está escrito (`deepprep/lados.py`) y se mide con `herramientas/validar_lados.py`. Con 3 580 clasificatorias del panel, prediciendo partidas no vistas (29/12/2026):

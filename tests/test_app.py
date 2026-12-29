@@ -537,6 +537,33 @@ class RevisionYAjustes(unittest.TestCase):
         self.assertEqual(app.revision(id_)["kda"], rev["kda"])
         json.dumps(app.revisiones())
 
+    def test_la_revision_compara_la_tabla_de_top_o_bot(self):
+        import gzip
+
+        from deepprep import calculadora, lados, rutas
+
+        app, riot, _ = montar()
+        with gzip.open(DATOS / "partida.json.gz", "rt", encoding="utf-8") as f:
+            riot.crudo = json.load(f)
+        with gzip.open(DATOS / "linea.json.gz", "rt", encoding="utf-8") as f:
+            riot.crudo_linea = json.load(f)
+        ruta = rutas.extraer(riot.crudo, riot.crudo_linea)
+        assert ruta
+        app.calculadora.modelo = lados.ajustar([ruta] * calculadora.MINIMO)
+        c = ruta["c"]
+        tabla = app.calculadora.tabla(c[5:], c[:5], {x: app.datos.nombre(x) for x in c})
+        diana = next(p for p in riot.crudo["info"]["participants"] if p["championId"] == 131)
+
+        def revisar(tabla):
+            panel = {"gank": None, "lineas": [], "lados": tabla}
+            return app.revisor.revisar(123, diana["puuid"], panel, None, intentos=1, pausa=0)
+
+        self.assertEqual(revisar(tabla)["lados"]["al_tres"], "bot")
+        with self.assertLogs("deepprep.revisiones", "WARNING"):
+            rev = revisar({"poco": False})  # una tabla rota no deja sin revisión
+        self.assertIsNone(rev["lados"])
+        self.assertEqual(rev["campeon"], "Campeón 131")
+
     def test_revision_sin_publicar(self):
         app, _, _ = montar()
         self.assertIsNone(app.revisor.revisar(1, "puuid-yo", None, None, intentos=2, pausa=0))
