@@ -4,6 +4,20 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
+### Añadido
+
+- Los primeros minutos en cada revisión: dónde estabais tú y el jungla rival del minuto 1 al 8, en el mapa y en una lista; al pasar el ratón por un minuto se ve solo ese. Riot da una posición por minuto, así que las líneas unen puntos, no son el camino exacto. Las revisiones que ya tenías se completan solas, en segundo plano.
+- Cada muerte lleva una miniatura: el momento de la muerte, sacado de su clip, o el trozo de mapa donde fue si no hay clip.
+- El arte de tu campeón en la cabecera de la revisión.
+- `herramientas/presentacion.py` rehace el GIF, las capturas del README y la imagen social desde la demo.
+
+### Corregido
+
+- La letra de la app no era la suya: Windows registraba Space Grotesk con otro nombre y desde la 2.1.0 se veía Tahoma en su lugar.
+- La interfaz se podía quedar colgada si una imagen terminaba de cargar justo cuando otra se entregaba.
+- Al actualizar, los archivos de `_internal` que la versión nueva ya no usa se quedaban en la carpeta de instalación. Ahora se borran.
+- `python -m unittest`, sin más, usaba las carpetas de verdad en vez de las temporales, y una prueba de la demo fallaba.
+
 ## [2.2.1] - 2026-12-24
 
 Un repaso a fondo del código: fallos de lógica y de hilos, seguridad, rendimiento de las bases de datos y pruebas. Lo que se arregló, con sus commits, lo que queda y lo que había que decidir está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md).

@@ -211,7 +211,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-# Medido el 5/12/2026 con las 410 pruebas: 86,5 % (líneas + ramas). Subirlo según se añadan pruebas, dejando margen:
+# Medido el 29/12/2026 con las 420 pruebas: 86,7 % (líneas + ramas). Subirlo según se añadan pruebas, dejando margen:
 # lo que habla con Windows (grabacion, nativa/marco) se prueba a mano.
 fail_under = 80
 precision = 1

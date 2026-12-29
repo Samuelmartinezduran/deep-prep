@@ -172,10 +172,10 @@ El overlay es una ventana de Qt sin marco con `Tool`, `WindowStaysOnTopHint`, `W
 
 Hasta la 2.0 la interfaz era una página que servía `servidor.py` y que se veía en dos ventanas de pywebview con el WebView2 de Windows. Era rápida de hacer y de diseñar (HTML y CSS, capturas con Chrome sin ventana), pero tenía tres costes: un navegador entero para un panel (unos 283 MB de memoria entre Python y seis procesos de Edge), una barra de ventana que no era la de la app y una interfaz que se notaba que era una web. En la 2.1 pasó a Qt Quick.
 
-- **Las vistas, en Python.** `nativa/vistas.py` convierte el estado de la app en lo que sale en pantalla: textos, cifras con su tono, filas y tarjetas, con el texto con formato (RichText) ya escapado con `html.escape`. Es Python puro, se prueba sin Qt y es la traducción de lo que hacía `web/js`. Los 57 archivos de QML solo colocan; ninguno calcula nada.
-- **Un puente en vez de HTTP.** `nativa/puente.py` lee `app.estado()` cada segundo en un hilo, compara el JSON con el anterior y, si ha cambiado, manda las vistas nuevas a la interfaz por una señal. Lo que la interfaz pide (`puente.llamar`) pasa por una lista cerrada de acciones y se hace en otros 4 hilos; la respuesta vuelve al hilo de la interfaz. Las imágenes de Data Dragon se cargan de 6 en 6 (`QQuickAsyncImageProvider`), porque Qt, por defecto, las pide de una en una.
+- **Las vistas, en Python.** `nativa/vistas.py` convierte el estado de la app en lo que sale en pantalla: textos, cifras con su tono, filas y tarjetas, con el texto con formato (RichText) ya escapado con `html.escape`. Es Python puro, se prueba sin Qt y es la traducción de lo que hacía `web/js`. Los 61 archivos de QML solo colocan; ninguno calcula nada.
+- **Un puente en vez de HTTP.** `nativa/puente.py` lee `app.estado()` cada segundo en un hilo, compara el JSON con el anterior y, si ha cambiado, manda las vistas nuevas a la interfaz por una señal. Lo que la interfaz pide (`puente.llamar`) pasa por una lista cerrada de acciones y se hace en otros 4 hilos; la respuesta vuelve al hilo de la interfaz. Las imágenes de Data Dragon se cargan de 6 en 6 (`QQuickAsyncImageProvider`), porque Qt, por defecto, las pide de una en una; las miniaturas de los clips, de 2 en 2, porque cada una lanza ffmpeg. Lo que contesta otro hilo llega al QML por una señal: llamar a la función de JavaScript desde Python retiene el GIL mientras el hilo de las imágenes lo espera, y la interfaz se colgaba.
 - **La barra de la ventana.** La ventana no tiene marco de Qt, pero `nativa/marco.py` le devuelve a Windows sus estilos y contesta a `WM_NCCALCSIZE` (toda la ventana es área de cliente) y `WM_NCHITTEST` (qué es barra, qué es borde y qué es el botón de maximizar). Así Windows sigue encajando la ventana al arrastrarla a un borde, con Win+flechas, con sombra, esquinas redondeadas y el menú de distribuciones de Windows 11 sobre maximizar.
-- **Lo que costó.** La descarga crece de 54 a 72 MB, después de quitar al empaquetar lo que la interfaz no usa de Qt (`publicar.recortar_qt`, 79 MB menos). Qt no lee WOFF2, así que las fuentes van en TTF (solo el alfabeto latino). Y cada vista se ha reescrito: `tests/test_nativa.py` tiene las mismas comprobaciones que tenían las pruebas del panel web y carga toda la interfaz sin pantalla, fallando si Qt da un solo aviso.
+- **Lo que costó.** La descarga crece de 54 a 72 MB, después de quitar al empaquetar lo que la interfaz no usa de Qt (`publicar.recortar_qt`, 79 MB menos). Qt no lee WOFF2, así que las fuentes van en TTF (solo el alfabeto latino), un archivo por peso: con una variable, Windows registra la familia con el nombre de su peso por defecto («Space Grotesk Light») y Qt no la encuentra. Y cada vista se ha reescrito: `tests/test_nativa.py` tiene las mismas comprobaciones que tenían las pruebas del panel web y carga toda la interfaz sin pantalla, fallando si Qt da un solo aviso.
 
 - **Las cachés de Qt.** El QML compilado (`QML_DISK_CACHE_PATH`) y lo que prepara para la gráfica (`setPipelineCacheSaveFile` en cada ventana) van en la carpeta de datos, en `qt\`. Si no, Qt los guardaría en `%LOCALAPPDATA%\Deep Prep`, una carpeta aparte, y la demo escribiría fuera de la suya.
 - **Al cerrar, en orden** (`VentanasQt.desmontar`): primero se espera a las imágenes que se están bajando, luego se quitan las ventanas y el motor de QML, y al final se para el puente. Al revés, el QML que aún vive avisa de que no encuentra el puente, y una imagen podría guardarse después de borrar la carpeta de la demo.
@@ -265,7 +265,7 @@ Lo cubren `test_otra_web_no_puede_tocar_la_app` y `test_estado_y_nada_del_panel_
 
 `test_no_escribe_fuera_de_su_carpeta_y_la_borra_al_salir` lanza la demo en otro proceso, con Qt sin pantalla y un `DEEPPREP_DATOS` centinela, la cierra con `/api/salir` y comprueba que no cambian ni esa carpeta, ni la del proyecto, ni la de las cachés de Qt, y que la temporal desaparece al salir.
 
-**Alternativa:** un vídeo o capturas, que no dejan tocar nada, o una maqueta aparte, que montaba su propia app, pedía la clave de Riot y repetía datos. Para diseñar está la demo con opciones (`py -m deepprep.nativa`: escena, pestaña, posición, capturas sin enseñar la ventana). **Coste:** los JSON de ejemplo se mantienen a mano cuando cambia la forma del panel; `test_cada_escena_da_un_estado_como_el_de_la_app` compara sus claves con las del estado de la app para que no se separen.
+**Alternativa:** un vídeo o capturas, que no dejan tocar nada, o una maqueta aparte, que montaba su propia app, pedía la clave de Riot y repetía datos. Para diseñar está la demo con opciones (`py -m deepprep.nativa`: escena, pestaña, posición, capturas sin enseñar la ventana). El GIF, las capturas del README y la imagen social también salen de ella, con `herramientas/presentacion.py`. **Coste:** los JSON de ejemplo se mantienen a mano cuando cambia la forma del panel; `test_cada_escena_da_un_estado_como_el_de_la_app` compara sus claves con las del estado de la app para que no se separen.
 
 ### 4.13 Tu posición y los modos de juego
 
@@ -291,10 +291,10 @@ El tope va de 5 GB en adelante (`config.normalizar` pasa el 0 de antes al de fá
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 412 en 22 archivos, 27 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 420 en 22 archivos, 29 s | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON en `tests/datos/esperado/` | `tests/test_caracterizacion.py` |
-| De ellas, de la interfaz | 69; las de Qt, sin pantalla | `tests/test_nativa.py` |
-| Cobertura de Python | 86,5 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
+| De ellas, de la interfaz | 73; las de Qt, sin pantalla | `tests/test_nativa.py` |
+| Cobertura de Python | 86,7 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
 | Tipos | mypy estricto, 0 errores en 64 archivos | `mypy` |
 | Lint y formato | ruff sin avisos; 76 archivos formateados | `ruff check .`, `ruff format --check .` |
 

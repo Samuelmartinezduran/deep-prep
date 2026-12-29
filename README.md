@@ -6,14 +6,14 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)](https://www.python.org/downloads/)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-informational)](LICENSE)
 
-**412 pruebas de Python · 86,5 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
+**420 pruebas de Python · 86,7 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
 
 > **In English.** Deep Prep is a Windows desktop companion for League of Legends, built for high-elo players in any role, with extra depth for junglers. Before the game it shows matchup data measured on Master+ games and a panel of all ten players, including your lane opponent's habits and where the enemy jungler usually is at minutes 2–6; in game, a separate always-on-top window shows only pre-game data, as Riot's third-party policy requires; after the game it reviews each death and what it cost, and cuts a clip of each one from the recording.
 > Python 3.14 with a native Qt Quick interface (PySide6), SQLite and FFmpeg; code and UI are in Spanish, MIT licensed. Try it without the game or a Riot key: `py -m deepprep --demo`.
 
-![Modo demo: selección de campeón, pantalla de carga con el mapa del jungla rival del 2:00 al 6:00, overlay en partida y revisión](docs/img/demo.gif)
+![Modo demo: selección de campeón, pantalla de carga con el mapa del jungla rival del 2:00 al 6:00, overlay en partida y revisión con los primeros minutos frente al jungla rival](docs/img/demo.gif)
 
-<sub>El modo demo en 14 segundos: selección de campeón, pantalla de carga (el mapa del jungla rival, minuto a minuto), la ventana de encima del juego y la revisión.</sub>
+<sub>El modo demo en 21 segundos: selección de campeón, pantalla de carga (el mapa del jungla rival, minuto a minuto), la ventana de encima del juego y la revisión, con los primeros minutos frente al jungla rival.</sub>
 
 ## Qué hace
 
@@ -35,9 +35,9 @@ Una ventana aparte, encima del juego, que deja pasar los clics y no coge el foco
 
 ### 3. Después de la partida
 
-Graba cada partida en la Grieta y, cuando Riot la publica, la revisa: la diferencia de oro entre los equipos minuto a minuto, con los objetivos y tus muertes encima; cada muerte con quién la causó, dónde y si costó un objetivo; oro, CS y experiencia contra tu rival al 10 y al 15; qué acertó y qué falló el panel; los LP ganados o perdidos, y un clip de cada muerte (20 s antes y 4 s después) recortado de la grabación. La partida entera se ve en el reproductor de la app, en el reloj de la partida, con tus muertes y los objetivos marcados en la barra de tiempo; desde la revisión, cada muerte se abre 15 s antes. La pestaña Grabaciones dice cuánto ocupan frente al tope, y al pasarlo las más viejas pierden el vídeo entero pero conservan su revisión y sus clips. Con las revisiones salen tus tendencias de la temporada (por hora, por duración y después de ganar o de perder) y un mapa de dónde mueres, con las muertes de la partida que estás viendo en violeta.
+Graba cada partida en la Grieta y, cuando Riot la publica, la revisa: la diferencia de oro entre los equipos minuto a minuto, con los objetivos y tus muertes encima; dónde estabais tú y el jungla rival en cada uno de los 8 primeros minutos; cada muerte con su miniatura, quién la causó, dónde y si costó un objetivo; oro, CS y experiencia contra tu rival al 10 y al 15; qué acertó y qué falló el panel; los LP ganados o perdidos, y un clip de cada muerte (20 s antes y 4 s después) recortado de la grabación. La partida entera se ve en el reproductor de la app, en el reloj de la partida, con tus muertes y los objetivos marcados en la barra de tiempo; desde la revisión, cada muerte se abre 15 s antes. La pestaña Grabaciones dice cuánto ocupan frente al tope, y al pasarlo las más viejas pierden el vídeo entero pero conservan su revisión y sus clips. Con las revisiones salen tus tendencias de la temporada (por hora, por duración y después de ganar o de perder) y un mapa de dónde mueres, con las muertes de la partida que estás viendo en violeta.
 
-![Revisiones: tus tendencias, el mapa de dónde mueres con las muertes de la partida elegida en violeta y la revisión de una derrota con la diferencia de oro minuto a minuto](docs/img/revision.png)
+![La revisión de una derrota: la diferencia de oro minuto a minuto, el mapa de los primeros minutos frente al jungla rival y las muertes con su miniatura](docs/img/revision.png)
 
 ## Pruébalo en un minuto
 
@@ -97,10 +97,10 @@ Medido el 5 de diciembre de 2026, con el repaso de diciembre, que salió en la 2
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 412 en 22 archivos, 27 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 420 en 22 archivos, 29 s | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON esperados | `tests/test_caracterizacion.py` |
-| De ellas, de la interfaz | 69; las de Qt, sin pantalla | `tests/test_nativa.py` |
-| Cobertura de Python | 86,5 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
+| De ellas, de la interfaz | 73; las de Qt, sin pantalla | `tests/test_nativa.py` |
+| Cobertura de Python | 86,7 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
 | Tipos | mypy estricto en todo `deepprep`, 0 errores en 64 archivos | `mypy` |
 | Lint y formato | ruff, 0 avisos | `ruff check .` y `ruff format --check .` |
 | CI | GitHub Actions: Windows con Python 3.14 (formato, lint, tipos, pruebas y cobertura) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
@@ -125,7 +125,7 @@ deep-prep/
 │   ├── nativa/            interfaz con Qt Quick: vistas.py (lo que se escribe), puente.py, ventanas.py, marco.py y qml/
 │   └── recursos/          el icono y los emblemas de rango
 ├── tests/                 unittest, con datos anonimizados en tests/datos
-├── herramientas/          publicar, anonimizar, simular una partida, el logo...
+├── herramientas/          publicar, anonimizar, simular una partida, las imágenes del README, el logo...
 ├── empaquetado/           entrada de PyInstaller y LEEME.md, la guía de instalación para jugadores
 ├── docs/                  ARQUITECTURA.md, REPASO-2026-12.md e imágenes
 └── pyproject.toml         paquete, ruff, mypy y coverage
