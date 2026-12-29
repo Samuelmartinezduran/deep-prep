@@ -309,12 +309,12 @@ La pestaña Campeones enseña unos cien rivales por campeón. Sacarlo al abrirla
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 420 en 22 archivos, 29 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 520 en 29 archivos, 41 s | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON en `tests/datos/esperado/` | `tests/test_caracterizacion.py` |
-| De ellas, de la interfaz | 73; las de Qt, sin pantalla | `tests/test_nativa.py` |
-| Cobertura de Python | 86,7 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
-| Tipos | mypy estricto, 0 errores en 64 archivos | `mypy` |
-| Lint y formato | ruff sin avisos; 76 archivos formateados | `ruff check .`, `ruff format --check .` |
+| De ellas, de la interfaz | 80; las de Qt, sin pantalla | `tests/test_nativa.py` |
+| Cobertura de Python | 88,3 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
+| Tipos | mypy estricto, 0 errores en 78 archivos | `mypy` |
+| Lint y formato | ruff sin avisos; 95 archivos formateados | `ruff check .`, `ruff format --check .` |
 
 **Unitarias con falsos.** `tests/test_app.py` define `RiotFalso`, `LolFalso`, `DatosFalsos` y `GrabadorFalso`; las bases van en `:memory:` y `Configuracion.en_memoria` no escribe `config.json`. Así, `test_partida_propia_de_principio_a_fin` recorre el vigía desde la sala hasta el final de la partida. Lo que depende de Windows o del tiempo se inyecta: `overlay.Controlador` recibe la tecla pulsada, si el juego está abierto y el reloj; `Limitador`, el reloj y la espera. `tests/__init__.py` manda la carpeta de datos, la del programa y los accesos directos a una carpeta temporal antes de importar la app, para que ninguna prueba toque los de verdad (hasta diciembre de 2026 las pruebas dejaban un `config.json` en la carpeta del proyecto). Lo que habla con Riot y con el cliente del LoL (`test_riot`, `test_lcu`, `test_recolector`, `test_revisiones`, `test_comparador`, `test_ddragon`) se prueba con respuestas de mentira, también las de error.
 
@@ -322,7 +322,7 @@ La pestaña Campeones enseña unos cien rivales por campeón. Sacarlo al abrirla
 
 **Interfaz.** `tests/test_nativa.py` prueba sin Qt lo que pinta cada vista (`vistas.py`) y el gráfico de oro, y con Qt sin pantalla (`QT_QPA_PLATFORM=offscreen`) carga la interfaz entera con la demo: todas las pestañas y escenas, jugando de mid y en ARAM. Un `qInstallMessageHandler` recoge lo que dice Qt y la prueba falla con un solo aviso; así salieron un `parent` nulo al cambiar de escena y los avisos del QML que quedaba vivo al cerrar sin desmontar la interfaz (`VentanasQt.desmontar`).
 
-**Dónde falta cobertura.** La lógica pura está alta: `analisis` 93,3 %, `duelos` 94,3 %, `revision` 97,3 %, `nativa/vistas` 94,9 %, `grabaciones` 90,1 %, `cache` 100 %. Desde el repaso de diciembre también lo que habla con la red: `riot` 96,7 %, `lcu` 97,8 %, `ddragon` 96,2 %, `revisiones` 93,0 %, `recolector` 81,7 %. Lo que habla con Windows sigue bajo: `grabacion` 58,1 %, `nativa/marco` 50,2 %, `actualizador` 68,3 %, `inicio_windows` 33,3 %. Esas partes se prueban a mano, con el cliente real y con `herramientas/simular_propia.py`; es el hueco principal.
+**Dónde falta cobertura.** La lógica pura está alta: `analisis` 93,4 %, `duelos` 94,4 %, `lados` 99,5 %, `progreso` 98,0 %, `revision` 97,4 %, `nativa/vistas` 95,8 %, `grabaciones` 90,1 %, `cache` 100 %. Desde el repaso de diciembre también lo que habla con la red: `riot` 96,7 %, `lcu` 97,8 %, `ddragon` 96,2 %, `revisiones` 92,1 %, `recolector` 82,2 %. Lo que habla con Windows sigue bajo: `grabacion` 58,1 %, `nativa/marco` 50,2 %, `actualizador` 76,3 %, `inicio_windows` 33,3 %. Esas partes se prueban a mano, con el cliente real y con `herramientas/simular_propia.py`; es el hueco principal.
 
 **CI** (`.github/workflows/ci.yml`). Un trabajo en `windows-latest` con Python 3.14, porque el código importa `msvcrt` y usa `ctypes.windll`: formato, lint, mypy, pruebas con cobertura y el mínimo de `pyproject.toml`; cada paso se ejecuta aunque falle otro.
 

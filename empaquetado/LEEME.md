@@ -5,8 +5,8 @@ Panel para el League of Legends pensado para jugadores de rango alto, en cualqui
 ## Instalarla
 
 1. Descarga `DeepPrep-x.y.z.zip` de la última versión (abajo, en **Releases**), descomprímelo y abre `DeepPrep.exe`.
-2. Windows avisará de que es una app desconocida (no está firmada). Pulsa **Más información → Ejecutar de todas formas**.
-3. Se instala sola, deja un acceso directo en el escritorio y arranca con Windows en segundo plano. Las actualizaciones también llegan solas: la app avisa cuando hay una versión nueva. Pulsa **Actualizar ahora** en ese aviso para instalarla al momento, o déjalo y se instala sola cuando cierres la ventana, fuera de partida. Al abrirse, te enseña qué ha cambiado.
+2. Windows avisará de que es una app desconocida (quitar ese aviso exige un certificado de pago). Pulsa **Más información → Ejecutar de todas formas**.
+3. Se instala sola, deja un acceso directo en el escritorio y arranca con Windows en segundo plano. Las actualizaciones también llegan solas: la app avisa cuando hay una versión nueva. Pulsa **Actualizar ahora** en ese aviso para instalarla al momento, o déjalo y se instala sola cuando cierres la ventana, fuera de partida. Al abrirse, te enseña qué ha cambiado. La app solo instala versiones firmadas por su autor.
 4. A partir de ahí ábrela siempre con el acceso directo **Deep Prep** del escritorio. La carpeta que descomprimiste ya no hace falta: puedes borrarla.
 
 ## ¿Tenías Porofesor?
@@ -32,6 +32,14 @@ La app pide los datos a Riot con **tu propia clave**. Es gratis:
 En **Ajustes** elige tu rol principal. En cada partida la app usa la posición que te toque en la selección y, si la cola no la da (a ciegas, Swiftplay), tu rol principal. Si juegas otra, cámbiala en la pestaña **Partida** con **Tu rol**.
 
 En **Ajustes → Modos de juego** eliges en qué modos sale el panel. En ARAM, Arena y el resto solo enseña lo básico de cada jugador: su rango y su maestría con el campeón.
+
+## ¿Top o bot?
+
+Si juegas jungla, en la pantalla de carga sale una tabla con los dos lados del mapa: qué línea suele ir por delante, quién gana si chocáis los dos junglas y dónde suele estar el rival al 3:00. Son estadísticas de Master+ calculadas antes de empezar: da las cifras de los dos lados y decides tú. En gris, las que no son una diferencia clara. La app necesita reunir antes 2 000 partidas, así que al principio te dirá cuántas lleva; las recoge sola mientras está abierta.
+
+## Tus campeones y tu progreso
+
+En **Campeones** tienes tus campeones contra todos sus rivales, para estudiar cuando quieras. En **Revisiones**, «Tu progreso» compara tus clasificatorias con las de tu rival de posición y enseña solo lo que se repite de verdad. Puedes elegir un objetivo y la app cuenta en cuántas partidas lo cumples.
 
 ## Para que salga encima del juego
 

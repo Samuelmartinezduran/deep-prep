@@ -311,7 +311,7 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 134
                         horizontalAlignment: Text.AlignRight
-                        text: partida.modelData.linea2
+                        text: partida.modelData.linea2.split(" · ")[0] // sin la duración, que no cabe
                         color: Tema.texto3
                         font.family: Tema.sans
                         font.pixelSize: 12
