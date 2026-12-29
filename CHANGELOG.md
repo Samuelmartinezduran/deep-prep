@@ -29,6 +29,7 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - El overlay nombra primero al campeón y luego al jugador, y lo destacado va delante y con la letra más grande.
 - El mismo color significa lo mismo en todas partes: en un duelo de Master+, verde o rojo solo si la diferencia es clara para esas partidas. Las barras de victorias enseñan lo que se apartan del 50%, y las partidas se cuentan siempre como «9V 6D».
 - La revisión empieza con una frase: desde cuándo mandó un equipo en oro y cuántas de tus muertes costaron un objetivo. El mapa de los primeros minutos ya no une los puntos con líneas, que cruzaban muros, y separa los que coinciden.
+- Ya jugando, tampoco llevan verde ni rojo las etiquetas, las victorias y las rachas de los diez jugadores, ni en el panel ni en el overlay. Antes de empezar y al acabar, sí.
 - Las consultas a Riot solo salen en la barra lateral cuando se acercan al tope.
 - El overlay es 60 píxeles más alto, para que quepan las seis tarjetas del jungla rival junto a la tabla.
 

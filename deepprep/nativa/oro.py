@@ -15,7 +15,6 @@ Punto = tuple[float, float]  # (minuto, oro de tu equipo menos el del rival)
 PASOS = (500, 1000, 2000, 2500, 5000, 10_000, 20_000)
 TRAMOS = 4
 IGUALADO = 1000  # menos diferencia que esta al acabar es una partida igualada
-INICIO = 3  # hasta este minuto cuenta como «desde el principio»
 
 
 def minutos(t: str) -> float:
@@ -104,10 +103,13 @@ def resumen(dif: Sequence[int], muertes: Sequence[Mapping[str, Any]]) -> str:
         signo = 1 if final > 0 else -1
         desde = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
         lado = "por delante" if signo > 0 else "por detrás"
-        cuando = f"Desde el minuto {desde}" if desde > INICIO else "Desde el principio"
+        # Al empezar van a 0: «desde el principio» solo si ya en el minuto 1 mandaba el mismo que al final.
+        cuando = f"Desde el minuto {desde}" if desde > 1 else "Desde el principio"
         frase = f"{cuando}, tu equipo fue siempre {lado} en oro y acabó a {k(final)}."
     caras = sum(1 for m in muertes if m.get("perdido"))
-    if caras:
+    if caras and len(muertes) == 1:
+        frase += " Tu única muerte costó un objetivo."
+    elif caras:
         frase += f" {caras} de tus {len(muertes)} muertes {'costó' if caras == 1 else 'costaron'} un objetivo."
     return frase
 

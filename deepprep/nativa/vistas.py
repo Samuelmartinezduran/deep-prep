@@ -205,13 +205,15 @@ def etapa(modo: str | None, p: Mapping[str, Any]) -> str:
     return "En partida" if modo == "juego" else "Pantalla de carga" if modo == "carga" else "En vivo"
 
 
-def racha(lista: Sequence[bool] | None) -> Json | None:
-    """La más reciente a la derecha, como se lee una racha (la app las da de la más reciente a la más vieja)."""
+def racha(lista: Sequence[bool] | None, neutro: bool = False) -> Json | None:
+    """La más reciente a la derecha, como se lee una racha (la app las da de la más reciente a la más vieja).
+    neutro: ya jugando, sin verde ni rojo (se lee por si sube o baja)."""
     if not lista:
         return None
     v = sum(1 for g in lista if g)
     return {
         "items": [bool(g) for g in reversed(lista)],
+        "neutro": neutro,
         "titulo": f"Últimas {len(lista)}: {v}V {len(lista) - v}D, la más reciente a la derecha",
     }
 
@@ -233,7 +235,7 @@ def elegir_rol(r: Mapping[str, Any] | None) -> Json | None:
     return {"opciones": OPCIONES_ROL, "actual": r.get("actual", ""), "motivo": r.get("motivo", "")}
 
 
-def rango(f: Mapping[str, Any], compacto: bool = False) -> Json:
+def rango(f: Mapping[str, Any], compacto: bool = False, neutro: bool = False) -> Json:
     """El rango de solo/dúo de una fila: oculto, cargando, sin rango o con rango (y el de flex o 5v5 si cabe)."""
     if f.get("oculto"):
         return {"estado": "oculto", "linea2": "Perfil oculto"}
@@ -253,7 +255,7 @@ def rango(f: Mapping[str, Any], compacto: bool = False) -> Json:
     total = s["v"] + s["d"]
     detalle = esc(f"{s['lp']} LP")
     if not compacto and total:
-        detalle += " · " + con_tono(f"{pct(s['v'], total)}%", clase_wr(s["v"], total))
+        detalle += " · " + con_tono(f"{pct(s['v'], total)}%", "" if neutro else clase_wr(s["v"], total))
     return {
         "estado": "ok",
         "icono": icono_rango(s["nivel"]),
@@ -309,14 +311,15 @@ def tarjetas(j: Mapping[str, Any], compacto: bool = False) -> list[Json]:
     ]
 
 
-def filas_vs(vs: Sequence[Mapping[str, Any]], mi_campeon: str) -> Json:
+def filas_vs(vs: Sequence[Mapping[str, Any]], mi_campeon: str, neutro: bool = False) -> Json:
     """Tu historial contra los campeones de la partida (panel y selección de campeón)."""
     filas = []
     for f in vs:
         if not f.get("n"):
             continue
         mio = f"con {esc(mi_campeon)} " + b(f"{f['v_mio']}V {f['n_mio'] - f['v_mio']}D") if f.get("n_mio") else ""
-        total = con_tono("total", "suave") + " " + num(f"{f['v']}V {f['n'] - f['v']}D", clase_wr(f["v"], f["n"]))
+        tono = "" if neutro else clase_wr(f["v"], f["n"])
+        total = con_tono("total", "suave") + " " + num(f"{f['v']}V {f['n'] - f['v']}D", tono)
         filas.append({"retrato": imagen(f.get("icono")), "nombre": f.get("nombre", ""), "mio": mio, "total": total})
     sin = [f.get("nombre", "") for f in vs if not f.get("n")]
     return {"filas": filas, "sin": f"Sin cruces con {', '.join(sin)}." if sin else ""}
@@ -468,18 +471,22 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
     }
 
 
-def fila(f: Mapping[str, Any], basico: bool = False) -> Json:
-    """Un jugador de la tabla de equipos. basico: fuera de la Grieta, sin sus últimas partidas (no se piden)."""
+def fila(f: Mapping[str, Any], basico: bool = False, neutro: bool = False) -> Json:
+    """Un jugador de la tabla de equipos. basico: fuera de la Grieta, sin sus últimas partidas (no se piden).
+    neutro: ya jugando, las mismas cifras sin verde ni rojo."""
     muestra = f.get("muestra") or {}
     forma: Json | None = None
     con_campeon: Json | None = None
     if muestra.get("n") and not basico:
         n, v = muestra["n"], muestra["v"]
-        forma = {"txt": num(f"{v}V", clase_wr(v, n)) + " " + num(f"{n - v}D", "suave"), "racha": racha(f.get("racha"))}
+        forma = {
+            "txt": num(f"{v}V", "" if neutro else clase_wr(v, n)) + " " + num(f"{n - v}D", "suave"),
+            "racha": racha(f.get("racha"), neutro),
+        }
         c = f.get("camp") or {}
         if c.get("n"):
             con_campeon = {
-                "txt": num(f"{pct(c['v'], c['n'])}%", clase_wr(c["v"], c["n"]))
+                "txt": num(f"{pct(c['v'], c['n'])}%", "" if neutro else clase_wr(c["v"], c["n"]))
                 + " "
                 + num(f"{c['v']}V {c['n'] - c['v']}D", "suave"),
                 "barra": barra_wr(c["v"], c["n"]),
@@ -501,7 +508,7 @@ def fila(f: Mapping[str, Any], basico: bool = False) -> Json:
         "campeon": f"{f.get('campeon', '')}{maestria}",
         "mains": "Más jugados: " + ", ".join(f"{m['nombre']} {miles(m['puntos'])}" for m in mains) if mains else "",
         "etiquetas": etiquetas(f.get("etiquetas") or []),
-        "rango": rango(f),
+        "rango": rango(f, neutro=neutro),
         "forma": forma,
         "cargando": "" if f.get("oculto") or basico else "cargando…",
         "con_campeon": con_campeon,
@@ -587,7 +594,7 @@ def lineas(ls: Sequence[Mapping[str, Any]], gank: Mapping[str, Any] | None, modo
     }
 
 
-def historial(h: Mapping[str, Any] | None) -> Json | None:
+def historial(h: Mapping[str, Any] | None, neutro: bool = False) -> Json | None:
     if not h:
         return None
     alcance = (
@@ -615,15 +622,15 @@ def historial(h: Mapping[str, Any] | None) -> Json | None:
         "cifra": (
             {
                 "txt": f"{pct(c['v'], c['n'])}%",
-                "tono": clase_wr(c["v"], c["n"]),
+                "tono": "" if neutro else clase_wr(c["v"], c["n"]),
                 "linea2": f"con {esc(mi)} · " + num(f"{c['v']}V {c['n'] - c['v']}D"),
             }
             if c.get("n")
             else None
         ),
         "sin": "" if c.get("n") else f"Sin partidas con {mi}.",
-        "racha": racha(c.get("racha")) if c.get("n") else None,
-        "vs": filas_vs(h.get("vs") or [], mi),
+        "racha": racha(c.get("racha"), neutro) if c.get("n") else None,
+        "vs": filas_vs(h.get("vs") or [], mi, neutro),
         "conocidos": conocidos,
     }
 
@@ -651,7 +658,10 @@ def panel(e: Mapping[str, Any]) -> Json:
     mi_fila = next((f for f in p["equipos"]["aliado"] if f.get("soy_yo")), None)
     # Fuera de la Grieta (ARAM, Arena...), lo básico de cada jugador: ni jungla, ni líneas, ni duelo, ni plan.
     basico = not p.get("completo", True)
-    rival = (p.get("rival_linea") or p.get("jungla") or {}) if not basico else {}
+    # Tu rival directo: el de tu línea o, solo si juegas jungla, su jungla. Con el perfil oculto no hay, y no se pone otro.
+    de_jungla = bool(mi_fila and mi_fila.get("rol") == "JUNGLE")
+    rival = {} if basico else p.get("rival_linea") or (p.get("jungla") if de_jungla else None) or {}
+    neutro = modo == "juego"  # los colores también son una lectura (app.para_el_modo): jugando, solo cifras
     sub = f"En {p.get('cola', '')} no hay posiciones: de cada jugador, su rango y su maestría con el campeón. " if basico else ""
     return {
         "basico": basico,
@@ -670,12 +680,12 @@ def panel(e: Mapping[str, Any]) -> Json:
         },
         # Ya acabada no hay nada que cambiar.
         "elegir_rol": None if p.get("terminada") else elegir_rol(p.get("rol")),
-        "aliado": [fila(f, basico) for f in p["equipos"]["aliado"]],
-        "rival": [fila(f, basico) for f in p["equipos"]["rival"]],
+        "aliado": [fila(f, basico, neutro) for f in p["equipos"]["aliado"]],
+        "rival": [fila(f, basico, neutro) for f in p["equipos"]["rival"]],
         "rival_linea": rival_linea(p.get("rival_linea")),
         "jungla": jungla(p.get("jungla")),
         "lineas": lineas(p.get("lineas") or [], p.get("gank"), modo),
-        "historial": historial(p.get("historial")),
+        "historial": historial(p.get("historial"), neutro),
         "lados": lados(p.get("lados"), caras_de(p)),
         "duelo": duelo(p.get("duelo")),
         # El plan es interpretación: solo antes de empezar a jugar (la app ya lo vacía en juego).
@@ -904,8 +914,9 @@ def inicio(revs: Mapping[str, Any], pl: Mapping[str, Any], ahora: datetime | Non
 
 
 # --- overlay -------------------------------------------------------------------------------------------------
-def fila_overlay(f: Mapping[str, Any], basico: bool = False) -> Json:
-    """Un jugador en el overlay. basico: fuera de la Grieta, su maestría con el campeón en vez de sus partidas."""
+def fila_overlay(f: Mapping[str, Any], basico: bool = False, neutro: bool = False) -> Json:
+    """Un jugador en el overlay. basico: fuera de la Grieta, su maestría con el campeón en vez de sus partidas.
+    neutro: ya jugando, sin verde ni rojo."""
     muestra = f.get("muestra") or {}
     wr: Json = {"cargando": True}
     if basico:
@@ -916,11 +927,11 @@ def fila_overlay(f: Mapping[str, Any], basico: bool = False) -> Json:
     elif muestra.get("n"):
         c = f.get("camp") or {}
         if c.get("n"):
-            wr = {"txt": f"{c['v']}V {c['n'] - c['v']}D", "tono": clase_wr(c["v"], c["n"]), "linea2": "con él"}
+            wr = {"txt": f"{c['v']}V {c['n'] - c['v']}D", "tono": "" if neutro else clase_wr(c["v"], c["n"]), "linea2": "con él"}
         else:
             wr = {
                 "txt": f"{muestra['v']}V {muestra['n'] - muestra['v']}D",
-                "tono": clase_wr(muestra["v"], muestra["n"]),
+                "tono": "" if neutro else clase_wr(muestra["v"], muestra["n"]),
                 "linea2": "últimas",
             }
     return {
@@ -972,8 +983,8 @@ def overlay(e: Mapping[str, Any]) -> Json:
         "atajo": "Suelta" if modo == "juego" else "En partida, mantén",
         "teclas": teclas((e.get("overlay") or {}).get("atajo")),
         "basico": basico,
-        "aliado": [fila_overlay(f, basico) for f in p["equipos"]["aliado"]],
-        "rival": [fila_overlay(f, basico) for f in p["equipos"]["rival"]],
+        "aliado": [fila_overlay(f, basico, modo == "juego") for f in p["equipos"]["aliado"]],
+        "rival": [fila_overlay(f, basico, modo == "juego") for f in p["equipos"]["rival"]],
         "jungla": (
             {
                 "titulo": f"Tu rival de línea · {rl.get('campeon', '')}",

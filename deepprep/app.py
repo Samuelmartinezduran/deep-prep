@@ -69,6 +69,12 @@ def para_el_modo(panel: Panel, modo: str) -> Panel:
         # El mapa de dónde suele estar en los primeros minutos se queda fuera: ya jugando, se parecería a seguirle.
         jungla = dict(jungla, tarjetas=[dict(t, tono="neutro") for t in jungla["tarjetas"]], mapa={})
     extra: Panel = {}
+    # Las etiquetas de los diez, igual: la palabra se queda, el verde y el rojo no. (El de sus % lo quita vistas.py.)
+    if equipos := panel.get("equipos"):
+        extra["equipos"] = {
+            lado: [dict(f, etiquetas=[dict(t, tono="neutro") for t in f.get("etiquetas") or []]) for f in filas]
+            for lado, filas in equipos.items()
+        }
     rival_linea = panel.get("rival_linea")
     if rival_linea:
         extra["rival_linea"] = dict(rival_linea, tarjetas=[dict(t, tono="neutro") for t in rival_linea["tarjetas"]])

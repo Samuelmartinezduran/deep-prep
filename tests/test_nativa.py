@@ -7,6 +7,7 @@ Lo de Qt (marco, puente) solo se prueba si PySide6 está instalado; vistas.py y 
 
 import copy
 import importlib.util
+import json
 import re
 import tempfile
 import time
@@ -130,6 +131,15 @@ class ResumenDeLaPartida(unittest.TestCase):
         self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000], []))
         self.assertIn("casi igualada", oro.resumen([0, 2000, -400], []))
         self.assertEqual(oro.resumen([0], []), "")
+
+    def test_desde_el_principio_solo_si_nunca_mando_el_otro(self):
+        self.assertTrue(oro.resumen([0, 100, -500, -4000], []).startswith("Desde el minuto 2, tu equipo fue siempre por detrás"))
+        self.assertTrue(oro.resumen([0, -100, -500, -4000], []).startswith("Desde el principio, tu equipo"))
+
+    def test_con_una_sola_muerte_no_dice_1_de_tus_1(self):
+        dif = [0, -900, -4000]
+        self.assertTrue(oro.resumen(dif, [{"perdido": "Dragón"}]).endswith("Tu única muerte costó un objetivo."))
+        self.assertNotIn("muerte", oro.resumen(dif, [{"perdido": ""}]))
 
 
 class PuntosDelRecorrido(unittest.TestCase):
@@ -430,6 +440,28 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertEqual({t["tono"] for t in d["rival_linea"]["tarjetas"]}, {"neutro"})
         self.assertEqual(d["plan"], [])
         self.assertEqual(app.elegir_rol("SUPPORT"), {"ok": False, "error": "Ese rol no existe."})
+
+    def test_con_el_rival_de_linea_oculto_la_cabecera_no_pone_a_su_jungla(self):
+        e = self.estado("carga")
+        self.assertEqual(vistas.panel(e)["hero"]["rival"], "Talon")  # de jungla, su jungla
+        for f in e["panel"]["equipos"]["aliado"]:
+            f["soy_yo"] = f["rol"] == "MIDDLE"
+        e["panel"]["rival_linea"] = None
+        mia = next(f for f in e["panel"]["equipos"]["aliado"] if f["soy_yo"])
+        hero = vistas.panel(e)["hero"]
+        self.assertEqual((hero["rival"], hero["retrato_rival"]), ("", ""))
+        self.assertEqual(hero["arte"], vistas.arte(mia["icono"]))
+
+    def test_jugando_los_diez_van_sin_verde_ni_rojo(self):
+        def colores(e):
+            d, ov = vistas.panel(e), vistas.overlay(e)
+            # El plan, el duelo, los avisos y las cajas de jungla y líneas los mira la prueba de lo que Riot no deja.
+            txt = json.dumps([d["aliado"], d["rival"], d["historial"], ov["aliado"], ov["rival"]], ensure_ascii=False)
+            marcas = ('"fuerte"', '"flojo"', '"bien"', '"mal"', vistas.COLOR["bien"], vistas.COLOR["mal"], '"neutro": false')
+            return {m for m in marcas if m in txt}
+
+        self.assertGreaterEqual(colores(self.estado("carga")), {'"fuerte"', '"bien"', vistas.COLOR["bien"], '"neutro": false'})
+        self.assertEqual(colores(self.estado("juego")), set())
 
     def test_fuera_de_la_grieta_lo_basico(self):
         app = demo(self, panel=panel_aram())
