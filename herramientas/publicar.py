@@ -7,14 +7,16 @@ Uso: py herramientas/publicar.py 2.0.1 "Qué cambia" [--puente]   (sin versión:
    algo falla, no publica. ruff, mypy y coverage salen del entorno de desarrollo si lo hay
    (.venv en el proyecto o ~/.venvs/deep-prep); si no, de este mismo python.
 2. Pone la versión en deepprep/__init__.py y empaqueta con PyInstaller + ffmpeg, sin lo que no se usa de Qt.
-3. Comprime en empaquetado/DeepPrep-X.Y.Z.zip con su huella (.sha256).
-4. Crea la versión en el repositorio público de Deep Prep (código y descargas) y sube los dos archivos.
+3. Comprime en empaquetado/DeepPrep-X.Y.Z.zip con su huella (.sha256) y lo firma (.firma) con la clave de este PC (ver
+   firmar.py). Si no está la clave, se para antes de empezar: la app no instala nada sin firmar.
+4. Crea la versión en borrador en el repositorio público de Deep Prep (código y descargas), sube los tres archivos y la
+   publica al final: nadie la ve a medio subir.
 5. Con --puente, publica también la misma versión en el repositorio de descargas de Porofesor, del que se
    actualizan las 1.0.x, con el zip puente (empaquetado/puente/, ver comprimir): así les llega sola.
 La clave de GitHub sale del administrador de credenciales de git; no se guarda en ningún sitio.
 
 Con --solo-construir CARPETA hace lo mismo hasta el paso 3, pero todo dentro de CARPETA (lo de PyInstaller, el zip
-con su huella y, con --puente, el zip puente en CARPETA/puente) y sin subir nada. Tampoco cambia la versión: si se
+con su huella y, con --puente, el zip puente en CARPETA/puente), sin firmar y sin subir nada. Tampoco cambia la versión: si se
 le da una, tiene que ser la de deepprep/__init__.py.
 """
 
@@ -29,6 +31,10 @@ import zipfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+
+from herramientas import firmar  # noqa: E402  hace falta la ruta de arriba
+
 EMP = RAIZ / "empaquetado"
 DIST = EMP / "dist" / "DeepPrep"
 FFMPEG_ZIP = EMP / "descargas" / "ffmpeg-essentials.zip"
@@ -343,13 +349,18 @@ def publicar(v, notas, zip_ruta, repo=REPO):
     rel = github(
         "POST",
         f"https://api.github.com/repos/{repo}/releases",
-        {"tag_name": f"v{v}", "name": f"Deep Prep {v}", "body": notas, "make_latest": "true"},
+        {"tag_name": f"v{v}", "name": f"Deep Prep {v}", "body": notas, "draft": True},
         tok=tok,
     )
     subida = rel["upload_url"].split("{")[0]
-    for f, tipo in ((zip_ruta, "application/zip"), (Path(f"{zip_ruta}.sha256"), "text/plain")):
+    for f, tipo in (
+        (zip_ruta, "application/zip"),
+        (Path(f"{zip_ruta}.sha256"), "text/plain"),
+        (Path(f"{zip_ruta}.firma"), "text/plain"),
+    ):
         github("POST", f"{subida}?name={f.name}", f.read_bytes(), tipo, tok=tok)
         print("subido", f.name)
+    rel = github("PATCH", rel["url"], {"draft": False, "make_latest": "true"}, tok=tok)
     print(rel["html_url"])
 
 
@@ -357,6 +368,8 @@ def main(argv=None):
     v, notas, puente, solo = leer_argumentos(sys.argv[1:] if argv is None else argv)
     if solo and v and v != leer_version():
         sys.exit(f"Con --solo-construir no se cambia la versión: deepprep/__init__.py tiene la {leer_version()}, no la {v}")
+    if v and not solo:
+        firmar.comprobar_clave()
     fallan = pasar_comprobaciones(comprobaciones(python_de_herramientas()))
     if fallan:
         sys.exit(f"Falla: {', '.join(fallan)}. No se {'construye' if solo else 'publica'}")
@@ -371,6 +384,9 @@ def main(argv=None):
         return
     if v:
         notas = f"Deep Prep {v}" if notas is None else notas
+        for z in (zip_ruta, zip_puente):
+            if z:
+                firmar.firmar_zip(v, z)
         publicar(v, notas, zip_ruta)
         if zip_puente:
             # Las 1.0.x leen releases/latest de su repositorio: esta tiene que quedar como la última de ahí.

@@ -89,7 +89,7 @@ El recorte se hace en un solo sitio del backend (`app.para_el_modo`), antes de e
 - **Base de duelos propia.** Un recolector recorre las ligas Challenger, Gran Maestro y Master de cuatro regiones con tu clave y guarda los duelos de tu pool de los últimos 45 días; lo más viejo se borra solo. No hay servidor del autor por medio.
 - **Grabación en un proceso aparte.** ffmpeg captura la pantalla con DXGI (`ddagrab`), con NVENC, AMF, QSV o `libx264`, en trozos MKV de 5 minutos que se pueden leer aunque se corte la grabación. Los clips se recortan después, a prioridad mínima.
 - **Reproductor sin juntar archivos.** Qt Multimedia, con Media Foundation de Windows, encadena los trozos como un solo vídeo y salta los huecos entre series; nada se copia ni se recodifica.
-- **Actualizador propio.** PyInstaller y GitHub Releases, con huella SHA-256. Las copias de Porofesor 1.0.x se pasan solas a Deep Prep con una versión puente que muda datos, carpeta y accesos directos.
+- **Actualizador propio.** PyInstaller y GitHub Releases. Cada versión va firmada (Ed25519) con una clave que no está en GitHub y la app no instala nada sin esa firma; se instala cambiando una carpeta por otra, y si falla vuelve la que había. Las copias de Porofesor 1.0.x se pasan solas a Deep Prep con una versión puente que muda datos, carpeta y accesos directos.
 
 Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 

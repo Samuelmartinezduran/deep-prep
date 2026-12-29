@@ -20,6 +20,8 @@ empaquetado/descargas/
 empaquetado/puente/
 empaquetado/*.zip
 empaquetado/*.sha256
+empaquetado/*.firma
+*.dpapi
 empaquetado/*.spec
 novedades.json
 version_vista.txt

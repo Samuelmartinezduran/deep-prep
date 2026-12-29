@@ -3,11 +3,13 @@
 Todo pasa en carpetas temporales: ni los datos, ni el programa, ni los accesos directos de verdad se tocan.
 """
 
+import base64
 import contextlib
 import hashlib
 import importlib.util
 import io
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -19,11 +21,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from deepprep import __version__, config, inicio_windows
+from deepprep import __version__, config, firma, inicio_windows
 from deepprep import actualizador as act
+from herramientas import firmar
 from tests import registro_de
 
 RAIZ = Path(__file__).resolve().parent.parent
+SEMILLA = bytes(range(32))  # clave de firma de mentira
 NOTAS = "- Porofesor ahora se llama Deep Prep"
 
 
@@ -213,6 +217,7 @@ class ConInstalaciones(ConCarpetaTemporal):
         self.parches: list[Any] = [
             mock.patch.object(act, "CARPETA_PROGRAMA", self.nueva),
             mock.patch.object(act, "CARPETA_PROGRAMA_VIEJA", self.vieja),
+            mock.patch.object(act, "FALLO", self.tmp / "fallo.txt"),
             mock.patch.object(act, "ESCRITORIO", self.escritorio / "Deep Prep.lnk"),
             mock.patch.object(act, "ESCRITORIO_VIEJO", self.escritorio / "Porofesor.lnk"),
             mock.patch.object(inicio_windows, "ACCESO", self.inicio / "Deep Prep.lnk"),
@@ -322,27 +327,108 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         web = self.nueva / "_internal" / "webview" / "lib"
         web.mkdir(parents=True)
         (web / "WebView2Loader.dll").write_bytes(b"MZ")
-        (self.nueva / "notas.txt").write_text("mío", encoding="utf-8")  # fuera de _internal no se mira
-        with registro_de("deepprep.actualizador") as registro:
+        (self.nueva / "notas.txt").write_text("mío", encoding="utf-8")  # fuera de _internal se conserva
+        with registro_de("deepprep.actualizador"):
             self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
         self.assertFalse((self.nueva / "_internal" / "webview").exists())
         self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
         self.assertTrue((self.nueva / "notas.txt").is_file())
-        self.assertIn("Quitados 1 archivos", registro.getvalue())
 
-    def test_si_no_se_puede_limpiar_se_instala_igual(self):
+    def al_lado(self):
+        return sorted(p.name for p in self.nueva.parent.iterdir() if p.name.startswith("DeepPrep"))
+
+    def instalada(self):
+        """Una Deep Prep anterior ya instalada, con un .exe distinto del de la nueva."""
         self.carpeta_de_mentira(self.nueva)
-        (self.nueva / "_internal" / "viejo.dll").write_bytes(b"MZ")
-        with mock.patch.object(Path, "unlink", side_effect=PermissionError("en uso")), registro_de("deepprep.actualizador") as r:
+        (self.nueva / "DeepPrep.exe").write_bytes(b"MZ la de antes")
+
+    def no_se_instala(self):
+        with mock.patch.object(act.time, "sleep"), registro_de("deepprep.actualizador"):
+            self.assertFalse(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
+        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
+        self.assertTrue(act._fallo_hace_poco())
+
+    def test_la_de_antes_se_guarda_hasta_que_arranca_la_nueva(self):
+        self.instalada()
+        with registro_de("deepprep.actualizador"):
             self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
-        self.assertIn("No se pudo quitar", r.getvalue())
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+        self.assertEqual(self.al_lado(), ["DeepPrep", "DeepPrep.anterior"])
+        act._quitar_apartadas()
+        self.assertEqual(self.al_lado(), ["DeepPrep"])
+
+    def test_si_la_copia_se_corta_la_instalada_no_se_toca(self):
+        self.instalada()
+        copiados = []
+
+        def cortarse(origen, destino):
+            copiados.append(destino)
+            if len(copiados) % 2 == 0:
+                raise OSError("disco lleno")
+            return shutil.copy2(origen, destino)
+
+        with mock.patch.object(act, "_copiar_al_disco", cortarse):
+            self.no_se_instala()
+        self.assertTrue(copiados)
+        self.assertEqual(self.al_lado(), ["DeepPrep"])
+
+    def test_si_falla_el_cambio_vuelve_la_de_antes(self):
+        self.instalada()
+        renombrar = os.rename
+
+        def sin_la_nueva(origen, destino):
+            if Path(origen).name == "DeepPrep.nueva":
+                raise PermissionError("en uso")
+            renombrar(origen, destino)
+
+        with mock.patch.object(act.os, "rename", sin_la_nueva):
+            self.no_se_instala()
+        self.assertEqual(self.al_lado(), ["DeepPrep"])
+
+    def test_si_se_va_la_luz_entre_los_dos_cambios(self):
+        # Solo queda la apartada: la siguiente instalación sale bien y conserva lo de la persona.
+        self.instalada()
+        (self.nueva / "notas.txt").write_text("mío", encoding="utf-8")
+        apartada = self.nueva.with_name("DeepPrep.anterior")
+        self.nueva.rename(apartada)
+        self.assertIsNone(act._poner(self.descarga, self.nueva))
+        self.assertTrue((self.nueva / "notas.txt").is_file())
+        # También si lo que se abre a mano es la propia apartada; y si ya hay una instalada, no se borra a sí misma.
+        shutil.rmtree(self.nueva)
+        self.assertIsNone(act._poner(apartada, self.nueva))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        with mock.patch.object(act.time, "sleep"):
+            self.assertIsNotNone(act._poner(apartada, self.nueva))
+        self.assertTrue((apartada / "DeepPrep.exe").is_file())
+
+    def abrir_desde_un_zip(self):
+        aqui = types.SimpleNamespace(executable=str(self.descarga / "DeepPrep.exe"))
+        with (
+            mock.patch.object(config, "CONGELADA", True),
+            mock.patch.object(act, "sys", aqui),
+            mock.patch.object(act, "VISTA", self.tmp / "version_vista.txt"),
+            mock.patch.object(act, "_version_instalada", return_value=""),
+            mock.patch.object(act, "_cerrar_la_instalada"),
+            mock.patch.object(act, "_abrir_la_instalada") as abrir,
+            mock.patch.object(act.time, "sleep"),
+            registro_de("deepprep.actualizador"),
+        ):
+            return act.instalar_si_hace_falta(), abrir.called
+
+    def test_abrir_el_zip_la_instala(self):
+        self.instalada()
+        self.assertEqual(self.abrir_desde_un_zip(), (True, False))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
         self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
 
-    def test_sin_la_carpeta_nueva_no_borra_nada(self):
-        self.carpeta_de_mentira(self.nueva)
-        self.assertEqual(act._quitar_sobrantes(self.tmp / "no-existe", self.nueva), 0)
-        self.assertEqual(act._quitar_sobrantes(self.nueva, self.nueva), 0)
-        self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
+    def test_abrir_el_zip_sin_poder_instalar(self):
+        with mock.patch.object(act.shutil, "copytree", side_effect=OSError("disco lleno")):
+            self.assertEqual(self.abrir_desde_un_zip(), (False, False))  # no hay otra: funciona desde ahí
+            self.instalada()
+            self.assertEqual(self.abrir_desde_un_zip(), (True, True))  # se abre la que ya estaba, entera
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
 
     def test_no_toca_carpetas_que_no_son_una_instalacion(self):
         codigo = self.tmp / "codigo" / "Porofesor"
@@ -366,6 +452,29 @@ class InstalacionDesdePorofesor(ConInstalaciones):
 
 
 class ProgramaEnMarcha(unittest.TestCase):
+    def test_con_el_programa_abierto_no_se_cambia_nada(self):
+        """Con un proceso de verdad: Windows no deja renombrar la carpeta, y la instalada se queda como estaba."""
+        with tempfile.TemporaryDirectory() as d:
+            origen, destino = Path(d) / "descarga", Path(d) / "DeepPrep"
+            for carpeta in (origen, destino):
+                carpeta.mkdir()
+                shutil.copy(Path(os.environ["SYSTEMROOT"]) / "System32" / "PING.EXE", carpeta / "DeepPrep.exe")
+            (destino / "la de antes.txt").write_text("sí", encoding="utf-8")
+            p = subprocess.Popen(
+                [str(destino / "DeepPrep.exe"), "-n", "30", "127.0.0.1"],
+                stdout=subprocess.DEVNULL,
+                creationflags=act.SIN_VENTANA,
+            )
+            try:
+                with mock.patch.object(act.time, "sleep"):
+                    self.assertIsInstance(act._poner(origen, destino), PermissionError)
+            finally:
+                p.kill()
+                p.wait()
+            self.assertEqual([c.name for c in Path(d).iterdir()], ["DeepPrep", "descarga"])
+            self.assertTrue((destino / "la de antes.txt").is_file())
+            self.assertIsNone(act._poner(origen, destino))  # ya cerrado, sí
+
     def test_sabe_si_corre_algo_desde_la_carpeta(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             exe = Path(d) / "ping.exe"
@@ -415,12 +524,16 @@ def actualizador_de_la_1_0_x(rel, bajar, carpeta):
 def version_publicada(zip_ruta, tag="v2.0.0"):
     """La versión como la devuelve GitHub (releases/latest) y una descarga de mentira de sus archivos."""
     sha = Path(f"{zip_ruta}.sha256")
+    huella = sha.read_text(encoding="utf-8").split()[0]
+    firma_ruta = Path(f"{zip_ruta}.firma")
+    firma_ruta.write_bytes(base64.b64encode(firmar.firmar(SEMILLA, firma.mensaje_de(tag, huella))))
     rel = {
         "tag_name": tag,
         "body": NOTAS,
         "assets": [
             {"name": zip_ruta.name, "browser_download_url": str(zip_ruta)},
             {"name": sha.name, "browser_download_url": str(sha)},
+            {"name": firma_ruta.name, "browser_download_url": str(firma_ruta)},
         ],
     }
     return rel, lambda url, binario=True: Path(url).read_bytes() if binario else rel
@@ -463,6 +576,7 @@ class ZipPuente(ConInstalaciones):
             with (
                 mock.patch.object(act, "CARPETA_DESCARGA", descargas),
                 mock.patch.object(act, "NOVEDADES", descargas / "novedades.json"),
+                mock.patch.object(firma, "CLAVES", (firmar.publica(SEMILLA).hex(),)),
                 mock.patch.object(act, "_get", lambda url, binario=False, bajar=bajar: bajar(url, binario)),
                 registro_de("deepprep.actualizador"),
             ):
