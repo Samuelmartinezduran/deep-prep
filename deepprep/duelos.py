@@ -291,6 +291,7 @@ def analizar(
         "wr": _pct(len(ganan), n),
         "datos": [{"texto": d[1], "detalle": d[2]} for d in _elegidos(datos)],
         "build": _build(registros, nombre_objeto, nombre_runa),
+        "peleas": peleas_antes_y_despues(peleas),
         "poco": False,
     }
 
@@ -334,6 +335,14 @@ def _peleas_por_nivel(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> 
             )
         ]
     return []
+
+
+def peleas_antes_y_despues(peleas: list[list[Any]]) -> Json | None:
+    """{'antes', 'despues': % de las peleas que gana a antes de su 6 y desde su 6}, o None sin bastantes de cada."""
+    antes, despues = [p for p in peleas if p[1] < 6], [p for p in peleas if p[1] >= 6]
+    if len(antes) < MIN_PELEAS or len(despues) < MIN_PELEAS:
+        return None
+    return {"antes": _ganadas(antes, 3), "despues": _ganadas(despues, 3)}
 
 
 def _un_nivel_mas(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> list[Dato]:

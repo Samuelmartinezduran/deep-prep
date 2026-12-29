@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from . import analisis as an
+from . import calculadora as calc
 from .constantes import (
     COLAS,
     COLAS_GRIETA,
@@ -68,6 +69,8 @@ class Sesion:
         self._sucio = True
         self._panel: Panel | None = None
         self._ts_panel = 0.0
+        self._lados_previos: Json | None = None  # la última tabla de los dos lados de antes de empezar a jugar
+        self._lados_fijos: Json | None = None  # y la de la partida: ya empezada, no cambia
         self.jugadores: list[Json] = []
         for p in juego.get("participants", []):
             nombre, _, tag = (p.get("riotId") or "").partition("#")
@@ -271,6 +274,7 @@ class Sesion:
         rival de línea (de las partidas suyas que ya están bajadas)."""
         self._roles()
         with self._lock:
+            self._lados_previos = self._lados_fijos = None  # con otra posición es otra tabla
             self._panel = None  # se vuelve a montar en cuanto se pida, sin esperar al segundo de rigor
             claves = [j for j in self.jugadores if self._rival_clave(j)]
         for j in claves:
@@ -354,7 +358,7 @@ class Sesion:
         }
         if not self.completo:
             vacio: Panel = {"jungla": None, "rival_linea": None, "lineas": [], "gank": None, "historial": None, "plan": []}
-            return {**comun, **vacio, "duelo": None, "avisos": self._avisos_basicos(filas)}
+            return {**comun, **vacio, "duelo": None, "lados": None, "avisos": self._avisos_basicos(filas)}
         por_pos = self._por_posicion(filas)
         jr = por_pos["rival"].get("JUNGLE")
         jungla, perfil = self._jungla_rival(jr, muestras, lineas)
@@ -365,9 +369,11 @@ class Sesion:
         gank = _gank(perfil)
         historial = self._historial(muestras, por_pos, ahora_ms)
         avisos = self._avisos(filas, perfil, jr, historial, grupos, perfil_linea, rl)
+        duelo = self._duelo(yo, por_pos)
         return {
             **comun,
-            "duelo": self._duelo(yo, por_pos),
+            "duelo": duelo,
+            "lados": self._lados(por_pos, perfil, duelo),
             "jungla": jungla,
             "rival_linea": rival_linea,
             "lineas": lineas_juego,
@@ -533,6 +539,28 @@ class Sesion:
             return None
         rival_directo = por_pos["rival"].get(yo["rol"])
         return self.app.duelo(yo["campeon"], yo["rol"], rival_directo["j"]["campeon"]) if rival_directo else None
+
+    def _lados(self, por_pos: PorPosicion, perfil: Json | None, duelo: Json | None) -> Json | None:
+        """Ir a top o a bot, en cifras (calculadora.py), si juegas jungla. Se calcula antes de empezar y ya no cambia: con
+        la partida en marcha se queda la última de la carga. Si la app se abrió a media partida, la primera completa."""
+        if self.mi_rol != "JUNGLE":
+            return None
+        if self._lados_fijos:
+            return self._lados_fijos
+        mios, suyos = calc.campeones(por_pos["aliado"]), calc.campeones(por_pos["rival"])
+        if not mios or not suyos:
+            return None
+        jugando = self.app.modo == "juego"
+        if jugando and self._lados_previos:
+            self._lados_fijos = self._lados_previos
+            return self._lados_fijos
+        nombres = {c: self.app.datos.nombre(c) for c in (*mios, *suyos)}
+        tabla = self.app.calculadora.tabla(mios, suyos, nombres, (perfil or {}).get("inicio"), (duelo or {}).get("peleas"))
+        if not jugando:
+            self._lados_previos = tabla
+        elif self.hechas >= self.total:
+            self._lados_fijos = tabla
+        return tabla
 
     def _notas(self) -> list[Json]:
         """Tus notas de los campeones de la partida (solo en la tuya)."""
