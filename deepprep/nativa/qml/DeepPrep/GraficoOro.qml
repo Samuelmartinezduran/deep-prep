@@ -10,6 +10,7 @@ Item {
     id: g
 
     property var datos
+    property int corte: 0 // el minuto desde el que mandó un equipo hasta el final (oro.desde); 0, ninguno
     readonly property int margenIzq: 96
     readonly property int margenDer: 56
     readonly property int altoCarril: 32
@@ -122,7 +123,7 @@ Item {
                 x: 4
                 y: g.yEje + 5
                 text: marcaX.modelData
-                color: Tema.texto3
+                color: marcaX.modelData === g.corte ? Tema.acento2 : Tema.texto3
                 font.family: Tema.mono
                 font.pixelSize: 11
             }
@@ -195,6 +196,45 @@ Item {
             PathMultiline {
                 paths: g.datos ? g.aPixeles(g.datos.tramos_abajo) : []
             }
+        }
+    }
+    Item {
+        // El corte: el minuto que dice la frase de arriba, por todos los carriles y en el eje.
+        id: marcaCorte
+
+        visible: !!g.datos && g.corte > 0
+        x: visible ? g.xDe(g.corte) : 0
+        opacity: 0
+        onVisibleChanged: if (visible)
+            aparecer.restart()
+        Component.onCompleted: if (visible)
+            aparecer.restart()
+
+        NumberAnimation {
+            id: aparecer
+
+            target: marcaCorte
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: 220
+        }
+        Rectangle {
+            x: -1
+            width: 2
+            height: g.yEje + g.altoEje
+            color: Tema.acento2
+        }
+        Text {
+            // Al lado que no pise el minuto redondo más cercano; si es uno de ellos, ya está escrito.
+            visible: g.corte % 5 !== 0
+            x: g.corte % 5 < 3 ? 5 : -5 - width
+            y: g.yEje + 5
+            text: g.corte
+            color: Tema.acento2
+            font.family: Tema.mono
+            font.pixelSize: 11
+            font.weight: Font.Bold
         }
     }
     Text {

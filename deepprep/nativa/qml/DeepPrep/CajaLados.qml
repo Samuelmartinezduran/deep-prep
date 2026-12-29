@@ -16,7 +16,7 @@ Caja {
         return tono === "bien" ? Tema.bien : tono === "mal" ? Tema.mal : tono === "suave" ? Tema.texto3 : Tema.texto;
     }
 
-    relleno: compacto ? 12 : 20
+    cerrada: compacto
     titulo: "¿Top o bot?"
     sub: datos ? (compacto ? datos.sub.replace(/^.* de Master/, "Master") : datos.sub) : "" // compacta, sin cuántas: no cabe
 
@@ -117,7 +117,7 @@ Caja {
             readonly property real lateral: (width - medio) / 2
 
             width: lados.anchoDentro
-            height: 56
+            height: 60
 
             Rectangle {
                 width: parent.width
@@ -168,36 +168,25 @@ Caja {
 
                         x: celda.izquierda ? 0 : parent.width - width
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 72
+                        width: 84
                         horizontalAlignment: celda.izquierda ? Text.AlignLeft : Text.AlignRight
                         text: celda.modelData.txt
                         color: celda.tinte
                         font.family: Tema.mono
-                        font.pixelSize: 24
+                        font.pixelSize: 28
+                        font.weight: Font.Medium
+                        font.letterSpacing: -1
                     }
-                    Rectangle {
+                    Marcas {
                         // De 0 a 100, creciendo desde el centro; la marca es el 50 %.
-                        id: pista
-
                         x: celda.izquierda ? cifra.width : 0
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - cifra.width
-                        height: 6
-                        color: Tema.linea
-
-                        Rectangle {
-                            x: celda.izquierda ? parent.width - width : 0
-                            width: parent.width * celda.modelData.ancho
-                            height: parent.height
-                            color: celda.modelData.tono === "" ? Tema.texto2 : celda.tinte
-                        }
-                        Rectangle {
-                            x: Math.round(parent.width / 2)
-                            y: -4
-                            width: 1
-                            height: 14
-                            color: Tema.linea3
-                        }
+                        height: 20
+                        delReves: celda.izquierda
+                        mitad: true
+                        valor: celda.modelData.ancho
+                        color: celda.modelData.tono === "" ? Tema.marca : celda.tinte
                     }
                 }
             }

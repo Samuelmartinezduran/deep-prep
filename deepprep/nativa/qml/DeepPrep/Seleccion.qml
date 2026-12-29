@@ -36,14 +36,14 @@ Column {
     }
     Grid {
         columns: seleccion.estrecha ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: seleccion.width
 
         Column {
             id: principal
 
-            width: seleccion.estrecha ? seleccion.width : seleccion.width - seleccion.anchoLateral - 24
+            width: seleccion.estrecha ? seleccion.width : seleccion.width - seleccion.anchoLateral - 40
             spacing: 24
 
             Caja {
@@ -202,7 +202,7 @@ Column {
             id: lateral
 
             width: seleccion.estrecha ? seleccion.width : seleccion.anchoLateral
-            spacing: 16
+            spacing: 24
 
             CajaDuelo {
                 width: lateral.width

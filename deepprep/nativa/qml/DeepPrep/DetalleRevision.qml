@@ -14,8 +14,8 @@ Rectangle {
         property alias texto: rotulo.text
         property string cuenta: ""
 
-        topPadding: 32
-        bottomPadding: 12
+        topPadding: 36
+        bottomPadding: 14
         spacing: 8
 
         Text {
@@ -24,7 +24,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             color: Tema.texto
             font.family: Tema.sans
-            font.pixelSize: 16
+            font.pixelSize: 20
+            font.letterSpacing: -0.3
             font.weight: Font.Bold
         }
         Rectangle {
@@ -47,66 +48,55 @@ Rectangle {
         }
     }
 
-    implicitHeight: r ? col.height + 48 : vacio.height + 40
-    color: Tema.panel
-    border.color: Tema.linea
-    radius: Tema.radio
+    implicitHeight: r ? col.height : vacio.height
+    color: "transparent"
 
     Text {
         id: vacio
 
-        x: 20
-        y: 20
         visible: !detalle.r
         text: "Elige una partida de la lista."
         color: Tema.texto3
         font.family: Tema.sans
         font.pixelSize: 14
     }
-    ArteCampeon {
-        x: 1
-        y: 1
-        width: parent.width - 2
-        height: 111
-        fuente: detalle.r ? detalle.r.arte : ""
-    }
     Column {
         id: col
 
-        x: 24
-        y: 24
-        width: detalle.width - 48
+        width: detalle.width
         visible: !!detalle.r
 
         Item {
-            // Cabecera: retrato, cuándo y en qué liga, el resultado.
+            // Cabecera: el campeón, el resultado, cuándo y en qué liga, con su arte cortado en diagonal.
             width: parent.width
-            height: 64
+            height: 176
 
-            Retrato {
-                id: heroe
-
-                tam: 64
-                anillo: true
-                fuente: detalle.r ? detalle.r.retrato : ""
+            ArteCampeon {
+                anchors.fill: parent
+                fuente: detalle.r ? detalle.r.arte : ""
+                ancho: Math.min(620, parent.width - Math.max(cabecera.implicitWidth, 300) - 32 - 2 * sesgo)
             }
             Column {
-                anchors.left: heroe.right
-                anchors.leftMargin: 16
+                id: cabecera
+
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                spacing: 8
 
                 Row {
-                    Etiqueta {
-                        text: detalle.r ? detalle.r.cabecera + (detalle.r.lp.txt ? " · " : "") : ""
-                    }
-                    Etiqueta {
-                        text: detalle.r ? detalle.r.lp.txt : ""
-                        color: detalle.r ? Tema.tono(detalle.r.lp.tono) : Tema.texto3
-                    }
-                }
-                Row {
+                    spacing: 16
+
                     Text {
+                        id: campeon
+
+                        text: detalle.r ? detalle.r.campeon : ""
+                        color: Tema.texto
+                        font.family: Tema.sans
+                        font.pixelSize: 44
+                        font.weight: Font.Bold
+                        font.letterSpacing: -1.4
+                    }
+                    Text {
+                        anchors.baseline: campeon.baseline
                         text: detalle.r ? detalle.r.resultado : ""
                         color: detalle.r && detalle.r.gana ? Tema.bien : Tema.mal
                         font.family: Tema.sans
@@ -115,68 +105,50 @@ Rectangle {
                         font.letterSpacing: -0.48
                     }
                     Text {
-                        leftPadding: 10
-                        rightPadding: 10
-                        text: "·"
-                        color: Tema.texto3
-                        font.family: Tema.sans
-                        font.pixelSize: 24
-                    }
-                    Text {
-                        text: detalle.r ? detalle.r.campeon : ""
-                        color: Tema.texto
-                        font.family: Tema.sans
-                        font.pixelSize: 24
-                        font.weight: Font.Bold
-                        font.letterSpacing: -0.48
-                    }
-                    Text {
-                        leftPadding: 10
-                        rightPadding: 10
-                        text: "·"
-                        color: Tema.texto3
-                        font.family: Tema.sans
-                        font.pixelSize: 24
-                    }
-                    Text {
+                        anchors.baseline: campeon.baseline
                         text: detalle.r ? detalle.r.duracion : ""
-                        color: Tema.texto
+                        color: Tema.texto2
                         font.family: Tema.mono
                         font.pixelSize: 24
-                        font.weight: Font.Bold
                         font.letterSpacing: -0.48
                     }
                 }
-            }
-            Row {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                Boton {
-                    id: grabacion
-
-                    visible: detalle.r ? detalle.r.grabacion : false
-                    texto: "Abrir la carpeta"
-                    icono: "carpeta"
-                    onPulsar: puente.llamar("carpeta", [detalle.r.id], r => {
-                        if (!r.ok)
-                            grabacion.texto = r.error;
-                    })
+                Row {
+                    Etiqueta {
+                        text: detalle.r ? detalle.r.cabecera + (detalle.r.lp.txt ? " · " : "") : ""
+                        font.pixelSize: 13
+                    }
+                    Etiqueta {
+                        text: detalle.r ? detalle.r.lp.txt : ""
+                        color: detalle.r ? Tema.tono(detalle.r.lp.tono) : Tema.texto3
+                        font.pixelSize: 13
+                    }
                 }
-                Boton {
-                    // La partida entera, en el reproductor de la app.
-                    visible: detalle.r ? detalle.r.video !== "" : false
-                    primario: true
-                    texto: "Ver la partida"
-                    icono: "play"
-                    onPulsar: detalle.Window.window.verVideo(detalle.r.video, -1)
+                Row {
+                    spacing: 8
+                    topPadding: 4
+
+                    Boton {
+                        // La partida entera, en el reproductor de la app.
+                        visible: detalle.r ? detalle.r.video !== "" : false
+                        primario: true
+                        texto: "Ver la partida"
+                        icono: "play"
+                        onPulsar: detalle.Window.window.verVideo(detalle.r.video, -1)
+                    }
+                    Boton {
+                        id: grabacion
+
+                        visible: detalle.r ? detalle.r.grabacion : false
+                        texto: "Abrir la carpeta"
+                        icono: "carpeta"
+                        onPulsar: puente.llamar("carpeta", [detalle.r.id], r => {
+                            if (!r.ok)
+                                grabacion.texto = r.error;
+                        })
+                    }
                 }
             }
-        }
-        Item {
-            width: 1
-            height: 24
         }
         Item {
             // Las cifras de la partida.
@@ -264,24 +236,43 @@ Rectangle {
                 }
             }
         }
-        Titulo {
-            texto: "La partida"
+        Item {
+            width: 1
+            height: 32
         }
         Text {
+            // La frase, en grande: el minuto va en violeta y es la raya del gráfico.
             visible: !!detalle.r && detalle.r.resumen !== ""
             width: parent.width
-            bottomPadding: 20
-            text: detalle.r ? detalle.r.resumen : ""
-            textFormat: Text.PlainText
+            bottomPadding: 6
+            text: detalle.r ? detalle.r.resumen.replace(`minuto ${detalle.r.corte},`, `minuto <font color="${Tema.acento2}">${detalle.r.corte}</font>,`) : ""
+            textFormat: Text.StyledText
             color: Tema.texto
             font.family: Tema.sans
-            font.pixelSize: 16
+            font.pixelSize: 24
+            font.weight: Font.Bold
+            font.letterSpacing: -0.5
             wrapMode: Text.Wrap
+        }
+        Text {
+            visible: !!detalle.r && detalle.r.costaron !== ""
+            width: parent.width
+            text: detalle.r ? detalle.r.costaron : ""
+            textFormat: Text.PlainText
+            color: Tema.texto2
+            font.family: Tema.sans
+            font.pixelSize: 15
+            wrapMode: Text.Wrap
+        }
+        Item {
+            width: 1
+            height: 20
         }
         GraficoOro {
             visible: !!(detalle.r && detalle.r.grafico)
             width: parent.width
             datos: detalle.r ? detalle.r.grafico : null
+            corte: detalle.r ? detalle.r.corte : 0
         }
         Titulo {
             visible: !!detalle.r && !!detalle.r.recorrido

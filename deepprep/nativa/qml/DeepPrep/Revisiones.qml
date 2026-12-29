@@ -85,7 +85,7 @@ Hoja {
 
         visible: !!hoy
         width: vista.anchoContenido
-        height: visible ? filaHoy.height + 25 : 0
+        height: visible ? filaHoy.height : 0
 
         Row {
             id: filaHoy
@@ -157,12 +157,6 @@ Hoja {
                 }
             }
         }
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Tema.linea
-        }
     }
     CajaProgreso {
         visible: !!vista.datos && !!vista.datos.progreso
@@ -174,7 +168,7 @@ Hoja {
         // Tus tendencias y dónde mueres.
         visible: !!vista.datos && (!!vista.datos.tendencias || !!vista.datos.muertes)
         columns: vista.estrecha || !vista.datos || !vista.datos.tendencias || !vista.datos.muertes ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: vista.anchoContenido
 
@@ -184,7 +178,7 @@ Hoja {
             readonly property var t: vista.datos ? vista.datos.tendencias : null
 
             visible: !!t
-            width: vista.estrecha || !vista.datos || !vista.datos.muertes ? vista.anchoContenido : vista.anchoContenido - 360 - 24
+            width: vista.estrecha || !vista.datos || !vista.datos.muertes ? vista.anchoContenido : vista.anchoContenido - 360 - 40
             titulo: "Tus tendencias"
             sub: t ? t.sub : ""
 
@@ -393,26 +387,26 @@ Hoja {
         // Las partidas revisadas y la que elijas.
         visible: !!vista.datos
         columns: vista.estrecha ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: vista.anchoContenido
 
-        Rectangle {
+        Item {
             width: vista.estrecha ? vista.anchoContenido : 304
             height: lista.height + 28
-            color: Tema.panel
-            border.color: Tema.linea
-            radius: Tema.radio
 
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Tema.linea2
+            }
             Column {
                 id: lista
 
-                x: 8
                 y: 20
-                width: parent.width - 16
+                width: parent.width
 
                 Row {
-                    x: 12
                     spacing: 8
                     bottomPadding: 16
 
@@ -420,7 +414,8 @@ Hoja {
                         text: "Partidas revisadas"
                         color: Tema.texto
                         font.family: Tema.sans
-                        font.pixelSize: 16
+                        font.pixelSize: 20
+                        font.letterSpacing: -0.3
                         font.weight: Font.Bold
                     }
                     Text {
@@ -436,8 +431,7 @@ Hoja {
                 }
                 Text {
                     visible: !!vista.datos && vista.datos.lista.length === 0
-                    x: 12
-                    width: parent.width - 24
+                    width: parent.width
                     bottomPadding: 12
                     text: "Aún no hay revisiones. Se hacen solas al acabar cada partida tuya en la Grieta."
                     color: Tema.texto3
@@ -447,8 +441,7 @@ Hoja {
                 }
                 Text {
                     visible: vista.filtrando && vista.filtradas.length === 0
-                    x: 12
-                    width: parent.width - 24
+                    width: parent.width
                     bottomPadding: 12
                     text: "Ninguna partida pasa estos filtros."
                     color: Tema.texto3
@@ -546,7 +539,7 @@ Hoja {
             }
         }
         DetalleRevision {
-            width: vista.estrecha ? vista.anchoContenido : vista.anchoContenido - 304 - 24
+            width: vista.estrecha ? vista.anchoContenido : vista.anchoContenido - 304 - 40
             r: vista.revision
         }
     }

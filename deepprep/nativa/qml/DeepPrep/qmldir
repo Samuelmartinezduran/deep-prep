@@ -40,12 +40,14 @@ Interruptor 1.0 Interruptor.qml
 Lista 1.0 Lista.qml
 Logo 1.0 Logo.qml
 Mapa 1.0 Mapa.qml
+Marcas 1.0 Marcas.qml
 MiniaturaMuerte 1.0 MiniaturaMuerte.qml
 Notas 1.0 Notas.qml
 Novedades 1.0 Novedades.qml
 Opciones 1.0 Opciones.qml
 Overlay 1.0 Overlay.qml
 Panel 1.0 Panel.qml
+Piezas 1.0 Piezas.qml
 Pista 1.0 Pista.qml
 Principal 1.0 Principal.qml
 Progreso 1.0 Progreso.qml

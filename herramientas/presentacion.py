@@ -185,12 +185,12 @@ def letra(familia, px, peso=QFont.Weight.Normal):
 def social(carga, destino):
     """1280 x 640, lo que enseñan las redes al compartir el repositorio."""
     img = QImage(1280, 640, QImage.Format.Format_RGB32)
-    img.fill(QColor(FONDO))
+    img.fill(QColor("#08090a"))  # el de la app: las piezas van sin caja
     p = QPainter(img)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-    # La tabla de los dos lados, a la derecha, con los jugadores saliéndose por abajo.
-    recorte = carga.copy(256, 248, 868, 688)
-    p.drawImage(QRectF(552, 72, 868 * 0.8, 688 * 0.8), recorte)
+    # Los dos campeones, cortados en diagonal contra el borde de arriba, y debajo la tabla de los dos lados.
+    p.drawImage(QRectF(570, 0, 710, 162), carga.copy(681, 56, 787, 180))
+    p.drawImage(QRectF(570, 204, 852 * 0.76, 470 * 0.76), carga.copy(256, 354, 852, 470))
     QSvgRenderer(str(RAIZ / "docs" / "img" / "logo.svg")).render(p, QRectF(66, 74, 56, 56))
     p.setPen(QColor(TEXTO))
     p.setFont(letra("Space Grotesk", 56, QFont.Weight.Bold))

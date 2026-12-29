@@ -91,27 +91,37 @@ def k(v: float, signo: bool = True) -> str:
     return ("+" if v > 0 else "−") + txt
 
 
-def resumen(dif: Sequence[int], muertes: Sequence[Mapping[str, Any]]) -> str:
-    """La partida en una o dos frases: desde cuándo mandó un equipo en oro sin que el otro volviera y qué costaron tus
-    muertes. Solo lo que dicen las cifras, no por qué."""
+def desde(dif: Sequence[int]) -> int:
+    """El minuto desde el que mandó en oro, sin que el otro volviera, el equipo que acabó por delante. 0 si fue desde el
+    principio o si la partida acabó casi igualada. Es el que se marca en el gráfico."""
+    if len(dif) < 2 or abs(dif[-1]) < IGUALADO:
+        return 0
+    signo = 1 if dif[-1] > 0 else -1
+    minuto = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
+    # Al empezar van a 0: «desde el principio» solo si ya en el minuto 1 mandaba el mismo que al final.
+    return minuto if minuto > 1 else 0
+
+
+def resumen(dif: Sequence[int]) -> str:
+    """La partida en una frase: desde cuándo mandó un equipo en oro. Solo lo que dicen las cifras, no por qué."""
     if len(dif) < 2:
         return ""
     final = dif[-1]
     if abs(final) < IGUALADO:
-        frase = f"La partida acabó casi igualada en oro ({k(final)})."
-    else:
-        signo = 1 if final > 0 else -1
-        desde = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
-        lado = "por delante" if signo > 0 else "por detrás"
-        # Al empezar van a 0: «desde el principio» solo si ya en el minuto 1 mandaba el mismo que al final.
-        cuando = f"Desde el minuto {desde}" if desde > 1 else "Desde el principio"
-        frase = f"{cuando}, tu equipo fue siempre {lado} en oro y acabó a {k(final)}."
+        return f"La partida acabó casi igualada en oro ({k(final)})."
+    minuto = desde(dif)
+    cuando = f"Desde el minuto {minuto}" if minuto else "Desde el principio"
+    return f"{cuando}, tu equipo fue siempre {'por delante' if final > 0 else 'por detrás'} en oro y acabó a {k(final)}."
+
+
+def costaron(muertes: Sequence[Mapping[str, Any]]) -> str:
+    """Cuántas de tus muertes costaron un objetivo; nada si no fue ninguna."""
     caras = sum(1 for m in muertes if m.get("perdido"))
-    if caras and len(muertes) == 1:
-        frase += " Tu única muerte costó un objetivo."
-    elif caras:
-        frase += f" {caras} de tus {len(muertes)} muertes {'costó' if caras == 1 else 'costaron'} un objetivo."
-    return frase
+    if not caras:
+        return ""
+    if len(muertes) == 1:
+        return "Tu única muerte costó un objetivo."
+    return f"{caras} de tus {len(muertes)} muertes {'costó' if caras == 1 else 'costaron'} un objetivo."
 
 
 def grafico(

@@ -119,27 +119,28 @@ class OroDeLaPartida(unittest.TestCase):
 
 
 class ResumenDeLaPartida(unittest.TestCase):
-    def test_desde_cuando_mando_un_equipo_y_que_costaron_las_muertes(self):
+    def test_desde_cuando_mando_un_equipo(self):
         dif = [0, 100, 200, 300, 400, -500, -1500, -4000]
-        muertes = [{"perdido": "Dragón"}, {"perdido": ""}]
-        self.assertEqual(
-            oro.resumen(dif, muertes),
-            "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k. 1 de tus 2 muertes costó un objetivo.",
-        )
+        self.assertEqual(oro.resumen(dif), "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k.")
+        self.assertEqual(oro.desde(dif), 5)  # el mismo minuto que se marca en el gráfico
 
     def test_de_principio_a_fin_igualada_y_sin_datos(self):
-        self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000], []))
-        self.assertIn("casi igualada", oro.resumen([0, 2000, -400], []))
-        self.assertEqual(oro.resumen([0], []), "")
+        self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000]))
+        self.assertIn("casi igualada", oro.resumen([0, 2000, -400]))
+        self.assertEqual(oro.resumen([0]), "")
+        for sin_corte in ([0, 200, 900, 3000], [0, 2000, -400], [0], []):
+            self.assertEqual(oro.desde(sin_corte), 0, sin_corte)
 
     def test_desde_el_principio_solo_si_nunca_mando_el_otro(self):
-        self.assertTrue(oro.resumen([0, 100, -500, -4000], []).startswith("Desde el minuto 2, tu equipo fue siempre por detrás"))
-        self.assertTrue(oro.resumen([0, -100, -500, -4000], []).startswith("Desde el principio, tu equipo"))
+        self.assertTrue(oro.resumen([0, 100, -500, -4000]).startswith("Desde el minuto 2, tu equipo fue siempre por detrás"))
+        self.assertTrue(oro.resumen([0, -100, -500, -4000]).startswith("Desde el principio, tu equipo"))
 
-    def test_con_una_sola_muerte_no_dice_1_de_tus_1(self):
-        dif = [0, -900, -4000]
-        self.assertTrue(oro.resumen(dif, [{"perdido": "Dragón"}]).endswith("Tu única muerte costó un objetivo."))
-        self.assertNotIn("muerte", oro.resumen(dif, [{"perdido": ""}]))
+    def test_que_costaron_tus_muertes(self):
+        cara, normal = {"perdido": "Dragón"}, {"perdido": ""}
+        self.assertEqual(oro.costaron([cara, normal]), "1 de tus 2 muertes costó un objetivo.")
+        self.assertEqual(oro.costaron([cara, cara, normal]), "2 de tus 3 muertes costaron un objetivo.")
+        self.assertEqual(oro.costaron([cara]), "Tu única muerte costó un objetivo.")  # y no «1 de tus 1»
+        self.assertEqual((oro.costaron([normal]), oro.costaron([])), ("", ""))
 
 
 class PuntosDelRecorrido(unittest.TestCase):
@@ -386,7 +387,8 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertEqual([len(c["mios"]) + len(c["suyos"]) for c in d["lados"]["cabeceras"]], [2, 4])
         self.assertTrue(all(x["retrato"] for c in d["lados"]["cabeceras"] for x in c["mios"] + c["suyos"]))
         self.assertEqual((d["hero"]["titulo"], d["hero"]["rival"]), ("Diana", "Talon"))
-        self.assertTrue(d["hero"]["arte"].endswith("/splash/Talon"))
+        self.assertTrue(d["hero"]["arte"].endswith("/splash/Diana"))  # los dos, uno a cada lado del corte
+        self.assertTrue(d["hero"]["arte_rival"].endswith("/splash/Talon"))
         self.assertEqual(d["hero"]["sub"], "")  # con los datos completos no hay nada que avisar
         self.assertIsNotNone(d["jungla"]["mapa"])
         self.assertEqual(d["jungla"]["mapa"]["inicial"], "3")
@@ -449,7 +451,7 @@ class VistasDeLaDemo(unittest.TestCase):
         e["panel"]["rival_linea"] = None
         mia = next(f for f in e["panel"]["equipos"]["aliado"] if f["soy_yo"])
         hero = vistas.panel(e)["hero"]
-        self.assertEqual((hero["rival"], hero["retrato_rival"]), ("", ""))
+        self.assertEqual((hero["rival"], hero["arte_rival"]), ("", ""))
         self.assertEqual(hero["arte"], vistas.arte(mia["icono"]))
 
     def test_jugando_los_diez_van_sin_verde_ni_rojo(self):

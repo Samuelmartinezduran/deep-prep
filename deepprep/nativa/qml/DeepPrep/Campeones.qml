@@ -162,7 +162,7 @@ Hoja {
     Grid {
         visible: !!vista.ficha
         columns: vista.estrecha ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: vista.anchoContenido
 
@@ -171,7 +171,7 @@ Hoja {
 
             readonly property var columnas: [0, 0.3, 0.56, 0.72, 0.88]
 
-            width: vista.estrecha ? vista.anchoContenido : vista.anchoContenido - 400 - 24
+            width: vista.estrecha ? vista.anchoContenido : vista.anchoContenido - 400 - 40
             titulo: "Contra quién"
             sub: "pulsa un rival para ver el duelo entero"
 

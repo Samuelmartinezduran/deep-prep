@@ -667,10 +667,10 @@ def panel(e: Mapping[str, Any]) -> Json:
         "basico": basico,
         "hero": {
             "retrato": imagen(mi_fila.get("icono")) if mi_fila else "",
-            # Tu rival directo, y su arte de fondo: tu campeón ya lo sabes.
+            "arte": arte((mi_fila or {}).get("icono")),
+            # Tu rival directo, al otro lado del corte.
             "rival": rival.get("campeon", ""),
-            "retrato_rival": imagen(rival.get("icono")),
-            "arte": arte(rival.get("icono") or (mi_fila or {}).get("icono")),
+            "arte_rival": arte(rival.get("icono")),
             "cabecera": f"{p.get('cola', '')} · {etapa(modo, p)}",
             "titulo": yo.get("campeon") or "Partida en vivo",
             "rol": ROL_TXT.get(mi_fila.get("rol", ""), "") if mi_fila else "",
@@ -1311,7 +1311,9 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
             {"que": "Daño del equipo", "v": f"{r['dano_pct']}%"},
             {"que": "Visión", "v": str(r["vision"]), "sub": f"{r['wards']} wards · {r['control']} de control"},
         ],
-        "resumen": oro.resumen(dif_oro, r["muertes"]) if dif_oro else "",
+        "resumen": oro.resumen(dif_oro) if dif_oro else "",
+        "costaron": oro.costaron(r["muertes"]) if dif_oro else "",
+        "corte": oro.desde(dif_oro) if dif_oro else 0,
         "grafico": oro.grafico(dif_oro, r["duracion"], r["objetivos"], r["muertes"]) if dif_oro else None,
         "muertes": [
             {

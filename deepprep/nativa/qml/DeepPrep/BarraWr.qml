@@ -11,27 +11,16 @@ Item {
     readonly property real desvio: datos ? Math.max(-1, Math.min(1, (datos.ancho - 0.5) / margen)) : 0
 
     implicitWidth: 56
-    implicitHeight: 10
+    implicitHeight: 8
 
-    Rectangle {
-        y: 3
-        width: parent.width
-        height: 4
-        color: Tema.linea
-    }
-    Rectangle {
-        y: 3
-        x: parent.width / 2 + Math.min(0, largo)
-        readonly property real largo: barra.desvio * barra.width / 2
-        width: Math.abs(largo)
-        height: 4
-        color: Tema.texto2
-    }
-    Rectangle {
-        x: Math.round(parent.width / 2)
-        width: 1
-        height: 10
-        color: Tema.linea3
+    Marcas {
+        // Tan corta, sin partir en marcas: dos mitades, y el hueco de en medio es el 50 %.
+        anchors.fill: parent
+        paso: width / 2
+        hueco: 1 // un 51 también se tiene que ver
+        mitad: true
+        desde: 0.5
+        valor: 0.5 + barra.desvio / 2
     }
     Tip {
         texto: barra.datos ? barra.datos.titulo : ""

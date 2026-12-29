@@ -10,7 +10,7 @@ Column {
     property var datos
     property var estado // lo mismo que recibe Espera: título, texto, teclas...
     readonly property bool estrecha: width < 1000
-    readonly property real mitad: estrecha ? width : (width - 24) / 2
+    readonly property real mitad: estrecha ? width : (width - 48) / 2
     readonly property var ultima: datos ? datos.ultima : null
     readonly property var meta: datos ? datos.objetivo : null
     readonly property var hoy: datos ? datos.hoy : null
@@ -96,259 +96,247 @@ Column {
             valor: inicio.estado && inicio.estado.sync ? inicio.estado.sync.ancho : 0
         }
     }
-    Grid {
+    Rectangle {
+        // La última partida, con el arte de su campeón cortado en diagonal. Toda ella lleva a la revisión.
+        id: cajaUltima
+
+        visible: !!inicio.ultima
         width: inicio.width
-        columns: inicio.estrecha ? 1 : 2
-        columnSpacing: 24
-        rowSpacing: 24
+        height: 240
+        color: zonaUltima.containsMouse ? Tema.panel : "transparent"
 
+        ArteCampeon {
+            anchors.fill: parent
+            anchors.topMargin: 1
+            fuente: inicio.ultima ? inicio.ultima.arte : ""
+            ancho: Math.min(760, inicio.width * (inicio.estrecha ? 0.5 : 0.56))
+        }
         Rectangle {
-            // La última partida, con el arte de su campeón a todo el ancho.
-            id: cajaUltima
+            width: parent.width
+            height: 1
+            color: Tema.linea2
+        }
+        MouseArea {
+            id: zonaUltima
 
-            visible: !!inicio.ultima
-            width: inicio.mitad
-            height: Math.max(184, inicio.estrecha ? 0 : cajaMeta.implicitHeight)
-            color: Tema.panel
-            border.color: zonaUltima.containsMouse ? Tema.linea3 : Tema.linea
-            radius: Tema.radio
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: inicio.revision(inicio.ultima.id)
+        }
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width * 0.42
+            spacing: 6
 
-            ArteCampeon {
-                x: 1
-                y: 1
-                width: parent.width - 2
-                height: parent.height - 2
-                fuente: inicio.ultima ? inicio.ultima.arte : ""
-                fuerza: 0.8
-                subir: 0.08
-                ancho: 560
+            Text {
+                text: "Tu última partida"
+                color: Tema.texto2
+                font.family: Tema.sans
+                font.pixelSize: 14
+                font.weight: Font.Medium
             }
             Text {
-                x: 20
-                y: 18
-                text: "Tu última partida"
+                width: parent.width
+                text: inicio.ultima ? inicio.ultima.campeon : ""
                 color: Tema.texto
                 font.family: Tema.sans
-                font.pixelSize: 16
+                font.pixelSize: inicio.estrecha ? 40 : 60
                 font.weight: Font.Bold
+                font.letterSpacing: inicio.estrecha ? -1.4 : -2.1
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 26
             }
-            Column {
-                x: 20
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 18
-                width: parent.width - 40
-                spacing: 4
+            Row {
+                spacing: 14
 
                 Text {
-                    width: parent.width - 150
-                    text: inicio.ultima ? inicio.ultima.campeon : ""
-                    color: Tema.texto
+                    text: inicio.ultima ? inicio.ultima.gana ? "Victoria" : "Derrota" : ""
+                    color: inicio.ultima && inicio.ultima.gana ? Tema.bien : Tema.mal
                     font.family: Tema.sans
-                    font.pixelSize: 32
+                    font.pixelSize: 17
                     font.weight: Font.Bold
-                    font.letterSpacing: -0.8
-                    elide: Text.ElideRight
-                }
-                Row {
-                    spacing: 12
-
-                    Text {
-                        text: inicio.ultima ? inicio.ultima.gana ? "Victoria" : "Derrota" : ""
-                        color: inicio.ultima && inicio.ultima.gana ? Tema.bien : Tema.mal
-                        font.family: Tema.sans
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
-                    }
-                    Text {
-                        text: inicio.ultima ? inicio.ultima.kda : ""
-                        color: Tema.texto
-                        font.family: Tema.mono
-                        font.pixelSize: 16
-                    }
-                    Text {
-                        visible: !!inicio.ultima && !!inicio.ultima.lp
-                        text: visible ? inicio.ultima.lp.txt : ""
-                        color: visible ? Tema.tono(inicio.ultima.lp.tono) : Tema.texto
-                        font.family: Tema.mono
-                        font.pixelSize: 16
-                    }
                 }
                 Text {
-                    text: inicio.ultima ? inicio.ultima.linea2 : ""
-                    color: Tema.texto2
-                    font.family: Tema.sans
-                    font.pixelSize: 13
+                    text: inicio.ultima ? inicio.ultima.kda : ""
+                    color: Tema.texto
+                    font.family: Tema.mono
+                    font.pixelSize: 17
+                }
+                Text {
+                    visible: !!inicio.ultima && !!inicio.ultima.lp
+                    text: visible ? inicio.ultima.lp.txt : ""
+                    color: visible ? Tema.tono(inicio.ultima.lp.tono) : Tema.texto
+                    font.family: Tema.mono
+                    font.pixelSize: 17
                 }
             }
-            MouseArea {
-                id: zonaUltima
-
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: inicio.revision(inicio.ultima.id)
+            Text {
+                text: inicio.ultima ? inicio.ultima.linea2 : ""
+                color: Tema.texto2
+                font.family: Tema.sans
+                font.pixelSize: 13
+            }
+            Item {
+                width: 1
+                height: 4
             }
             Boton {
-                id: ver
-
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 20
                 texto: "Ver la revisión"
                 onPulsar: inicio.revision(inicio.ultima.id)
             }
         }
-        Caja {
-            id: cajaMeta
+    }
+    Grid {
+        width: inicio.width
+        columns: inicio.estrecha ? 1 : 2
+        columnSpacing: 48
+        rowSpacing: 24
 
-            width: inicio.ultima ? inicio.mitad : inicio.width
-            height: Math.max(implicitHeight, inicio.ultima && !inicio.estrecha ? cajaUltima.height : 0)
-            titulo: inicio.meta && inicio.meta.conseguido ? "Objetivo conseguido" : "Tu objetivo"
-            sub: inicio.meta ? inicio.meta.pos : ""
+        Column {
+            width: inicio.mitad
+            spacing: 24
 
-            Item {
-                width: cajaMeta.anchoDentro
-                height: Math.max(textoMeta.implicitHeight, cajaMeta.height - 80)
+            Caja {
+                id: cajaMeta
+
+                width: parent.width
+                titulo: inicio.meta && inicio.meta.conseguido ? "Objetivo conseguido" : "Tu objetivo"
+                sub: inicio.meta ? inicio.meta.pos : ""
 
                 Column {
-                    id: textoMeta
-
-                    width: parent.width
-                    spacing: 12
+                    width: cajaMeta.anchoDentro
+                    spacing: 16
 
                     Text {
                         width: parent.width
                         text: inicio.meta ? inicio.meta.titulo : "Aún no tienes ninguno"
                         color: Tema.texto
                         font.family: Tema.sans
-                        font.pixelSize: 22
-                        font.letterSpacing: -0.4
+                        font.pixelSize: 24
+                        font.letterSpacing: -0.5
                         font.weight: Font.Bold
                         wrapMode: Text.Wrap
                     }
-                    Row {
+                    Piezas {
                         visible: !!inicio.meta && inicio.meta.partidas.length > 0
-                        spacing: 4
+                        width: parent.width
+                        height: 56
+                        partidas: inicio.meta ? inicio.meta.partidas : []
+                    }
+                    Item {
+                        width: parent.width
+                        height: Math.max(textoMeta.implicitHeight, irProgreso.height)
 
-                        Repeater {
-                            model: inicio.meta ? inicio.meta.partidas : []
+                        Text {
+                            id: textoMeta
 
-                            Rectangle {
-                                required property bool modelData
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - irProgreso.width - 24
+                            text: inicio.meta ? inicio.meta.texto : "Elige algo de lo que se repite en tu contra y la app cuenta en cuántas partidas lo cumples."
+                            color: Tema.texto2
+                            font.family: Tema.sans
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                        }
+                        Boton {
+                            id: irProgreso
 
-                                width: 22
-                                height: 22
-                                radius: 2
-                                color: modelData ? Tema.bien : "transparent"
-                                border.color: modelData ? Tema.bien : Tema.linea3
-                            }
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            texto: "Tu progreso"
+                            onPulsar: inicio.progreso()
                         }
                     }
-                    Text {
-                        width: parent.width - irProgreso.width - 16
-                        text: inicio.meta ? inicio.meta.texto : "Elige algo de lo que se repite en tu contra y la app cuenta en cuántas partidas lo cumples."
-                        color: Tema.texto2
-                        font.family: Tema.sans
-                        font.pixelSize: 13
-                        wrapMode: Text.Wrap
-                    }
-                }
-                Boton {
-                    id: irProgreso
-
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    texto: "Tu progreso"
-                    onPulsar: inicio.progreso()
                 }
             }
-        }
-        Caja {
-            id: cajaRecientes
+            Caja {
+                id: cajaRecientes
 
-            visible: !!inicio.datos && inicio.datos.recientes.length > 0
-            width: inicio.mitad
-            titulo: "Últimas partidas"
-            sub: inicio.hoy ? `hoy, ${inicio.hoy.v}V ${inicio.hoy.d}D` + (inicio.hoy.lp ? ` · ${inicio.hoy.lp.txt}` : "") : ""
+                visible: !!inicio.datos && inicio.datos.recientes.length > 0
+                width: inicio.mitad
+                titulo: "Últimas partidas"
+                sub: inicio.hoy ? `hoy, ${inicio.hoy.v}V ${inicio.hoy.d}D` + (inicio.hoy.lp ? ` · ${inicio.hoy.lp.txt}` : "") : ""
 
-            Repeater {
-                model: inicio.datos ? inicio.datos.recientes : []
-
-                Rectangle {
-                    id: partida
-
-                    required property var modelData
-
-                    width: cajaRecientes.anchoDentro
-                    height: 44
-                    color: zonaPartida.containsMouse ? Tema.hover : "transparent"
+                Repeater {
+                    model: inicio.datos ? inicio.datos.recientes : []
 
                     Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: Tema.linea
-                    }
-                    Retrato {
-                        anchors.verticalCenter: parent.verticalCenter
-                        tam: 28
-                        fuente: partida.modelData.retrato
-                    }
-                    Text {
-                        x: 40
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 16
-                        text: partida.modelData.gana ? "V" : "D"
-                        color: partida.modelData.gana ? Tema.bien : Tema.mal
-                        font.family: Tema.mono
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                    }
-                    Text {
-                        x: 64
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 64 - 70 - 60 - 150
-                        text: partida.modelData.campeon
-                        color: Tema.texto
-                        font.family: Tema.sans
-                        font.pixelSize: 14
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        x: parent.width - 70 - 60 - 150
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 70
-                        horizontalAlignment: Text.AlignRight
-                        text: partida.modelData.kda
-                        color: Tema.texto2
-                        font.family: Tema.mono
-                        font.pixelSize: 13
-                    }
-                    Text {
-                        x: parent.width - 60 - 150
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 60
-                        horizontalAlignment: Text.AlignRight
-                        text: partida.modelData.lp ? partida.modelData.lp.txt : ""
-                        color: partida.modelData.lp ? Tema.tono(partida.modelData.lp.tono) : Tema.texto3
-                        font.family: Tema.mono
-                        font.pixelSize: 13
-                    }
-                    Text {
-                        x: parent.width - 142
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 134
-                        horizontalAlignment: Text.AlignRight
-                        text: partida.modelData.linea2.split(" · ")[0] // sin la duración, que no cabe
-                        color: Tema.texto3
-                        font.family: Tema.sans
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                    }
-                    MouseArea {
-                        id: zonaPartida
+                        id: partida
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: inicio.revision(partida.modelData.id)
+                        required property var modelData
+
+                        width: cajaRecientes.anchoDentro
+                        height: 44
+                        color: zonaPartida.containsMouse ? Tema.hover : "transparent"
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Tema.linea
+                        }
+                        Retrato {
+                            anchors.verticalCenter: parent.verticalCenter
+                            tam: 28
+                            fuente: partida.modelData.retrato
+                        }
+                        Text {
+                            x: 40
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 16
+                            text: partida.modelData.gana ? "V" : "D"
+                            color: partida.modelData.gana ? Tema.bien : Tema.mal
+                            font.family: Tema.mono
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                        }
+                        Text {
+                            x: 64
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - 64 - 70 - 60 - 150
+                            text: partida.modelData.campeon
+                            color: Tema.texto
+                            font.family: Tema.sans
+                            font.pixelSize: 14
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            x: parent.width - 70 - 60 - 150
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 70
+                            horizontalAlignment: Text.AlignRight
+                            text: partida.modelData.kda
+                            color: Tema.texto2
+                            font.family: Tema.mono
+                            font.pixelSize: 13
+                        }
+                        Text {
+                            x: parent.width - 60 - 150
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 60
+                            horizontalAlignment: Text.AlignRight
+                            text: partida.modelData.lp ? partida.modelData.lp.txt : ""
+                            color: partida.modelData.lp ? Tema.tono(partida.modelData.lp.tono) : Tema.texto3
+                            font.family: Tema.mono
+                            font.pixelSize: 13
+                        }
+                        Text {
+                            x: parent.width - 142
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 134
+                            horizontalAlignment: Text.AlignRight
+                            text: partida.modelData.linea2.split(" · ")[0] // sin la duración, que no cabe
+                            color: Tema.texto3
+                            font.family: Tema.sans
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: zonaPartida
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: inicio.revision(partida.modelData.id)
+                        }
                     }
                 }
             }

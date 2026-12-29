@@ -63,23 +63,13 @@ Caja {
                 font.weight: Font.Bold
                 wrapMode: Text.Wrap
             }
-            Row {
+            Piezas {
                 visible: !!caja.meta && caja.meta.partidas.length > 0
-                spacing: 4
-
-                Repeater {
-                    model: caja.meta ? caja.meta.partidas : []
-
-                    Rectangle {
-                        required property bool modelData
-
-                        width: 14
-                        height: 14
-                        radius: 2
-                        color: modelData ? Tema.bien : "transparent"
-                        border.color: modelData ? Tema.bien : Tema.linea3
-                    }
-                }
+                width: parent.width
+                height: 24
+                maximo: 40
+                hueco: 4
+                partidas: caja.meta ? caja.meta.partidas : []
             }
             Text {
                 width: parent.width

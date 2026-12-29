@@ -307,7 +307,7 @@ Window {
 
                     width: ov.basico ? pie.width : (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 0.84 / 3 : ov.conDuelo ? 1 / 3 : 1 / 2.35)
                     height: pie.alto
-                    relleno: 12
+                    cerrada: true
                     clip: true
                     titulo: dd ? dd.titulo : ""
 
@@ -351,7 +351,7 @@ Window {
                     visible: !ov.basico
                     width: (pie.width - (ov.tres ? 24 : 12)) * (ov.conLados ? 1.02 / 3 : ov.conDuelo ? 1.1 / 3 : 1.35 / 2.35)
                     height: pie.alto
-                    relleno: 12
+                    cerrada: true
                     clip: true
                     titulo: ov.d && ov.d.jungla ? ov.d.jungla.titulo : "Jungla rival"
                     sub: ov.d && ov.d.jungla ? ov.d.jungla.sub : ""

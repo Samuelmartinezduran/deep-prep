@@ -13,8 +13,7 @@ Caja {
     visible: !!datos
     titulo: datos ? datos.titulo : ""
     sub: datos ? datos.sub : ""
-    colorBorde: Tema.linea2
-    relleno: compacto ? 12 : 20
+    cerrada: compacto
 
     Item {
         width: duelo.anchoDentro

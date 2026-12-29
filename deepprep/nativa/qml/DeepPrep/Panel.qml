@@ -18,7 +18,8 @@ Column {
         retrato: panel.datos ? panel.datos.hero.retrato : ""
         arte: panel.datos ? panel.datos.hero.arte : ""
         rival: panel.datos ? panel.datos.hero.rival : ""
-        retratoRival: panel.datos ? panel.datos.hero.retrato_rival : ""
+        arteRival: panel.datos ? panel.datos.hero.arte_rival : ""
+        entra: puente.modo !== "juego" // en partida, nada se mueve
         cabecera: panel.datos ? panel.datos.hero.cabecera : ""
         titulo: panel.datos ? panel.datos.hero.titulo : ""
         rol: panel.datos ? panel.datos.hero.rol : ""
@@ -93,14 +94,14 @@ Column {
     Grid {
         // El cuerpo: equipos, jungla, líneas e historial a la izquierda; duelo, plan, datos y notas a la derecha.
         columns: panel.estrecha ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: panel.width
 
         Column {
             id: principal
 
-            width: panel.estrecha ? panel.width : panel.width - panel.anchoLateral - 24
+            width: panel.estrecha ? panel.width : panel.width - panel.anchoLateral - 40
             spacing: 24
 
             CajaLados {
@@ -128,16 +129,16 @@ Column {
             Grid {
                 visible: !!panel.datos && !panel.datos.basico
                 columns: principal.width > 760 ? 2 : 1
-                columnSpacing: 24
+                columnSpacing: 40
                 rowSpacing: 24
                 width: principal.width
 
                 CajaLineas {
-                    width: principal.width > 760 ? (principal.width - 24) / 2 : principal.width
+                    width: principal.width > 760 ? (principal.width - 40) / 2 : principal.width
                     datos: panel.datos ? panel.datos.lineas : null
                 }
                 CajaHistorial {
-                    width: principal.width > 760 ? (principal.width - 24) / 2 : principal.width
+                    width: principal.width > 760 ? (principal.width - 40) / 2 : principal.width
                     datos: panel.datos ? panel.datos.historial : null
                 }
             }
@@ -146,7 +147,7 @@ Column {
             id: lateral
 
             width: panel.estrecha ? panel.width : panel.anchoLateral
-            spacing: 16
+            spacing: 24
 
             // Lo que escribiste tú para estos campeones, antes que ninguna estadística.
             Notas {

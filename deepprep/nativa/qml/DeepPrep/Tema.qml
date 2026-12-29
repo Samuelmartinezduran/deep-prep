@@ -9,6 +9,8 @@ QtObject {
     readonly property color panel: "#0e0f11"
     readonly property color panel2: "#131417"
     readonly property color hover: "#17191c"
+    readonly property color marca: "#c9cdd4" // la encendida, sin valorar
+    readonly property color apagado: "#212329" // la marca o la pieza sin encender
     readonly property color yo: "#13121c"
     readonly property color linea: Qt.rgba(1, 1, 1, 0.07)
     readonly property color linea2: Qt.rgba(1, 1, 1, 0.14)
@@ -29,6 +31,7 @@ QtObject {
     readonly property string iconos: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0 ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
 
     readonly property int radio: 4
+    readonly property real sesgo: 0.32 // lo que se va de lado «el corte» por cada píxel de alto
     readonly property int barra: 224
     readonly property int altoBarra: 56
 
