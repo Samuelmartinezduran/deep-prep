@@ -6,6 +6,7 @@ import gzip
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -150,6 +151,102 @@ class Revisor(unittest.TestCase):
         self.reanudar(revisor)
         self.assertIsNotNone(revisor.una("EUW1_123"))
 
+    def test_la_clave_cambia_mientras_se_espera_a_riot(self):
+        """Tu PUUID se busca con la partida ya publicada. Si aún no se sabe el nuevo, la revisión no se pierde."""
+        revisor, riot = self.otra_copia()
+        cuentas = revisor.cuentas
+        original = riot.partida
+
+        for apuntada in ("Diana#EUW", ""):  # sin nombre: acabó justo mientras se comprobaba la clave nueva
+            with self.subTest(apuntada):
+                revisor.cache.vaciar()
+                revisor.cache.kv_set("revisiones", [])
+                cuentas.clear()
+                cuentas["puuid-viejo"] = apuntada
+                with mock.patch.object(revisiones.threading, "Thread"):
+                    revisor.en_segundo_plano(123, "puuid-viejo", {"gank": None, "lineas": []}, None)
+                revisor._en_marcha.clear()
+                cuentas.clear()
+                with registro_de("deepprep.revisiones"):
+                    self.reanudar(revisor)
+                self.assertIn("EUW1_123", revisor._pendientes())
+                self.assertFalse(revisor._hecha("EUW1_123"))
+
+                cuentas["puuid-viejo"] = apuntada
+
+                def partida(id_, **kw):
+                    cuentas.clear()
+                    cuentas.update({"puuid-dos": "Dos#EUW", DIANA["puuid"]: "Diana#EUW"})
+                    return original(id_, **kw)
+
+                revisor.reintentar_ya()
+                with mock.patch.object(riot, "partida", partida):
+                    self.reanudar(revisor)
+                self.assertTrue(revisor._hecha("EUW1_123"))
+                self.assertEqual(revisor._pendientes(), {})
+
+    def test_un_remake_deja_de_estar_pendiente(self):
+        self.pendiente()
+        revisor, riot = self.otra_copia()
+        for p in riot.crudo["info"]["participants"]:
+            p["gameEndedInEarlySurrender"] = True
+        self.reanudar(revisor)
+        self.assertEqual((revisor._pendientes(), revisor._hecha("EUW1_123")), ({}, False))
+
+    def test_si_la_partida_seguia_vale_lo_del_final_de_verdad(self):
+        """Se dio por acabada antes de tiempo: se revisa con el panel y la grabación del último final."""
+        self.pendiente()
+        revisor, riot = self.otra_copia()
+        original = riot.partida
+        segunda: dict[str, Any] = {"gank": None, "lineas": [], "equipos": {"aliado": []}}
+
+        def partida(id_, **kw):
+            revisor.en_segundo_plano(123, DIANA["puuid"], segunda, self.carpeta)
+            return original(id_, **kw)
+
+        with (
+            mock.patch.object(riot, "partida", partida),
+            mock.patch.object(revisor, "_revisar_partida", wraps=revisor._revisar_partida) as hecha,
+        ):
+            self.reanudar(revisor)
+        self.assertEqual(hecha.call_args.args[3:], (segunda, self.carpeta))
+
+    def test_si_acaba_de_verdad_al_agotarse_los_intentos_no_espera_media_hora(self):
+        self.pendiente()
+        revisor, riot = self.otra_copia()
+
+        def partida(id_, **kw):
+            with mock.patch.object(revisiones.time, "time", return_value=time.time() + 5):
+                revisor.en_segundo_plano(123, DIANA["puuid"], {}, None)
+
+        with mock.patch.object(riot, "partida", partida):
+            self.reanudar(revisor)
+        with mock.patch.object(revisor, "_lanzar") as lanzar:
+            revisor.reanudar()
+        lanzar.assert_called_once_with("EUW1_123", revisiones.INTENTOS)
+
+    def test_dos_revisiones_a_la_vez_no_se_pisan_en_el_indice(self):
+        rev = self.revisar()
+        self.app.cache.kv_set("revisiones", [])
+        leer, los_dos = self.app.cache.kv_get, threading.Barrier(2)
+
+        def a_la_vez(clave, *a, **kw):
+            valor = leer(clave, *a, **kw)
+            if clave == "revisiones":
+                try:  # ninguna sigue hasta que la otra también lo ha leído (con cerrojo, eso no pasa)
+                    los_dos.wait(0.2)
+                except threading.BrokenBarrierError:
+                    pass
+            return valor
+
+        with mock.patch.object(self.app.cache, "kv_get", a_la_vez):
+            hilos = [threading.Thread(target=self.revisor.guardar, args=(dict(rev, id=x),)) for x in ("A", "B")]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(5)
+        self.assertEqual({f["id"] for f in leer("revisiones")}, {"A", "B"})
+
     def test_el_mismo_fin_visto_dos_veces_no_la_revisa_dos_veces(self):
         with mock.patch.object(revisiones.threading, "Thread") as hilo:
             for _ in range(2):
@@ -167,10 +264,11 @@ class Revisor(unittest.TestCase):
         antes = {"nivel": "diamond", "rank": "IV", "lp": 0, "v": 72, "d": 64}  # una partida antes que la de Riot
         panel = {"equipos": {"aliado": [{"soy_yo": False}, {"soy_yo": True, "liga": {"solo": antes}}]}}
         self.assertEqual(self.revisor.cambio_lp("yo", panel, 420), {"lp": 18, "nivel": "diamond", "rank": "IV", "cambio": 18})
-        # Sin la de antes, o de hace más de una partida, sin cambio: solo la liga de ahora.
-        self.assertNotIn("cambio", self.revisor.cambio_lp("yo", None, 420) or {})
-        lejos = {"equipos": {"aliado": [{"soy_yo": True, "liga": {"solo": dict(antes, d=60)}}]}}
-        self.assertNotIn("cambio", self.revisor.cambio_lp("yo", lejos, 420) or {})
+        # Sin la de antes, o si no es de justo una partida atrás, la de ahora no es la de esta partida.
+        self.assertIsNone(self.revisor.cambio_lp("yo", None, 420))
+        for d in (60, 65):  # ya has jugado más, o Riot aún no la ha contado
+            otra = {"equipos": {"aliado": [{"soy_yo": True, "liga": {"solo": dict(antes, d=d)}}]}}
+            self.assertIsNone(self.revisor.cambio_lp("yo", otra, 420), d)
         self.assertIsNone(self.revisor.cambio_lp("yo", panel, 400))  # una normal no tiene LP
         with mock.patch.object(RiotFalso, "ligas", return_value=[]):
             self.assertIsNone(self.revisor.cambio_lp("yo", panel, 420))  # sin clasificar en esa cola

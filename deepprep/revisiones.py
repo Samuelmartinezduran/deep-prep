@@ -39,6 +39,7 @@ CADUCA_PENDIENTE_S = 7 * 86400
 INTENTOS, PAUSA_S = 20, 60.0
 RECIEN_ACABADA_S = INTENTOS * PAUSA_S
 CADA_REINTENTO_S = 1800
+ConQue = tuple[str, Panel | None, Path | None]  # con qué se revisa una partida: tu PUUID, el panel y la grabación
 CLAVES_INDICE = ("id", "fecha", "cola", "duracion", "gana", "campeon", "campeon_id", "kda", "icono")
 
 
@@ -84,6 +85,7 @@ class Revisor:
         self.revisando = 0  # revisiones esperando a que Riot publique la partida (no actualizar mientras)
         self.ultima: str | None = None  # id de la última revisión post-partida terminada
         self._cerrojo = threading.Lock()  # el de las pendientes y las dos de abajo
+        self._cerrojo_indice = threading.Lock()  # dos revisiones a la vez: ninguna pisa la fila de la otra
         self._en_marcha: set[str] = set()  # las pendientes que ya tienen su hilo
         self._probadas: dict[str, float] = {}  # cuándo se dejó de intentar cada una
 
@@ -103,6 +105,7 @@ class Revisor:
                     "ts": time.time(),
                 },
             )
+            self._probadas.pop(id_, None)
         self._lanzar(id_, INTENTOS)
 
     def reanudar(self) -> None:
@@ -144,19 +147,32 @@ class Revisor:
         threading.Thread(target=self._revisar_pendiente, args=(id_, intentos), name="revision", daemon=True).start()
 
     def _revisar_pendiente(self, id_: str, intentos: int) -> None:
+        def guardada() -> float:
+            return float((self._pendientes().get(id_) or {}).get("ts", 0.0))
+
+        ts = guardada()
         try:
-            p = self._pendientes().get(id_)
-            if p:
-                # Con una clave de otra aplicación tu PUUID es otro: vale el que tenga ahora esa cuenta.
-                puuid = next((x for x, nombre in list(self.cuentas.items()) if nombre == p["cuenta"]), p["puuid"])
-                carpeta = Path(p["carpeta"]) if p["carpeta"] else None
-                self._revisar(id_, puuid, p["panel"], carpeta, intentos, PAUSA_S)
+            self._revisar(id_, lambda crudo: self._con_que(id_, crudo), intentos, PAUSA_S)
         except Exception:  # sigue pendiente: se vuelve a intentar hasta que caduque
             logger.exception("No se pudo revisar %s", id_)
         finally:
             with self._cerrojo:
                 self._en_marcha.discard(id_)
-                self._probadas[id_] = time.time()
+                if guardada() == ts:  # si no, la partida seguía y ha acabado mientras tanto: que no espere
+                    self._probadas[id_] = time.time()
+
+    def _con_que(self, id_: str, crudo: Json) -> ConQue | None:
+        """Con qué se revisa una pendiente, leído cuando ya se tiene la partida: mientras se esperaba, puede haber acabado
+        otra vez (con otro panel y otra grabación) o haber cambiado la clave, y con una de otra aplicación tu PUUID es
+        otro. Vale el que tenga ahora esa cuenta y, si no se sabe cuál era, la tuya que jugó la partida."""
+        p = self._pendientes().get(id_)
+        if not p:
+            return None
+        jugaron = {x.get("puuid") for x in crudo["info"]["participants"]}
+        cuentas = list(self.cuentas.items())
+        candidatos = [*(x for x, nombre in cuentas if nombre == p["cuenta"]), p["puuid"], *(x for x, _ in cuentas)]
+        puuid = next((x for x in candidatos if x in jugaron), p["puuid"])
+        return puuid, p["panel"], Path(p["carpeta"]) if p["carpeta"] else None
 
     # --- la revisión ------------------------------------------------------------------------------------
     def _id(self, game_id: int) -> str:
@@ -173,18 +189,24 @@ class Revisor:
         pausa: float = PAUSA_S,
     ) -> Revision | None:
         """Espera a que Riot publique la partida (tarda unos minutos), la revisa y la guarda."""
-        return self._revisar(self._id(game_id), puuid, panel, carpeta, intentos, pausa)
+        return self._revisar(self._id(game_id), lambda crudo: (puuid, panel, carpeta), intentos, pausa)
 
-    def _revisar(
-        self, id_: str, puuid: str, panel: Panel | None, carpeta: Path | None, intentos: int, pausa: float
-    ) -> Revision | None:
+    def _revisar(self, id_: str, con_que: Callable[[Json], ConQue | None], intentos: int, pausa: float) -> Revision | None:
         self.revisando += 1
         try:
             publicada = self._esperar_partida(id_, intentos, pausa)
             if not publicada:
                 return None  # sigue pendiente
-            rev = self._revisar_partida(*publicada, puuid, panel, carpeta)
-            self._quitar_pendiente(id_)
+            crudo, linea = publicada
+            con = con_que(crudo)
+            if not con:
+                return None
+            puuid, panel, carpeta = con
+            rev = self._revisar_partida(crudo, linea, puuid, panel, carpeta)
+            if rev or an.reducir_partida(crudo)["remake"]:
+                self._quitar_pendiente(id_)
+            else:  # aún no se sabe quién eres en ella (la clave es de otra aplicación): sigue pendiente
+                logger.warning("Revisión de %s: ninguna de tus cuentas está en la partida", id_)
             return rev
         finally:
             self.revisando -= 1
@@ -239,12 +261,12 @@ class Revisor:
 
     def guardar(self, rev: Revision) -> None:
         self.cache.kv_set(f"revision:{rev['id']}", rev)
-        indice = [r for r in (self.cache.kv_get("revisiones") or []) if r["id"] != rev["id"]]
         fila = {k: rev[k] for k in CLAVES_INDICE}
         fila["lp"] = (rev.get("lp") or {}).get("cambio")
-        indice.insert(0, fila)
-        indice.sort(key=lambda r: r["fecha"], reverse=True)
-        self.cache.kv_set("revisiones", indice[:MAX_REVISIONES])
+        with self._cerrojo_indice:
+            indice = [fila, *(r for r in (self.cache.kv_get("revisiones") or []) if r["id"] != rev["id"])]
+            indice.sort(key=lambda r: r["fecha"], reverse=True)
+            self.cache.kv_set("revisiones", indice[:MAX_REVISIONES])
         if rev.get("carpeta"):
             try:
                 (Path(rev["carpeta"]) / "revision.json").write_text(
@@ -254,7 +276,8 @@ class Revisor:
                 logger.warning("No se pudo guardar la revisión junto a la grabación: %s", e)
 
     def cambio_lp(self, puuid: str, panel: Panel | None, cola: int) -> Json | None:
-        """Tu liga después de la partida y, si la de antes es de justo una partida atrás, los LP ganados o perdidos."""
+        """Tu liga después de la partida y los LP ganados o perdidos. Riot solo da la de ahora: si no se sabe la de antes o
+        no es de justo una partida atrás (se revisa tarde y ya has jugado más), no es la de esta partida y no se dice."""
         tipo = LIGA_COLA.get(cola)
         if not tipo:
             return None
@@ -273,15 +296,16 @@ class Revisor:
             "v": liga.get("wins", 0),
             "d": liga.get("losses", 0),
         }
-        out: Json = {"lp": despues["lp"], "nivel": despues["nivel"].lower(), "rank": despues["rank"]}
         yo = next((f for f in ((panel or {}).get("equipos") or {}).get("aliado", []) if f.get("soy_yo")), None)
         clave = {SOLO_DUO: "solo", FLEXIBLE: "flex", DE_CINCO: "cinco"}.get(cola, "")
         antes = ((yo or {}).get("liga") or {}).get(clave)
-        if antes and "rank" in antes and despues["v"] + despues["d"] - antes["v"] - antes["d"] == 1:
-            a = an.valor_liga(antes["nivel"], antes["rank"], antes["lp"])
-            b = an.valor_liga(despues["nivel"], despues["rank"], despues["lp"])
-            if a is not None and b is not None:
-                out["cambio"] = b - a
+        if not antes or "rank" not in antes or despues["v"] + despues["d"] - antes["v"] - antes["d"] != 1:
+            return None
+        out: Json = {"lp": despues["lp"], "nivel": despues["nivel"].lower(), "rank": despues["rank"]}
+        a = an.valor_liga(antes["nivel"], antes["rank"], antes["lp"])
+        b = an.valor_liga(despues["nivel"], despues["rank"], despues["lp"])
+        if a is not None and b is not None:
+            out["cambio"] = b - a
         return out
 
     def hacer_clips(self, id_: str, desfase_s: Mapping[int, float]) -> None:
