@@ -314,6 +314,9 @@ class Puente(QObject):
             "recordatorios": lineas(f.get("reglas")),
             "notas": vistas.leer_filas(filas(f.get("notas")), self._campeones),
         }
+        # Recién instalada, sin ninguna cuenta todavía (la pone sola al abrir el cliente): lo demás se guarda igual.
+        if not cambios["cuentas"] and not self._app.ajustes().get("cuentas"):
+            del cambios["cuentas"]
         # Tu rol y los modos, si vienen en el formulario.
         if f.get("rol"):
             cambios["rol"] = str(f["rol"])

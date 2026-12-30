@@ -433,8 +433,8 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
     if not l:
         return None
     if l["poco"]:
-        cuantas = f"{l['partidas']} de {l['minimo']}"
-        falta = f"Aún hay pocas partidas de Master+ para compararlos ({cuantas}); el recolector sigue buscando."
+        cuantas = f"{separar_miles(l['partidas'])} de {separar_miles(l['minimo'])}"
+        falta = f"Aún faltan partidas de Master+ para compararlos: van {cuantas}. Se reúnen solas con la app abierta."
         return {"sub": "", "falta": falta, "cabeceras": [], "filas": [], "contra": "", "comunes": []}
 
     def celda(c: Mapping[str, Any]) -> Json:
@@ -863,10 +863,21 @@ def seleccion_basica(s: Mapping[str, Any]) -> Json:
 
 
 def espera(e: Mapping[str, Any]) -> Json:
-    """Sin partida ni selección: qué hace la app y cómo sale el overlay (o que el modo de esta partida está apagado)."""
+    """Sin partida ni selección: lo siguiente que hay que hacer, una sola cosa (poner la clave, revisar la conexión,
+    corregir la cuenta, abrir el cliente), y cómo sale el overlay; o que el modo de esta partida está apagado."""
     sync = e.get("sync") or {}
     ov = e.get("overlay") or {}
-    if e.get("apagada"):
+    clave = e.get("clave") or {}
+    if clave.get("sin_conexion"):
+        titulo = "Sin conexión con Riot"
+        texto = "Revisa tu conexión a internet. La app lo vuelve a intentar sola."
+    elif clave.get("pendiente"):
+        titulo = "Comprobando tu clave"
+        texto = "No tienes que hacer nada: en cuanto valga, este aviso se va solo."
+    elif clave.get("error"):
+        titulo = "Pon tu clave de Riot"
+        texto = "Pégala arriba. Con ella, la app pide a Riot los datos de tus partidas."
+    elif e.get("apagada"):
         titulo = f"{e['apagada']}: sin panel"
         texto = (
             "Este modo está apagado en Ajustes, en Modos de juego: no salen el panel ni el overlay, y no se graba. "
@@ -878,9 +889,12 @@ def espera(e: Mapping[str, Any]) -> Json:
             texto = "En cuanto entres en partida, el panel se rellena solo."
         else:
             texto = "El panel se rellena en cuanto Riot dé los datos de la partida."
+    elif clave.get("no_existen"):
+        titulo = f"No encuentro {clave['no_existen'][0]}"
+        texto = "Corrige el nombre en Ajustes, en Tus cuentas. Va como Nombre#TAG, igual que en el cliente del LoL."
     else:
         titulo = e.get("fase_txt", "")
-        texto = "Abre el cliente del LoL. Mientras tanto puedes ver la partida de cualquier jugador con el buscador de arriba."
+        texto = "Abre el cliente del LoL: la app reconoce tu cuenta sola."
     return {
         "titulo": titulo,
         "texto": texto,
@@ -1534,6 +1548,11 @@ def ajustes(a: Mapping[str, Any]) -> Json:
     }
 
 
+def cuentas_mal(rids: Sequence[str]) -> str:
+    """El aviso de Ajustes con tus cuentas que Riot no conoce ('' si no hay ninguna)."""
+    return f"No encuentro {' ni '.join(rids)}. Escríbela igual que en el cliente del LoL, con su #TAG." if rids else ""
+
+
 def uso_grabaciones(u: Mapping[str, Any] | None) -> str:
     """'Ahora ocupan 11,2 GB: 5 partidas con el vídeo entero y 77 solo con los clips.' ('' sin datos)."""
     if not u or not u.get("partidas"):
@@ -1653,6 +1672,8 @@ def comun(e: Mapping[str, Any]) -> Json:
             "ver": usadas >= 50,
         },
         "clave": None if clave.get("ok") else clave.get("error") or "",
+        "clave_pendiente": bool(clave.get("pendiente")),
+        "cuentas_mal": cuentas_mal(clave.get("no_existen") or []),
         "ultima_revision": e.get("ultima_revision"),
         "version": v.get("nueva") if v.get("lista") else None,
         "novedades": novedades(e.get("novedades")),

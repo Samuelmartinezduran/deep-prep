@@ -574,7 +574,9 @@ class VistasDeLaDemo(unittest.TestCase):
         ov = vistas.overlay(e)
         self.assertIsNone(ov["lados"])
         self.assertEqual(len(ov["duelo"]["datos"]), 2)
-        self.assertIn("1234 de 2000", vistas.partida(e)["datos"]["lados"]["falta"])
+        self.assertIn(
+            f"{vistas.separar_miles(1234)} de {vistas.separar_miles(2000)}", vistas.partida(e)["datos"]["lados"]["falta"]
+        )
         self.assertTrue(ov["destacado"]["plan"])
         self.assertEqual(vistas.overlay({"panel": None}), {"esperando": True})
 
@@ -603,6 +605,30 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertEqual(espera["vista"], "espera")
         self.assertEqual(espera["datos"]["teclas"], ["CTRL", "TAB"])
         self.assertIn("Abre el cliente del LoL", espera["datos"]["texto"])
+
+    def test_la_primera_vez_dice_solo_lo_siguiente_que_hay_que_hacer(self):
+        def titulo(fase=None, **clave):
+            e = {"fase": fase, "fase_txt": "Cliente", "clave": {"ok": not clave.get("error"), **clave}}
+            return vistas.espera(e)["titulo"]
+
+        mal = {"no_existen": ["Invocadr#EUW"]}
+        self.assertEqual(titulo(error="Falta tu clave", **mal), "Pon tu clave de Riot")
+        self.assertEqual(titulo("InProgress", error="Falta tu clave"), "Pon tu clave de Riot")
+        self.assertEqual(titulo(error="Guardada", pendiente=True), "Comprobando tu clave")
+        self.assertEqual(titulo(error="Guardada", pendiente=True, sin_conexion=True), "Sin conexión con Riot")
+        self.assertEqual(titulo(**mal), "No encuentro Invocadr#EUW")
+        self.assertEqual(titulo("Lobby", **mal), "Cliente")  # con el cliente abierto, la cuenta la dice él
+        self.assertEqual(titulo(), "Cliente")
+        c = vistas.comun({"clave": {"ok": True, "error": "", **mal}})
+        self.assertIn("Invocadr#EUW", c["cuentas_mal"])
+        self.assertIsNone(c["clave"])
+        self.assertEqual(vistas.comun({})["cuentas_mal"], "")
+
+    def test_top_o_bot_mientras_reune_partidas(self):
+        v = vistas.lados({"poco": True, "partidas": 1234, "minimo": 2000})
+        assert v is not None
+        self.assertIn(f"{vistas.separar_miles(1234)} de {vistas.separar_miles(2000)}", v["falta"])
+        self.assertNotIn("recolector", v["falta"])
 
     def test_ningun_jugador_de_la_demo_es_de_verdad(self):
         p = leer("panel.json")
@@ -1019,6 +1045,16 @@ class PuenteConLaApp(unittest.TestCase):
         self.assertEqual(list(cfg["notas"].values()), ["Cuidado al 6"])
         self.assertEqual(r["ajustes"]["atajo"], "alt+x")  # vuelve con los ajustes ya guardados
 
+    def test_recien_instalada_sin_cuenta_se_puede_guardar(self):
+        """La cuenta la pone el cliente al abrirlo: hasta entonces, elegir tu rol no puede fallar por no tenerla."""
+        a = self.p.acciones()["ajustes"]()
+        form = {**a, "rol": "TOP", "cuentas": ""}
+        self.assertIn("al menos una", self.p.acciones()["guardarAjustes"](form)["error"])  # quitarlas todas, no
+        self.app.cfg["cuentas"] = []
+        r = self.p.acciones()["guardarAjustes"](form)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((self.app.cfg["rol"], self.app.cfg["cuentas"]), ("TOP", []))
+
     def test_un_interruptor_se_guarda_solo(self):
         guardar = self.p.acciones()["guardarInterruptor"]
         self.app.cfg["grabar"] = True
@@ -1207,6 +1243,22 @@ class VentanasConQt(unittest.TestCase):
         self.esperar(1300)
         principal.setProperty("vista", "ajustes")
         self.esperar()
+        self.assertEqual(self.avisos, [])
+
+    def test_con_el_aviso_de_la_clave_la_pestana_no_se_sale_por_abajo(self):
+        """Con el aviso en dos líneas, se cortaba la barra de Ajustes, donde va el texto obligatorio de Riot."""
+        clave = {"ok": False, "error": "Falta tu clave de Riot. Es gratis: entra en su web, copia la clave y pégala aquí. " * 2}
+        estado = self.app.estado
+        with mock.patch.object(self.app, "estado", lambda *a, **k: {**estado(*a, **k), "clave": clave}):
+            principal = self.v.preparar()
+            principal.show()
+            principal.resize(1100, 700)
+            principal.setProperty("vista", "ajustes")
+            self.esperar(1300)
+            banda, hoja = self.pieza(principal, "BandaClave"), self.pieza(principal, "Ajustes")
+            self.assertGreater(banda.height(), 56)
+            abajo = hoja.mapToItem(principal.contentItem(), 0, hoja.height()).y()
+            self.assertAlmostEqual(abajo, principal.height(), delta=1)
         self.assertEqual(self.avisos, [])
 
     def test_todo_el_qml_carga_sin_avisos(self):

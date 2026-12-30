@@ -509,8 +509,8 @@ class App:
         aviso = ""
         if modo is not None and modo != MODO_SIN_BORDES:
             aviso = (
-                "El juego no está en ventana sin bordes: el panel no puede salir encima. "
-                "Cámbialo en Opciones > Vídeo > Modo de ventana."
+                "El panel no puede salir encima del juego. En una partida (vale la herramienta de práctica) pulsa Esc y, "
+                "en Vídeo > Modo de ventana, elige Sin bordes."
             )
         return {"activo": True, "atajo": self.cfg.get("atajo_overlay", ""), "aviso": aviso}
 
@@ -535,7 +535,7 @@ class App:
             "reloj": self.reloj,
             "overlay": self._estado_overlay(),
             "cuenta": self.cuentas.get(self.cuenta_activa or "", ""),
-            "clave": {"ok": not self.error_clave, "error": self.error_clave},
+            "clave": self.mis_cuentas.estado(),
             "cuota": limitador.estado(self.cliente.region),
             "sync": self.sync,
             "grabacion": self.grabador.estado() if self.grabador else None,

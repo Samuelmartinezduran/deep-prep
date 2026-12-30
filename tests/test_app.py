@@ -1308,7 +1308,8 @@ class Arranque(unittest.TestCase):
         app.mis_cuentas.comprobada, app.mis_cuentas.ultima_prueba = False, 0.0
         with mock.patch("deepprep.app.time.sleep", side_effect=SystemExit), self.assertRaises(SystemExit):
             app._bucle(app.vigia.preguntar_a_riot, 1)
-        self.assertEqual(app.estado()["clave"], {"ok": False, "error": "caducada"})
+        clave = app.estado()["clave"]
+        self.assertEqual((clave["ok"], clave["error"]), (False, "caducada"))
         self.assertIsNone(app.recolector)  # otro recolector en marcha (el suelto): este no
 
     def test_el_recolector_espera_al_cliente_si_no_hay_cuentas(self):
@@ -1614,6 +1615,53 @@ class Clave(unittest.TestCase):
             self.assertTrue(app.estado()["clave"]["ok"])
         finally:
             config.guardar_clave = guardar
+
+
+class PrimeraVez(unittest.TestCase):
+    """Lo que la app dice de la clave y de las cuentas a quien acaba de instalarla."""
+
+    def setUp(self):
+        guardar = mock.patch.object(config, "guardar_clave")
+        guardar.start()
+        self.addCleanup(guardar.stop)
+        self.app, self.riot, _ = montar()
+
+    def probar(self, ahora):
+        self.app.mis_cuentas.ultima_prueba = 0
+        return self.app.mis_cuentas.poner_al_dia(ahora)
+
+    def test_una_clave_recien_pegada_no_se_da_por_mala_en_seguida(self):
+        self.riot.clave_mala = True
+        self.app.poner_clave("RGAPI-nueva")
+        with self.assertRaisesRegex(ClaveInvalida, "Clave guardada"):
+            self.probar(time.time())
+        with self.assertRaisesRegex(ClaveInvalida, "caducada"):
+            self.probar(time.time() + 600)
+
+    def test_sin_red_lo_dice_y_se_arregla_solo(self):
+        with (
+            registro_de("deepprep.cuentas"),
+            mock.patch.object(self.riot, "cuenta_por_riot_id", side_effect=ErrorRiot("Sin conexión")),
+        ):
+            self.assertEqual(self.app.poner_clave("RGAPI-nueva"), {"ok": True, "pendiente": True})
+            with self.assertRaises(ErrorRiot):
+                self.probar(time.time())
+            clave = self.app.estado()["clave"]
+            self.assertTrue(clave["sin_conexion"] and clave["pendiente"])
+            self.assertIn("no hay conexión", clave["error"])
+        self.assertTrue(self.probar(time.time()))
+        clave = self.app.estado()["clave"]
+        self.assertEqual((clave["ok"], clave["sin_conexion"], clave["pendiente"]), (True, False, False))
+
+    def test_una_cuenta_mal_escrita_se_dice_y_otra_que_ya_se_conocia_no(self):
+        with mock.patch.object(self.riot, "cuenta_por_riot_id", return_value=None):
+            self.app.comprobar_clave()
+            self.assertEqual(self.app.estado()["clave"]["no_existen"], [])  # le ha cambiado el nombre: ya se conocía
+            self.app.cfg["cuentas"] = ["Invocadr#EUW", "Otr#EUW", "Yo#EUW"]
+            self.app.comprobar_clave()
+            self.assertEqual(self.app.estado()["clave"]["no_existen"], ["Invocadr#EUW", "Otr#EUW"])
+        self.app.comprobar_clave()
+        self.assertEqual(self.app.estado()["clave"]["no_existen"], [])
 
 
 class CanalDeControl(unittest.TestCase):

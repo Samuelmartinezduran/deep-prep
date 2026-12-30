@@ -11,7 +11,10 @@
  "cuenta": "Yo#EUW",
  "clave": {
   "ok": true,
-  "error": ""
+  "error": "",
+  "pendiente": false,
+  "sin_conexion": false,
+  "no_existen": []
  },
  "cuota": {
   "usadas": 0,
