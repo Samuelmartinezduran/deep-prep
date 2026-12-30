@@ -15,6 +15,17 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 
 <sub>El modo demo en 26 segundos: el inicio, la selección de campeón, la pantalla de carga (los dos lados del mapa y dónde suele estar el jungla rival, minuto a minuto), la ventana de encima del juego, tus campeones, tu progreso y la revisión.</sub>
 
+## Instalarla para jugar
+
+Hace falta Windows y una clave de Riot, que es gratis y personal.
+
+1. Descarga `DeepPrep-x.y.z.zip` de [Releases](https://github.com/Samuelmartinezduran/deep-prep/releases/latest), descomprímelo y abre `DeepPrep.exe`.
+2. Windows dirá que protegió tu PC, porque la app no lleva una firma de pago. Pulsa **Más información** y luego **Ejecutar de todas formas**.
+3. La app te pide la clave: pulsa el enlace, entra con tu cuenta del LoL, copia la clave y pégala.
+4. Abre el cliente del LoL. La app reconoce tu cuenta sola y el panel sale en tu siguiente partida.
+
+La guía paso a paso, con qué hacer si algo falla, está en [empaquetado/LEEME.md](empaquetado/LEEME.md). Para verla antes sin clave ni LoL, está el [modo demo](#pruébalo-en-un-minuto).
+
 ## Qué hace
 
 Acompaña cada partida en tres momentos. Lee el cliente del LoL para saber en qué fase estás y pide los datos a la API de Riot con tu propia clave. Vale para cualquier rol: tu posición es la que te toca en la selección o, si la cola no la da, tu rol principal, y se cambia con un clic para esa partida.
