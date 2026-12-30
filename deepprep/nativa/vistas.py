@@ -870,7 +870,11 @@ def espera(e: Mapping[str, Any]) -> Json:
             "El buscador de arriba sigue funcionando."
         )
     elif e.get("fase"):
-        titulo, texto = e.get("fase_txt", ""), "En cuanto entres en partida, el panel se rellena solo."
+        titulo = e.get("fase_txt", "")
+        if e.get("modo", "previa") == "previa":
+            texto = "En cuanto entres en partida, el panel se rellena solo."
+        else:
+            texto = "El panel se rellena en cuanto Riot dé los datos de la partida."
     else:
         titulo = e.get("fase_txt", "")
         texto = "Abre el cliente del LoL. Mientras tanto puedes ver la partida de cualquier jugador con el buscador de arriba."
