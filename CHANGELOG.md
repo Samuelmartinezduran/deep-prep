@@ -4,7 +4,9 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
-Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
+## [3.0.0] - 2026-12-30
+
+El plan de esta versión está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 
 ### Añadido
 
@@ -264,7 +266,8 @@ Primera versión, como Porofesor.
 - Grabación integrada de cada partida.
 - Actualizaciones automáticas desde GitHub Releases: la versión nueva espera a que se cierre la vieja y se instala ella.
 
-[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.3.0...HEAD
+[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v3.0.0
 [2.3.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.3.0
 [2.2.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.1
 [2.2.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.0

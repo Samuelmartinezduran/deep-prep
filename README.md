@@ -115,7 +115,7 @@ Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, es
 
 ## Calidad
 
-Medido el 29 de diciembre de 2026, con el código de la 3.0.0 (el repaso a fondo de diciembre está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
+Medido el 30 de diciembre de 2026, con el código de la 3.0.0 (el repaso a fondo de diciembre está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
