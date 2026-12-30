@@ -11,7 +11,10 @@
  "cuenta": "Yo#EUW",
  "clave": {
   "ok": true,
-  "error": ""
+  "error": "",
+  "pendiente": false,
+  "sin_conexion": false,
+  "no_existen": []
  },
  "cuota": {
   "usadas": 0,
@@ -167,8 +170,6 @@
  },
  "apagada": null,
  "recolector": {
-  "partidas": 875,
-  "miradas": 875,
   "activo": false,
   "pool": []
  },
@@ -1124,7 +1125,6 @@
     ]
    }
   ],
-  "gank": null,
   "historial": {
    "n": 2,
    "campeon": {

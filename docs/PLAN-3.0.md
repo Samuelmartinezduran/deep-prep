@@ -73,7 +73,62 @@ Las del recolector, que son de las que sale la tabla. 11 571 partidas, en cinco 
 - **El nivel 4 era tímido.** El ritmo se ajustaba solo con las partidas sin peleas de los junglas antes del 3:30 (3 240 de 11 571), pero la tabla habla de todas. Ahora se ajusta con todas en las que los dos llegan a nivel 4, y la dispersión sale de la mediana (÷ 0,6745), para que las muertes tempranas no la inflen. Ajustando con el 60 % más antiguo y prediciendo el resto, la pendiente pasa de 1,44 (±0,17) a 1,11 (±0,12); 1 es que los porcentajes dicen justo lo que pasa. La revisión enseña también quién llegó antes en las partidas con pelea, porque ya es lo que predice la cifra.
 - **Sin color con menos de 30 partidas** del campeón menos visto (`MIN_CLARO`): esa cifra no salía de él, sino de los demás de su línea.
 
+### Qué es una partida de Master+
+
+Una clasificatoria solo/dúo de los últimos 45 días en la que jugó alguien que estaba en las listas de Maestro, Gran Maestro o Challenger de su plataforma cuando la app la recogió o la comprobó. Riot no dice el rango de los otros nueve, y en esas partidas puede haber gente de Diamante.
+
+Hasta el 30/12/2026 no era así. El recolector empezaba por las listas, pero seguía a quien jugara un campeón de tu pool, y a quien saliera en sus partidas, sin volver a mirar si estaba en ellas:
+
+| Minutos desde que arranca el recolector (últimos 7 días) | EUW | NA | Corea | Vietnam |
+|---|---|---|---|---|
+| De 2 a 5 | 40 % | 52 % | 56 % | 71 % |
+| De 30 a 60 | 21 % | 34 % | 25 % | 40 % |
+| Más de 180 | 11 % | 2 % | 3 % | 3 % |
+
+Son los registros cuyo jugador está en las listas de hoy. Se quedan cortos, porque las listas cambian (de las de mediados de octubre queda la mitad) y porque las cuatro tienen justo 10 000 Maestros: el código no pone ese tope, así que parece de Riot, y puede haber Maestros fuera. Pero la caída es del recorrido: con las listas de esa mañana, en NA pasó del 86 % en el primer minuto al 1 % entre el 10 y el 20. De qué rango eran las demás no se puede saber.
+
+- **Ahora solo se miran los historiales de quien está en las listas**, que se vuelven a pedir cada día. Lo útil por partida mirada es parecido al principio y al final del recorrido, así que casi no cuesta cuota.
+- **Lo guardado no se borra, pero no cuenta hasta que se comprueba**: porque su jugador está en las listas o porque la partida sale en el historial de alguien de ellas, sin pedir nada más. Al estrenarlo cuentan 2 550 de las 14 966 partidas de la tabla y 150 000 de los 1 292 000 registros de duelos.
+- **Las cifras aguantan.** En las 2 418 partidas seguras de la primera medida, con un modelo ajustado con las demás y prediciendo siempre las no vistas:
+
+| Fila | Publicado, con todas | Solo las seguras |
+|---|---|---|
+| La línea de top al 10 | 58,5 % (±0,9) | 57,4 % (de 55,3 a 59,4) |
+| La línea de bot al 10 | 57,3 % (±0,9) | 55,9 % (de 53,9 a 58,0) |
+| Antes a nivel 4 | 61,3 % (±0,9) | 61,3 % (de 59,3 a 63,3) |
+| Su jungla al 3:00 | 86,0 % (±0,7) | 85,4 % (de 84,4 a 86,4) |
+
+Ajustando solo con esas 2 418, la de top baja al 55,5 % (de 53,4 a 57,5) y las otras no cambian: los primeros días la tabla será algo menos fina. La costumbre de cada región también se sostiene (la pérdida baja 0,0037, de 0,0017 a 0,0058; en EUW 0,0027, de 0,0000 a 0,0056).
+
+### Cada región, a su manera
+
+Medido con todas las partidas guardadas, antes de separar las seguras.
+
+
+De 14 395 partidas (30/12/2026), solo el 10 % son de EUW. Al 3:00 el jungla ha cambiado de lado más veces allí y en Norteamérica que en Corea y Vietnam:
+
+| Empieza | EUW | NA | Corea | Vietnam | Todas |
+|---|---|---|---|---|---|
+| Arriba | 91,2 % | 91,4 % | 83,9 % | 84,8 % | 88 % |
+| Abajo | 88,2 % | 87,3 % | 78,8 % | 82,5 % | 83 % |
+
+- **La fila del 3:00 usa la costumbre de tu región**, como si llevara además 300 veces con la media de todas (`ENCOGER_REGION`): con pocas partidas manda la media, con miles la región. Ajustando con el 60 % más antiguo y prediciendo el resto, la pérdida logarítmica baja 0,0047 (de 0,0029 a 0,0066) entre todas y 0,0063 (de 0,0003 a 0,0120) en EUW. Con cinco grupos al azar, 0,0052 y 0,0069. En Vietnam casi no cambia. Entre 100 y 500 da casi lo mismo.
+- **El oro al 10 y el nivel 4 siguen saliendo de todas las regiones.** Con las partidas de cada región solas aciertan peor (en EUW, la pérdida sube 0,008 (±0,006) en top y 0,008 (±0,005) en bot); contar las suyas el triple no cambia nada, y darle a cada una su dispersión tampoco.
+- **La tabla dice qué parte es de tu región** mientras no llegue a la mitad. En el overlay no cabe.
+- **Por qué hay tan pocas de la tuya.** No son las ligas (las cuatro regiones tienen la lista igual de larga) ni tu pool (en EUW sirve el 46 % de lo que se mira, más que fuera): es la cuota. Con el cliente cerrado, tu región gasta como mucho 40 peticiones cada 2 minutos y las demás, 96. Son unas 750 partidas miradas por hora frente a casi 2 000. Mientras no haya 20 000 de tu región (`RUTAS_PROPIAS`), de ella se guardan los primeros minutos de todas las que se miran, salga o no tu pool: una petición más por partida, en vez de las tres y pico que cuesta encontrar otra que sirva. Deberían entrar en torno a un 60 % más con la misma cuota, a cambio de una cuarta parte menos de duelos de tu región hasta entonces.
+
 Límites de los datos: Riot da la posición una vez por minuto, y de una pelea solo se sabe quién mata, asiste o muere. Un gank que solo quita un flash no se ve.
+
+## El primer gank no se pronostica
+
+«Su primer gank va a top en 4 de 7» salía en el plan de la pantalla de carga, y la revisión decía si se había cumplido. Tomando la línea de costumbre del jungla (la mitad o más de sus últimas 8, con 4 o más) y mirando su partida siguiente, no acierta más que el azar (30/12/2026):
+
+| Medida | Acierta | Por azar | Diciendo siempre bot |
+|---|---|---|---|
+| Primera: 318 casos, 111 junglas | 30,2 % (de 25,0 a 35,6) | 30,8 % | 41,2 % |
+| Repetida aparte, solo si hubo gank: 291 casos, 108 junglas | 34,0 % (de 28,6 a 40,1) | 35,8 % | 45,4 % |
+
+Se quita del plan y de la revisión, también de las guardadas. Lo que hizo en sus partidas sigue en su tarjeta, que no promete nada de la de hoy.
 
 ## Qué se sostiene en el progreso
 
@@ -87,7 +142,7 @@ El bloque 5 (`deepprep/progreso.py`) se midió antes de escribirlo, con unas 650
 ## Para después
 
 - **El lado azul.** Llega antes a nivel 4 en el 52,9 % de las partidas de Master+; la tabla no lo tiene en cuenta.
-- **Cada región por separado.** Al 3:00 el jungla ha cruzado de lado el 90 % de las veces en Norteamérica y Europa, y el 83 % en Corea y Vietnam. Con más partidas, la fila del 3:00 podría usar las de tu región.
+- **El oro y el nivel 4 de cada región.** Hoy no compensa separarlos; con muchas más partidas de la tuya, habría que volver a medirlo.
 - **¿El cambio de dragón sale a cuenta?** En jungla, el primer dragón propio puede llegar tarde porque a cambio se gana una torre o un dive arriba. Falta medir qué se lleva tu equipo mientras el rival hace el dragón y si esas partidas se ganan más. Con eso, el progreso podría decir si es un cambio o un regalo.
 
 ## Bloques

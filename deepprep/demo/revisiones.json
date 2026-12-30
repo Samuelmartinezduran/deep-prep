@@ -5,11 +5,6 @@
    "puuid": "puuid-demo-07",
    "hace_min": 37,
    "panel": {
-    "gank": {
-     "linea": "top",
-     "veces": 3,
-     "n": 5
-    },
     "lineas": [
      {
       "linea": "bot",
@@ -132,11 +127,6 @@
    "puuid": "puuid-demo-02",
    "hace_min": 75,
    "panel": {
-    "gank": {
-     "linea": "bot",
-     "veces": 4,
-     "n": 6
-    },
     "lineas": [
      {
       "linea": "top",

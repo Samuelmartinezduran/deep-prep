@@ -38,15 +38,15 @@ def abrir(nombre: str) -> sqlite3.Connection:
 def de_master() -> Iterator[Json]:
     base = abrir("duelos.db")
     if base.execute("SELECT 1 FROM sqlite_master WHERE name = 'rutas'").fetchone():  # no está antes de la 3.0
-        for (datos,) in base.execute("SELECT datos FROM rutas"):
-            yield desempaquetar(datos)
+        for id_, datos in base.execute("SELECT id, datos FROM rutas"):
+            yield dict(desempaquetar(datos), plataforma=id_.split("_")[0])
 
 
 def de_cache() -> Iterator[Json]:
-    consulta = "SELECT p.datos, l.datos FROM lineas l JOIN partidas p ON p.id = l.id WHERE p.cola IN (?,?)"
-    for p, l in abrir("cache.db").execute(consulta, (SOLO_DUO, FLEXIBLE)):
+    consulta = "SELECT p.id, p.datos, l.datos FROM lineas l JOIN partidas p ON p.id = l.id WHERE p.cola IN (?,?)"
+    for id_, p, l in abrir("cache.db").execute(consulta, (SOLO_DUO, FLEXIBLE)):
         if r := convertir(desempaquetar(p), desempaquetar(l)):
-            yield r
+            yield dict(r, plataforma=id_.split("_")[0])
 
 
 def convertir(p: Json, l: Json) -> Json | None:
@@ -100,9 +100,10 @@ def comprobar(r: Json, modelo: lados.Modelo) -> Iterator[tuple[str, lados.Dato, 
         if ruta := lados.inicio_y_cruce(posiciones):
             # La tabla, vista por el equipo contrario al de este jungla.
             suyos, mios = (c[:n], c[n:]) if i == 0 else (c[n:], c[:n])
-            alli = modelo.tabla(mios, suyos, ruta[0]).top.rival_alli
+            alli = modelo.tabla(mios, suyos, ruta[0], r["plataforma"]).top.rival_alli
             if alli:
                 yield "Su jungla está arriba al 3:00", alli, ruta[1] == "top"
+                yield f"Su jungla está arriba al 3:00, en {r['plataforma']}", alli, ruta[1] == "top"
 
 
 def informe(titulo: str, casos: list[tuple[lados.Dato, bool]]) -> str:
@@ -131,7 +132,7 @@ def main() -> None:
             for nombre, dato, paso in comprobar(r, modelo):
                 filas.setdefault(nombre, []).append((dato, paso))
     print(f"{len(registros)} partidas, {time.perf_counter() - inicio:.0f} s\n")
-    for nombre, casos in filas.items():
+    for nombre, casos in sorted(filas.items()):
         print(informe(nombre, casos))
         print(informe("   si dice que hay diferencia", [x for x in casos if x[0].claro]))
 

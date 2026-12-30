@@ -119,8 +119,11 @@ Window {
             onVerOverlay: ventanas.verOverlay()
         }
         BandaClave {
+            id: banda
+
             visible: !!ventana.comun.clave
             width: parent.width
+            pendiente: !!ventana.comun.clave_pendiente
             error: ventana.comun.clave || ""
         }
         Novedades {
@@ -135,7 +138,7 @@ Window {
             id: hueco
 
             width: parent.width
-            height: ventana.height - cabecera.height - (demo.visible ? demo.height : 0) - (novedades.visible ? novedades.height : 0) - (ventana.comun.clave ? 56 : 0)
+            height: ventana.height - cabecera.height - (demo.visible ? demo.height : 0) - (novedades.visible ? novedades.height : 0) - (banda.visible ? banda.height : 0)
 
             VistaPartida {
                 anchors.fill: parent

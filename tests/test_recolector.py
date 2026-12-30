@@ -88,19 +88,49 @@ class Recogida(unittest.TestCase):
 
     def test_una_vuelta_por_master(self):
         """De cada jugador de Master+ mira sus partidas recientes. Si sale alguien con un campeón de tu pool, guarda su
-        duelo y sigue a ese jugador; lo que no sirve queda como visto, para no pedirlo otra vez."""
+        duelo y, si está en las listas, sigue a ese jugador; lo que no sirve queda como visto, para no pedirlo otra vez."""
         self.r._vuelta(self.cliente, propia=False)
         self.assertEqual({r["_p"] for r in self.base.duelo(131, "JUNGLE", 11)}, {DIANA})  # solo lo de tu pool
         self.assertEqual(self.base.duelo(11, "JUNGLE", 131), [])
         self.assertEqual(self.r.estado["nuevas"], 1)
         self.assertTrue(self.base.vista(ID) and self.base.vista("OTRA"))
-        self.assertEqual(self.riot.pedidas.count(ID), 1)  # la de Diana, que la sigue, ya estaba vista
+        self.assertEqual(self.riot.pedidas.count(ID), 1)  # la de Master+ de Yi: a Diana, fuera de las listas, no se la sigue
         self.assertEqual(self.base.niveles(), {YI: "CHALLENGER", "puuid-master": "MASTER"})
         self.assertEqual(self.base.resumen(), {"partidas": 1, "miradas": 2})
 
     def test_guarda_los_primeros_minutos_de_las_de_master(self):
         self.r._vuelta(self.cliente, propia=False)
         self.assertEqual([r["c"][6] for r in self.base.rutas()], [131])  # una fila por partida; Diana, jungla del rojo
+
+    def test_de_tu_region_los_primeros_minutos_de_todas_hasta_tener_de_sobra(self):
+        """Sale una partida sin nadie de tu pool: en tu región se guarda (sin duelos) hasta RUTAS_PROPIAS; fuera, nunca."""
+        self.riot.lineas["OTRA"] = LINEA
+        for propia, tope, guardadas in ((False, 10, 0), (True, 0, 0), (True, 10, 1)):
+            with self.subTest(propia=propia, tope=tope), mock.patch.object(rec, "RUTAS_PROPIAS", tope):
+                self.base._db.executescript("DELETE FROM vista; DELETE FROM rutas; DELETE FROM reg;")
+                self.riot.pedidas.clear()
+                self.r.estado["nuevas"] = 0
+                self.riot.ligas = {"challengerleagues": [], "grandmasterleagues": [], "masterleagues": ["puuid-master"]}
+                self.base._db.execute("DELETE FROM kv")
+                self.r._vuelta(self.cliente, propia=propia)
+                self.assertEqual((len(list(self.base.rutas())), self.riot.pedidas.count("OTRA/linea")), (guardadas,) * 2)
+                self.assertTrue(self.base.vista("OTRA"))
+                self.assertEqual((self.r.estado["nuevas"], self.base.resumen()["partidas"]), (0, 0))
+
+    def test_una_a_medias_por_la_cuota_no_cuenta_como_vista(self):
+        """También la de tu región que solo se baja por sus primeros minutos: si el panel necesita la cuota, se deja."""
+        libre = [True]
+        self.r.cuota_libre = lambda: libre[0]
+        self.riot.ligas = {"challengerleagues": [], "grandmasterleagues": [], "masterleagues": ["puuid-master"]}
+
+        def linea(id_, fondo=False, cancelada=None):
+            libre[0] = False
+            self.assertTrue(fondo and cancelada())
+
+        with mock.patch.object(self.riot, "linea", side_effect=linea) as pedida:
+            self.r._vuelta(self.cliente, propia=True)
+        pedida.assert_called_once()
+        self.assertFalse(self.base.vista("OTRA"))
 
     def test_sin_los_primeros_minutos_el_duelo_se_guarda_igual(self):
         with (
@@ -155,19 +185,74 @@ class Recogida(unittest.TestCase):
         ]
         self.riot.partidas[ID]["info"]["participants"][6]["puuid"] = "puuid-yo"  # Diana eres tú
         self.r._mias(self.cliente)
-        self.assertEqual([r["_p"] for r in self.base.duelo(131, "JUNGLE", 11)], ["puuid-yo"])
+        self.assertEqual(len(self.base.de({"puuid-yo"}, 131, "JUNGLE")), 1)
+        self.assertEqual(self.base.duelo(131, "JUNGLE", 11), [])  # es de tu nivel: no cuenta entre las de Master+
         self.assertEqual(self.riot.pedidas, [ID, f"{ID}/linea"])
 
     def test_tus_referencias_cada_seis_horas(self):
         self.refs = [{"puuid": YI, "region": "europe", "campeon": 11}, {"puuid": "de-corea", "region": "asia", "campeon": None}]
         self.pool = []  # lo de las referencias se guarda aunque no sea de tu pool
         self.r._referencias(self.cliente, propia=False)
-        self.assertEqual([r["_p"] for r in self.base.duelo(11, "JUNGLE", 131)], [YI])
+        self.assertEqual([r["_p"] for r in self.base.campeon(11, "JUNGLE", {YI})], [YI])
         self.assertEqual(self.base.kv_get(f"ref_al_dia:{YI}"), 1)
         self.assertIsNone(self.base.kv_get("ref_al_dia:de-corea"))  # de otra región: la mira su recolector
         self.riot.pedidas.clear()
         self.r._referencias(self.cliente, propia=False)
         self.assertEqual(self.riot.pedidas, [])  # al día
+
+    def test_las_de_tu_referencia_solo_son_de_master_si_hay_alguien_de_las_listas(self):
+        """Tu referencia puede ser de cualquier rango: sus números se guardan, pero ni los duelos ni los primeros minutos
+        de su partida cuentan como de Master+ si en ella no hay nadie de las listas."""
+        self.refs = [{"puuid": YI, "region": "europe", "campeon": 11}]
+        for liga, cuentan in (["puuid-master"], 0), ([DIANA], 1):
+            with self.subTest(liga=liga):
+                self.base._db.executescript("DELETE FROM vista; DELETE FROM rutas; DELETE FROM reg; DELETE FROM kv;")
+                self.riot.ligas = {"challengerleagues": [], "grandmasterleagues": [], "masterleagues": liga}
+                self.r._semillas(self.cliente, propia=False)
+                self.r._referencias(self.cliente, propia=False)
+                self.assertEqual(len(self.base.campeon(11, "JUNGLE", {YI})), 1)
+                self.assertEqual((len(self.base.duelo(131, "JUNGLE", 11)), len(list(self.base.rutas()))), (cuentan, cuentan))
+
+    def test_solo_se_sigue_a_quien_esta_en_las_listas(self):
+        """Siguiendo a cualquiera que saliera en una partida, y a quien saliera en las suyas, se acababa lejos de Master+."""
+        self.riot.partidas["LEJOS"] = copy.deepcopy(PARTIDA)
+        self.riot.lineas["LEJOS"] = LINEA
+        self.riot.historial[DIANA] = [ID, "LEJOS"]  # Diana no está en ninguna lista
+        self.r._vuelta(self.cliente, propia=False)
+        self.assertNotIn("LEJOS", self.riot.pedidas)
+        self.riot.ligas["masterleagues"].append(DIANA)
+        self.base._db.execute("DELETE FROM kv")
+        self.r._vuelta(self.cliente, propia=False)
+        self.assertIn("LEJOS", self.riot.pedidas)
+
+    def test_sin_partidas_nuevas_espera(self):
+        with mock.patch.object(self.r.parar, "wait") as esperar:
+            self.r._vuelta(self.cliente, propia=False)
+            esperar.assert_not_called()
+            self.r._vuelta(self.cliente, propia=False)
+        esperar.assert_called_once_with(rec.SIN_LIGAS_S)
+
+    def test_la_vuelta_acaba_cuando_caducan_las_listas(self):
+        self.r._semillas(self.cliente, propia=False)  # ya guardadas: la vuelta solo mira la hora para lo suyo
+        horas = iter([rec.time.time()] * 4)
+        tarde = rec.time.time() + rec.CADA_LIGAS_S + 1
+        with mock.patch.object(rec, "time", mock.Mock(time=lambda: next(horas, tarde))):
+            self.r._vuelta(self.cliente, propia=False)
+        self.assertLess(len(self.riot.pedidas), 3)
+        self.assertFalse(self.base.vista(ID) and self.base.vista("OTRA"))
+
+    def test_lo_guardado_sin_saber_el_rango_se_comprueba_sin_pedirlo(self):
+        """Una partida guardada antes de mirar las listas no cuenta hasta que sale en el historial de alguien de ellas."""
+        for id_, quien in (("LISTA_1", YI), ("HISTORIAL_1", "x"), ("NADIE_1", "y")):
+            registro = {"pos": "JUNGLE", "a": 131, "b": 11, "puuid": quien}
+            self.base.guardar(id_, [registro], ruta={"n": 1}, lista=False)
+        self.assertEqual((self.base.duelo(131, "JUNGLE", 11), list(self.base.rutas())), ([], []))
+        self.riot.historial = {"puuid-master": ["v1", "v2", "v3", "v4", "HISTORIAL_1"]}  # pasadas las PARTIDAS_SEMILLA
+        with registro_de("deepprep.recolector"):
+            self.r._vuelta(self.cliente, propia=False)
+        self.assertEqual({r["_p"] for r in self.base.duelo(131, "JUNGLE", 11)}, {YI, "x"})
+        self.assertEqual(sorted(r["plataforma"] for r in self.base.rutas()), ["HISTORIAL", "LISTA"])
+        self.assertNotIn("HISTORIAL_1", self.riot.pedidas)
 
     def test_de_tu_referencia_solo_con_su_campeon(self):
         self.refs = [{"puuid": YI, "region": "europe", "campeon": 64}]

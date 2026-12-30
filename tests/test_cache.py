@@ -83,6 +83,28 @@ class EnMemoria(unittest.TestCase):
         self.assertEqual(len(self.cache.partidas_de("yo")), 800)
 
 
+class Disco(unittest.TestCase):
+    def test_solo_lo_que_riot_no_puede_volver_a_dar_espera_al_disco(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            cache = Cache(Path(carpeta) / "cache.db")
+            self.addCleanup(cache.cerrar)
+            vistas: list[str] = []
+            cache._db.set_trace_callback(vistas.append)
+
+            def espera(guardar):
+                vistas.clear()
+                guardar()
+                self.assertEqual(cache._db.execute("PRAGMA synchronous").fetchone()[0], 1)  # y se queda en NORMAL
+                return any("FULL" in v for v in vistas)
+
+            self.assertFalse(espera(lambda: cache.guardar_partida(partida(1))))
+            self.assertFalse(espera(lambda: cache.kv_set("liga:otro", [])))
+            for clave in ("revision:EUW1_1", "revisiones", "revisiones_pendientes", "objetivo"):
+                self.assertTrue(espera(lambda c=clave: cache.kv_set(c, {})), clave)
+                self.assertEqual(cache.kv_get(clave), {})
+            cache.cerrar()
+
+
 class Poda(unittest.TestCase):
     """Lo que ocupa cache.db: las partidas de otros de hace meses y lo que caduca en horas se quitan; lo tuyo, nunca."""
 

@@ -433,8 +433,8 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
     if not l:
         return None
     if l["poco"]:
-        cuantas = f"{l['partidas']} de {l['minimo']}"
-        falta = f"Aún hay pocas partidas de Master+ para compararlos ({cuantas}); el recolector sigue buscando."
+        cuantas = f"{separar_miles(l['partidas'])} de {separar_miles(l['minimo'])}"
+        falta = f"Aún faltan partidas de Master+ para compararlos: van {cuantas}. Se reúnen solas con la app abierta."
         return {"sub": "", "falta": falta, "cabeceras": [], "filas": [], "contra": "", "comunes": []}
 
     def celda(c: Mapping[str, Any]) -> Json:
@@ -449,8 +449,11 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
             v, n = peleas[f"{cual}_v"], peleas[f"{cual}_n"]
             c = {"txt": f"{peleas[cual]}% de {separar_miles(n)}", "tono": "" if claro(n, v) else "suave"}
             comunes.append({"que": f"{peleas['que']} {cuando}", "celdas": [c]})
+    # Las de tu región son las menos: su cuota la comparte el panel. Si no llegan a la mitad, se dice.
+    tuyas, total = l.get("de_tu_region"), l["partidas"]
+    region = f" ({round(100 * tuyas / total)}% de tu región)" if tuyas is not None and 2 * tuyas < total else ""
     return {
-        "sub": f"{separar_miles(l['partidas'])} partidas de Master+ · en gris, sin diferencia clara",
+        "sub": f"{separar_miles(total)} partidas de Master+{region} · en gris, sin diferencia clara",
         "falta": "",
         "cabeceras": [
             {
@@ -573,7 +576,7 @@ def rival_linea(r: Mapping[str, Any] | None) -> Json | None:
     }
 
 
-def lineas(ls: Sequence[Mapping[str, Any]], gank: Mapping[str, Any] | None, modo: str | None) -> Json:
+def lineas(ls: Sequence[Mapping[str, Any]], modo: str | None) -> Json:
     return {
         "titulo": "Líneas" if modo == "juego" else "Dónde va a haber errores",
         "lineas": [
@@ -586,7 +589,6 @@ def lineas(ls: Sequence[Mapping[str, Any]], gank: Mapping[str, Any] | None, modo
             }
             for l in ls
         ],
-        "pie": f"Su primer gank fue a {b(gank['linea'])} en {gank['veces']} de {gank['n']} partidas." if gank else "",
     }
 
 
@@ -680,7 +682,7 @@ def panel(e: Mapping[str, Any]) -> Json:
         "rival": [fila(f, basico, neutro) for f in p["equipos"]["rival"]],
         "rival_linea": rival_linea(p.get("rival_linea")),
         "jungla": jungla(p.get("jungla")),
-        "lineas": lineas(p.get("lineas") or [], p.get("gank"), modo),
+        "lineas": lineas(p.get("lineas") or [], modo),
         "historial": historial(p.get("historial"), neutro),
         "lados": lados(p.get("lados"), caras_de(p)),
         "duelo": duelo(p.get("duelo")),
@@ -860,10 +862,21 @@ def seleccion_basica(s: Mapping[str, Any]) -> Json:
 
 
 def espera(e: Mapping[str, Any]) -> Json:
-    """Sin partida ni selección: qué hace la app y cómo sale el overlay (o que el modo de esta partida está apagado)."""
+    """Sin partida ni selección: lo siguiente que hay que hacer, una sola cosa (poner la clave, revisar la conexión,
+    corregir la cuenta, abrir el cliente), y cómo sale el overlay; o que el modo de esta partida está apagado."""
     sync = e.get("sync") or {}
     ov = e.get("overlay") or {}
-    if e.get("apagada"):
+    clave = e.get("clave") or {}
+    if clave.get("sin_conexion"):
+        titulo = "Sin conexión con Riot"
+        texto = "Revisa tu conexión a internet. La app lo vuelve a intentar sola."
+    elif clave.get("pendiente"):
+        titulo = "Comprobando tu clave"
+        texto = "No tienes que hacer nada: en cuanto valga, este aviso se va solo."
+    elif clave.get("error"):
+        titulo = "Pon tu clave de Riot"
+        texto = "Pégala arriba. Con ella, la app pide a Riot los datos de tus partidas."
+    elif e.get("apagada"):
         titulo = f"{e['apagada']}: sin panel"
         texto = (
             "Este modo está apagado en Ajustes, en Modos de juego: no salen el panel ni el overlay, y no se graba. "
@@ -875,9 +888,12 @@ def espera(e: Mapping[str, Any]) -> Json:
             texto = "En cuanto entres en partida, el panel se rellena solo."
         else:
             texto = "El panel se rellena en cuanto Riot dé los datos de la partida."
+    elif clave.get("no_existen"):
+        titulo = f"No encuentro {clave['no_existen'][0]}"
+        texto = "Corrige el nombre en Ajustes, en Tus cuentas. Va como Nombre#TAG, igual que en el cliente del LoL."
     else:
         titulo = e.get("fase_txt", "")
-        texto = "Abre el cliente del LoL. Mientras tanto puedes ver la partida de cualquier jugador con el buscador de arriba."
+        texto = "Abre el cliente del LoL: la app reconoce tu cuenta sola."
     return {
         "titulo": titulo,
         "texto": texto,
@@ -954,7 +970,7 @@ def overlay(e: Mapping[str, Any]) -> Json:
         return {"esperando": True}
     modo = e.get("modo")
     basico = not p.get("completo", True)
-    # Si no juegas jungla, tu rival de línea ocupa el sitio del jungla rival (su gank va en el plan).
+    # Si no juegas jungla, tu rival de línea ocupa el sitio del jungla rival (por dónde empieza el jungla va en el plan).
     rl = p.get("rival_linea")
     j = p.get("jungla")
     ns = notas(p.get("notas"))
@@ -1358,6 +1374,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
         "prevision": [
             {"tema": f["tema"], "dijo": f["dijo"], "paso": f["paso"], "acierto": bool(f["acierto"])}
             for f in r.get("prevision") or []
+            if f["tema"] != "Primer gank del jungla rival"  # quitada en la 3.0: puede seguir en revisiones guardadas
         ],
         "referencia": tabla_comparacion(ref, "Tú: esta partida.") if ref else None,
         "ref_titulo": f"Comparado con {ref['ref']}" if ref else "",
@@ -1531,6 +1548,11 @@ def ajustes(a: Mapping[str, Any]) -> Json:
     }
 
 
+def cuentas_mal(rids: Sequence[str]) -> str:
+    """El aviso de Ajustes con tus cuentas que Riot no conoce ('' si no hay ninguna)."""
+    return f"No encuentro {' ni '.join(rids)}. Escríbela igual que en el cliente del LoL, con su #TAG." if rids else ""
+
+
 def uso_grabaciones(u: Mapping[str, Any] | None) -> str:
     """'Ahora ocupan 11,2 GB: 5 partidas con el vídeo entero y 77 solo con los clips.' ('' sin datos)."""
     if not u or not u.get("partidas"):
@@ -1650,6 +1672,8 @@ def comun(e: Mapping[str, Any]) -> Json:
             "ver": usadas >= 50,
         },
         "clave": None if clave.get("ok") else clave.get("error") or "",
+        "clave_pendiente": bool(clave.get("pendiente")),
+        "cuentas_mal": cuentas_mal(clave.get("no_existen") or []),
         "ultima_revision": e.get("ultima_revision"),
         "version": v.get("nueva") if v.get("lista") else None,
         "novedades": novedades(e.get("novedades")),

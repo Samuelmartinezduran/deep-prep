@@ -139,6 +139,17 @@ class Visibilidad(unittest.TestCase):
             ahora[0] += overlay.MODO_EN_CARGA_S + 0.001
         self.assertEqual(app.miradas, 1)
 
+    def test_sin_partida_el_bucle_descansa(self):
+        app, _, ctl, _ = montar()
+        app.modo = "previa"
+        self.assertEqual(ctl.pausa(), overlay.PAUSA_SIN_PARTIDA_S)
+        for modo in ("carga", "juego"):  # el atajo y el fin de la carga, al momento
+            app.modo = modo
+            self.assertEqual(ctl.pausa(), overlay.PAUSA_S)
+        ctl.paso()
+        app.modo, ctl.visible = "previa", True  # falta esconderlo
+        self.assertEqual(ctl.pausa(), overlay.PAUSA_S)
+
     def test_en_partida_se_vuelve_a_mirar_si_va_en_ventana_sin_bordes(self):
         """El modo lo cambia casi siempre el vigía, entre dos pasos del overlay: aun así se lee game.cfg al entrar, y otra
         vez de cuando en cuando (se puede cambiar jugando)."""

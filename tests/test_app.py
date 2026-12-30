@@ -14,12 +14,12 @@ from unittest import mock
 
 from deepprep import config, partidas, servidor
 from deepprep import recolector as rec
-from deepprep.app import App
+from deepprep.app import FRENO_RECOLECTOR_S, App
 from deepprep.base_duelos import BaseDuelos
 from deepprep.cache import Cache
 from deepprep.riot import ClaveInvalida, ErrorRiot, Limitador
 from deepprep.sesion import REINTENTOS_S
-from deepprep.vigia import FALLOS_CERRADO, SIN_CONFIRMAR_S, SIN_CUENTA_S, SONDEO_CONFIRMAR_S
+from deepprep.vigia import FALLOS_CERRADO, RELOJ_JUGANDO_S, SIN_CONFIRMAR_S, SIN_CUENTA_S, SONDEO_CONFIRMAR_S
 from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
@@ -581,6 +581,23 @@ class Modo(unittest.TestCase):
         app.actualizar_modo()
         self.assertEqual((app.modo, app.reloj), ("juego", 0.25))
 
+    def test_ya_jugando_el_reloj_se_lee_de_vez_en_cuando(self):
+        """Lo lee el propio juego, que atiende cada conexión: en la carga hace falta a menudo; jugando, no."""
+        app, _, lol = montar()
+        lol.fase, lol.segundos = "InProgress", 30.0
+        with mock.patch("deepprep.vigia.time.time") as hora, mock.patch.object(lol, "reloj", side_effect=lol.reloj) as leer:
+            hora.return_value = 1000.0
+            app.vigia.mirar_cliente()
+            self.assertEqual((app.modo, app.reloj, app.reloj_leido), ("juego", 30.0, 1000.0))
+            leidas, lol.segundos = leer.call_count, 39.0
+            hora.return_value += RELOJ_JUGANDO_S - 1
+            app.vigia.mirar_cliente()
+            app.actualizar_modo()
+            self.assertEqual((leer.call_count, app.reloj), (leidas, 30.0))
+            hora.return_value += 1
+            app.actualizar_modo()
+            self.assertEqual((leer.call_count, app.reloj), (leidas + 1, 39.0))
+
     def test_si_el_reloj_se_pone_a_cero_tambien_ha_empezado(self):
         app, _, lol = montar()
         lol.fase, lol.segundos = "InProgress", 0.9
@@ -875,7 +892,7 @@ class RevisionYAjustes(unittest.TestCase):
         with gzip.open(DATOS / "linea.json.gz", "rt", encoding="utf-8") as f:
             riot.crudo_linea = json.load(f)
         diana = next(p for p in riot.crudo["info"]["participants"] if p["championId"] == 131)
-        rev = app.revisor.revisar(123, diana["puuid"], {"gank": None, "lineas": []}, None, intentos=1, pausa=0)
+        rev = app.revisor.revisar(123, diana["puuid"], {"lineas": []}, None, intentos=1, pausa=0)
         self.assertEqual(riot.pedida, "EUW1_123")
         self.assertTrue(app.duelos.vista(riot.crudo["metadata"]["matchId"]))  # la partida también entra en tus duelos
         # pero solo tu registro, con la fecha de la partida: los otros nueve no son de Master+
@@ -922,7 +939,7 @@ class RevisionYAjustes(unittest.TestCase):
         diana = next(p for p in riot.crudo["info"]["participants"] if p["championId"] == 131)
 
         def revisar(tabla):
-            panel = {"gank": None, "lineas": [], "lados": tabla}
+            panel = {"lineas": [], "lados": tabla}
             return app.revisor.revisar(123, diana["puuid"], panel, None, intentos=1, pausa=0)
 
         self.assertEqual(revisar(tabla)["lados"]["al_tres"], "bot")
@@ -1113,8 +1130,8 @@ class ModosDeJuego(unittest.TestCase):
         p = app.estado()["panel"]
         json.dumps(p)
         self.assertEqual((p["cola"], p["modo"], p["completo"], p["rol"]["elegible"]), ("ARAM", "aram", False, False))
-        vacio = (p["jungla"], p["rival_linea"], p["duelo"], p["historial"], p["gank"], p["lineas"], p["plan"])
-        self.assertEqual(vacio, (None, None, None, None, None, [], []))
+        vacio = (p["jungla"], p["rival_linea"], p["duelo"], p["historial"], p["lineas"], p["plan"])
+        self.assertEqual(vacio, (None, None, None, None, [], []))
         filas = p["equipos"]["aliado"] + p["equipos"]["rival"]
         self.assertEqual({f["rol"] for f in filas}, {""})  # en ARAM no hay posiciones
         self.assertFalse(any(f["cargando"] for f in filas))
@@ -1308,7 +1325,8 @@ class Arranque(unittest.TestCase):
         app.mis_cuentas.comprobada, app.mis_cuentas.ultima_prueba = False, 0.0
         with mock.patch("deepprep.app.time.sleep", side_effect=SystemExit), self.assertRaises(SystemExit):
             app._bucle(app.vigia.preguntar_a_riot, 1)
-        self.assertEqual(app.estado()["clave"], {"ok": False, "error": "caducada"})
+        clave = app.estado()["clave"]
+        self.assertEqual((clave["ok"], clave["error"]), (False, "caducada"))
         self.assertIsNone(app.recolector)  # otro recolector en marcha (el suelto): este no
 
     def test_el_recolector_espera_al_cliente_si_no_hay_cuentas(self):
@@ -1366,6 +1384,38 @@ class Arranque(unittest.TestCase):
         app.vigia.paso()
         app.partidas.sync = {"hechas": 1, "total": 5}  # aún bajando tu historial
         self.assertFalse(app._cuota_libre())
+
+    def test_mientras_juegas_el_recolector_espera(self):
+        app, _, lol = montar()
+        fuera = mock.Mock(region="asia.api.riotgames.com", plataforma="kr.api.riotgames.com", limitador=Limitador())
+        app.recolector = mock.Mock(clientes=[fuera])
+        lol.fase = "Lobby"
+        app._vigilar()
+        self.assertEqual(fuera.limitador._espera(fuera.region, False), 0)
+        lol.fase = "InProgress"
+        app._vigilar()
+        for host in (fuera.region, fuera.plataforma):
+            self.assertGreater(fuera.limitador._espera(host, False), 5)
+        lol.fase = "EndOfGame"
+        app._vigilar()
+        self.assertLessEqual(fuera.limitador._espera(fuera.region, False), FRENO_RECOLECTOR_S)  # no se alarga más
+
+    def test_las_partidas_de_duelos_se_cuentan_de_fondo_y_sin_jugar(self):
+        """Contarlas es leer la tabla entera (170 MB con la base de verdad): ni al leer el estado ni en partida."""
+        app, _, lol = montar()
+        app.recolector = mock.Mock(clientes=[])
+        with mock.patch.object(app.duelos, "resumen", return_value={"partidas": 2, "miradas": 5}) as contar:
+            self.assertEqual(app.estado()["recolector"], {"activo": True, "pool": []})
+            lol.fase = "InProgress"
+            app.vigia.mirar_cliente()
+            app._fondo()
+            contar.assert_not_called()
+            lol.fase = "Lobby"
+            app.vigia.mirar_cliente()
+            app._fondo()
+            app._fondo()
+            contar.assert_called_once_with()
+            self.assertEqual(app.estado()["recolector"]["miradas"], 5)
 
     def test_lo_que_cambia_al_guardar_los_ajustes(self):
         app, _, lol = montar()
@@ -1614,6 +1664,53 @@ class Clave(unittest.TestCase):
             self.assertTrue(app.estado()["clave"]["ok"])
         finally:
             config.guardar_clave = guardar
+
+
+class PrimeraVez(unittest.TestCase):
+    """Lo que la app dice de la clave y de las cuentas a quien acaba de instalarla."""
+
+    def setUp(self):
+        guardar = mock.patch.object(config, "guardar_clave")
+        guardar.start()
+        self.addCleanup(guardar.stop)
+        self.app, self.riot, _ = montar()
+
+    def probar(self, ahora):
+        self.app.mis_cuentas.ultima_prueba = 0
+        return self.app.mis_cuentas.poner_al_dia(ahora)
+
+    def test_una_clave_recien_pegada_no_se_da_por_mala_en_seguida(self):
+        self.riot.clave_mala = True
+        self.app.poner_clave("RGAPI-nueva")
+        with self.assertRaisesRegex(ClaveInvalida, "Clave guardada"):
+            self.probar(time.time())
+        with self.assertRaisesRegex(ClaveInvalida, "caducada"):
+            self.probar(time.time() + 600)
+
+    def test_sin_red_lo_dice_y_se_arregla_solo(self):
+        with (
+            registro_de("deepprep.cuentas"),
+            mock.patch.object(self.riot, "cuenta_por_riot_id", side_effect=ErrorRiot("Sin conexión")),
+        ):
+            self.assertEqual(self.app.poner_clave("RGAPI-nueva"), {"ok": True, "pendiente": True})
+            with self.assertRaises(ErrorRiot):
+                self.probar(time.time())
+            clave = self.app.estado()["clave"]
+            self.assertTrue(clave["sin_conexion"] and clave["pendiente"])
+            self.assertIn("no hay conexión", clave["error"])
+        self.assertTrue(self.probar(time.time()))
+        clave = self.app.estado()["clave"]
+        self.assertEqual((clave["ok"], clave["sin_conexion"], clave["pendiente"]), (True, False, False))
+
+    def test_una_cuenta_mal_escrita_se_dice_y_otra_que_ya_se_conocia_no(self):
+        with mock.patch.object(self.riot, "cuenta_por_riot_id", return_value=None):
+            self.app.comprobar_clave()
+            self.assertEqual(self.app.estado()["clave"]["no_existen"], [])  # le ha cambiado el nombre: ya se conocía
+            self.app.cfg["cuentas"] = ["Invocadr#EUW", "Otr#EUW", "Yo#EUW"]
+            self.app.comprobar_clave()
+            self.assertEqual(self.app.estado()["clave"]["no_existen"], ["Invocadr#EUW", "Otr#EUW"])
+        self.app.comprobar_clave()
+        self.assertEqual(self.app.estado()["clave"]["no_existen"], [])
 
 
 class CanalDeControl(unittest.TestCase):

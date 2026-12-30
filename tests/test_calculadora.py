@@ -60,8 +60,32 @@ class Tabla(unittest.TestCase):
         pocas = {"poco": True, "partidas": 1, "minimo": 50}
         self.assertEqual(calculadora.sin_colores(pocas), pocas)
 
+    def test_dice_cuantas_son_de_tu_region(self) -> None:
+        c = con_partidas(self)
+        self.assertIsNone(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"])  # sin saber dónde juegas
+        c.duelos.guardar("EUW1_1", [], ruta=ruta(pos=[CRUZA_DE_ARRIBA, CRUZA_DE_ABAJO]))
+        c.hecho = 0.0
+        c.poner_al_dia()
+        donde = "euw1"
+        c.plataforma = lambda: donde
+        self.assertEqual(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 1)
+        donde = "na1"
+        self.assertEqual(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 0)
+
 
 class Modelo(unittest.TestCase):
+    def test_uno_de_antes_de_contar_las_regiones_se_lee(self) -> None:
+        c = con_partidas(self)
+        antes = c.tabla(AZUL, ROJO, NOMBRES)
+        guardado = c.duelos.kv_get(calculadora.CLAVE)
+        guardado["version"] = 2
+        del guardado["modelo"]["cruce_de"], guardado["modelo"]["partidas_de"]
+        c.duelos.kv_set(calculadora.CLAVE, guardado)
+        vieja = Calculadora(c.duelos, plataforma=lambda: "kr")
+        self.assertEqual(vieja.tabla(AZUL, ROJO, NOMBRES), antes)
+        self.assertTrue(vieja.poner_al_dia())
+        self.assertEqual(vieja.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 60)
+
     def test_se_guarda_y_al_arrancar_es_el_mismo(self) -> None:
         c = con_partidas(self)
         otra = Calculadora(c.duelos)

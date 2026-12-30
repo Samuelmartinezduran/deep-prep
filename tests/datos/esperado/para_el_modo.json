@@ -844,11 +844,6 @@
     "aliado": []
    }
   ],
-  "gank": {
-   "linea": "top",
-   "veces": 4,
-   "n": 7
-  },
   "historial": {
    "n": 138,
    "campeon": {
@@ -958,7 +953,7 @@
    }
   ],
   "plan": [
-   "Su primer gank va a top en 4 de 7."
+   "Más errores esperados en top: Swain va fuera de rol."
   ],
   "bans": [
    {
@@ -1860,11 +1855,6 @@
     "aliado": []
    }
   ],
-  "gank": {
-   "linea": "top",
-   "veces": 4,
-   "n": 7
-  },
   "historial": {
    "n": 138,
    "campeon": {

@@ -6,7 +6,7 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab)](https://www.python.org/downloads/)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-informational)](LICENSE)
 
-**520 pruebas de Python · 88,3 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
+**662 pruebas de Python · 89,6 % de cobertura · mypy estricto · ruff sin avisos · CI en Windows**
 
 > **In English.** Deep Prep is a Windows desktop companion for League of Legends, built for high-elo players in any role, with extra depth for junglers. Before the game it shows matchup data measured on Master+ games, a table comparing both sides of the map for junglers (figures only, never a recommendation) and a panel of all ten players, including your lane opponent's habits and where the enemy jungler usually is at minutes 2–6; in game, a separate always-on-top window shows only pre-game data, as Riot's third-party policy requires; after the game it reviews each death and what it cost, cuts a clip of each one from the recording, and tracks which habits hold up across your season.
 > Python 3.14 with a native Qt Quick interface (PySide6), SQLite and FFmpeg; code and UI are in Spanish, MIT licensed. Try it without the game or a Riot key: `py -m deepprep --demo`.
@@ -14,6 +14,17 @@ App de escritorio para Windows que prepara cada partida de League of Legends con
 ![Modo demo: inicio, selección de campeón, pantalla de carga con la tabla de los dos lados y el mapa del jungla rival, overlay en partida, tus campeones, tu progreso y la revisión](docs/img/demo.gif)
 
 <sub>El modo demo en 26 segundos: el inicio, la selección de campeón, la pantalla de carga (los dos lados del mapa y dónde suele estar el jungla rival, minuto a minuto), la ventana de encima del juego, tus campeones, tu progreso y la revisión.</sub>
+
+## Instalarla para jugar
+
+Hace falta Windows y una clave de Riot, que es gratis y personal.
+
+1. Descarga `DeepPrep-x.y.z.zip` de [Releases](https://github.com/Samuelmartinezduran/deep-prep/releases/latest), descomprímelo y abre `DeepPrep.exe`.
+2. Windows dirá que protegió tu PC, porque la app no lleva una firma de pago. Pulsa **Más información** y luego **Ejecutar de todas formas**.
+3. La app te pide la clave: pulsa el enlace, entra con tu cuenta del LoL, copia la clave y pégala.
+4. Abre el cliente del LoL. La app reconoce tu cuenta sola y el panel sale en tu siguiente partida.
+
+La guía paso a paso, con qué hacer si algo falla, está en [empaquetado/LEEME.md](empaquetado/LEEME.md). Para verla antes sin clave ni LoL, está el [modo demo](#pruébalo-en-un-minuto).
 
 ## Qué hace
 
@@ -23,7 +34,7 @@ Acompaña cada partida en tres momentos. Lee el cliente del LoL para saber en qu
 
 - **Inicio.** Sin partida, la app abre con lo tuyo: tu última partida, tu objetivo, las recientes y tus campeones. Cada cosa lleva a su pestaña.
 - **Campeones.** Tu pool con todos los rivales de cada campeón, para estudiar sin esperar a la selección: cuánto se le gana en Master+, el oro de más al 10, cómo te va a ti y cuántas veces te ha tocado. Al pulsar un rival sale el duelo entero. En color, solo las diferencias claras para las partidas que hay.
-- **Selección de campeón.** Tu duelo contra el rival de tu posición, medido en partidas de Master o más de los últimos 45 días: peleas por nivel, cuánto se gana con ventaja de oro al minuto 10, si escala y la build más jugada. Al lado, tu pool contra su campeón y tu historial contra lo que van eligiendo. En esta fase no se pide nada a Riot: todo sale de bases locales.
+- **Selección de campeón.** Tu duelo contra el rival de tu posición, medido en partidas de Master+ (con alguien de las listas de Maestro, Gran Maestro o Challenger) de los últimos 45 días: peleas por nivel, cuánto se gana con ventaja de oro al minuto 10, si escala y la build más jugada. Al lado, tu pool contra su campeón y tu historial contra lo que van eligiendo. En esta fase no se pide nada a Riot: todo sale de bases locales.
 - **«¿Top o bot?», si juegas jungla.** Los dos lados del mapa, uno junto al otro, a partir de los diez campeones: qué línea suele ir por delante al 10, dónde suele estar el rival al 3:00 según por dónde empiece y quién llega antes a nivel 4. Da las cifras de los dos lados y nunca dice cuál elegir; en gris, las que no son una diferencia clara. Se calcula antes de empezar y no cambia durante la partida. Cuánto acierta cada fila, y lo que no se ha podido demostrar, está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 - **Pantalla de carga.** Los diez jugadores con rango, maestría, forma reciente, grupos premade y quién va fuera de rol; al pulsar un nombre se copia su Riot ID, para buscarlo en op.gg. Si juegas en una línea, tu rival de línea tiene su perfil: cómo llega al minuto 10, si gana cuando se adelanta, cuánto muere pronto y cuánto se mueve a otras líneas. El jungla rival tiene el suyo (por dónde empieza, dónde da el primer gank, cuánto invade) y un mapa de dónde estaba en sus partidas a cada minuto del 2:00 al 6:00, girado al lado del mapa que le toca hoy.
 - **ARAM, Arena y el resto.** Sin posiciones no hay perfiles de línea ni de jungla: de cada jugador salen su rango y su maestría con el campeón que lleva. En Ajustes se elige en qué modos sale el panel; de fábrica, en todos menos Arena y los modos temporales.
@@ -89,13 +100,13 @@ El recorte se hace en un solo sitio del backend (`app.para_el_modo`), antes de e
 
 ## Cómo está hecha
 
-- **Una sola dependencia de ejecución:** PySide6-Essentials 6.12 (Qt Quick). Lo demás es biblioteca estándar (`http.server`, `sqlite3`, `urllib`, `ctypes`): 48 archivos de Python con unas 13 800 líneas y 66 de QML con unas 9 900.
-- **Interfaz nativa, sin navegador.** Dos ventanas de QML, la principal y el overlay, que dibuja la gráfica: unos 125 MB de memoria frente a los 283 del panel web en WebView2 (Python y seis procesos de Edge). Lo que se escribe en pantalla se prepara en Python (`nativa/vistas.py`, probado sin Qt) y el QML solo lo coloca; el estado llega por un puente (`nativa/puente.py`) que lo lee cada segundo y solo avisa si ha cambiado. La barra de arriba es la de la app, pero Windows sigue haciendo lo suyo (encajarla arrastrando, Win+flechas, el menú de distribuciones de Windows 11) porque `nativa/marco.py` le contesta `WM_NCHITTEST`.
+- **Una sola dependencia de ejecución:** PySide6-Essentials 6.12 (Qt Quick). Lo demás es biblioteca estándar (`http.server`, `sqlite3`, `urllib`, `ctypes`): 48 archivos de Python con unas 15 000 líneas y 70 de QML con unas 10 700.
+- **Interfaz nativa, sin navegador.** Dos ventanas de QML, la principal y el overlay, que dibuja la gráfica: unos 125 MB de memoria frente a los 283 del panel web en WebView2 (Python y seis procesos de Edge). Lo que se escribe en pantalla se prepara en Python (`nativa/vistas.py`, probado sin Qt) y el QML solo lo coloca; el estado llega por un puente (`nativa/puente.py`) que lo lee cada segundo y solo avisa a la vista que ha cambiado. La barra de arriba es la de la app, pero Windows sigue haciendo lo suyo (encajarla arrastrando, Win+flechas, el menú de distribuciones de Windows 11) porque `nativa/marco.py` le contesta `WM_NCHITTEST`.
 - **Un canal de control local.** Un `ThreadingHTTPServer` en `127.0.0.1` con tres rutas: una segunda copia pide a la primera que enseñe su ventana, el instalador le pide que se cierre y el estado se puede leer para diagnosticar. Cada petición comprueba `Host` (contra el DNS rebinding) y, si trae `Origin`, que sea el de la propia app (contra el CSRF); un POST de más de 16 KB se rechaza sin leerlo.
-- **Overlay sin tocar el juego.** Una ventana de Qt sin foco, transparente al ratón y siempre encima, y el atajo leído cada 30 ms sin ganchos de teclado.
+- **Overlay sin tocar el juego.** Una ventana de Qt sin foco, transparente al ratón y siempre encima, y el atajo leído cada 30 ms en partida, sin ganchos de teclado.
 - **Cuota de Riot repartida por prioridad.** Una partida con la caché vacía cuesta unas 270 peticiones y la clave personal da 100 cada 2 minutos. Un limitador de ventana deslizante por host, que se sincroniza con la cuenta que devuelve Riot (`X-App-Rate-Limit-Count`), y una cola de 6 hilos con prioridades hacen que lo más útil llegue en la primera ventana de cuota.
 - **SQLite con JSON comprimido.** Una partida terminada no cambia: se guarda reducida a lo que se usa (de los ~850 KB de una línea de tiempo quedan posiciones y oro por minuto hasta el 15, kills y objetivos) y comprimida con zlib; las tuyas, para siempre, y las de los demás jugadores, 90 días. Solo van en columnas los campos por los que se busca.
-- **Base de duelos propia.** Un recolector recorre las ligas Challenger, Gran Maestro y Master de cuatro regiones con tu clave y guarda los duelos de tu pool de los últimos 45 días; lo más viejo se borra solo. No hay servidor del autor por medio.
+- **Base de duelos propia.** Un recolector recorre las ligas Challenger, Gran Maestro y Master de cuatro regiones con tu clave y guarda los duelos de tu pool de los últimos 45 días; lo más viejo se borra solo. Solo mira partidas de quien está en esas listas; Riot no dice el rango de los demás. No hay servidor del autor por medio.
 - **Grabación en un proceso aparte.** ffmpeg captura la pantalla con DXGI (`ddagrab`), con NVENC, AMF, QSV o `libx264`, en trozos MKV de 5 minutos que se pueden leer aunque se corte la grabación. Los clips se recortan después, a prioridad mínima.
 - **Reproductor sin juntar archivos.** Qt Multimedia, con Media Foundation de Windows, encadena los trozos como un solo vídeo y salta los huecos entre series; nada se copia ni se recodifica.
 - **Actualizador propio.** PyInstaller y GitHub Releases. Cada versión va firmada (Ed25519) con una clave que no está en GitHub y la app no instala nada sin esa firma; se instala cambiando una carpeta por otra, y si falla vuelve la que había. Las copias de Porofesor 1.0.x se pasan solas a Deep Prep con una versión puente que muda datos, carpeta y accesos directos.
@@ -104,14 +115,14 @@ Las decisiones, con la alternativa que se descartó y lo que cuesta cada una, es
 
 ## Calidad
 
-Medido el 29 de diciembre de 2026, con el código de la 3.0.0 (el repaso a fondo de diciembre está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
+Medido el 30 de diciembre de 2026, con el código de la 3.0.0 (el repaso a fondo de diciembre está en [docs/REPASO-2026-12.md](docs/REPASO-2026-12.md)):
 
 | Qué | Cifra | Cómo se mide |
 |---|---|---|
-| Pruebas de Python | 520 en 29 archivos, 41 s | `py -X utf8 -m unittest discover -s tests -t .` |
+| Pruebas de Python | 662 en 29 archivos | `py -X utf8 -m unittest discover -s tests -t .` |
 | De ellas, de caracterización | 12, contra 12 JSON esperados | `tests/test_caracterizacion.py` |
-| De ellas, de la interfaz | 80; las de Qt, sin pantalla | `tests/test_nativa.py` |
-| Cobertura de Python | 88,3 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
+| De ellas, de la interfaz | 118; las de Qt, sin pantalla | `tests/test_nativa.py` |
+| Cobertura de Python | 89,6 % de líneas y ramas; mínimo exigido, 80 % | `coverage run -m unittest discover -s tests -t .` y `coverage report` |
 | Tipos | mypy estricto en todo `deepprep`, 0 errores en 78 archivos | `mypy` |
 | Lint y formato | ruff, 0 avisos | `ruff check .` y `ruff format --check .` |
 | CI | GitHub Actions: Windows con Python 3.14 (formato, lint, tipos, pruebas y cobertura) | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |

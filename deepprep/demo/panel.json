@@ -1028,11 +1028,6 @@
    ]
   }
  ],
- "gank": {
-  "linea": "top",
-  "veces": 4,
-  "n": 7
- },
  "historial": {
   "n": 138,
   "campeon": {
@@ -1143,8 +1138,7 @@
  ],
  "plan": [
   "Más errores esperados en top: Swain va fuera de rol.",
-  "Bot es donde sufre tu equipo.",
-  "Su primer gank va a top en 4 de 7."
+  "Bot es donde sufre tu equipo."
  ],
  "bans": [
   {
