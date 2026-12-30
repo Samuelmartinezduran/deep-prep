@@ -118,12 +118,11 @@ Rectangle {
                         font.weight: Font.Medium
                     }
                 }
-                MouseArea {
+                Pulsable {
                     id: zona
 
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: lateral.elegir(pestana.modelData.v)
+                    holgura: 0
+                    onPulsar: lateral.elegir(pestana.modelData.v)
                 }
                 Tip {
                     enabled: lateral.compacta
@@ -166,12 +165,11 @@ Rectangle {
                     font.pixelSize: 13
                 }
             }
-            MouseArea {
+            Pulsable {
                 id: zonaRev
 
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: lateral.verRevisionNueva()
+                holgura: 0
+                onPulsar: lateral.verRevisionNueva()
             }
         }
     }
@@ -327,7 +325,7 @@ Rectangle {
                                 color: chip.modelData.tono === "vivo" ? Tema.bien : chip.modelData.tono === "rec" ? Tema.rival : chip.modelData.tono === "parada" ? Tema.mal : chip.modelData.tono === "activo" ? Tema.texto2 : Tema.texto3
 
                                 SequentialAnimation on opacity {
-                                    running: chip.late
+                                    running: chip.late && lateral.Window.visibility !== Window.Hidden && lateral.Window.visibility !== Window.Minimized
                                     loops: Animation.Infinite
                                     NumberAnimation {
                                         to: 0.3

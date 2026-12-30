@@ -19,6 +19,26 @@ Item {
         desplazar(0);
     }
 
+    // Con el tabulador, lo que coge el foco se tiene que ver. Al volver a la ventana lo coge otra vez lo mismo: ahí no se mueve.
+    readonly property Item conFoco: Window.activeFocusItem
+    property Item ultimoFoco: null
+
+    onConFocoChanged: {
+        if (!conFoco || conFoco === ultimoFoco)
+            return;
+        ultimoFoco = conFoco;
+        let p = conFoco;
+        while (p && p !== cuerpo)
+            p = p.parent;
+        if (!p || !visible)
+            return;
+        const y = conFoco.mapToItem(hoja, 0, 0).y;
+        if (y < 16)
+            desplazar(desp + y - 16);
+        else if (y + conFoco.height > height - 16)
+            desplazar(desp + Math.min(y - 16, y + conFoco.height - height + 16));
+    }
+
     clip: true
     onMaxDespChanged: if (desp > maxDesp)
         desp = maxDesp
