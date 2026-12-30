@@ -1242,6 +1242,7 @@ class VentanasConQt(unittest.TestCase):
         self.assertEqual(self.avisos, [])
 
     def test_los_campeones_se_ordenan_y_se_buscan(self):
+        self.app.elegir_escena("inicio")
         principal = self.v.preparar()
         principal.setProperty("vista", "campeones")
         hoja = self.pieza(principal, "Campeones")
@@ -1262,6 +1263,285 @@ class VentanasConQt(unittest.TestCase):
         hoja.setProperty("busca", "vie")
         self.assertEqual([f["nombre"] for f in filas()], ["Viego"])
         self.esperar()
+        self.assertEqual(self.avisos, [])
+
+    @staticmethod
+    def a_la_vista(raiz) -> list:
+        """Todas las piezas que se ven dentro de esa."""
+        if not raiz.isVisible() or raiz.opacity() == 0:
+            return []
+        return [raiz, *(p for hija in raiz.childItems() for p in VentanasConQt.a_la_vista(hija))]
+
+    def textos(self, raiz) -> list[str]:
+        return [p.property("text") for p in self.a_la_vista(raiz) if isinstance(p.property("text"), str) and p.property("text")]
+
+    def ir_a(self, escena: str) -> None:
+        self.app.elegir_escena(escena)
+        assert self.v.puente is not None
+        self.v.puente.refrescar()
+        self.esperar_a(lambda: self.v.puente.property("modo") == self.app.modo)
+
+    def abrir_campeones(self):
+        """La pestaña Campeones con su ficha y el primer duelo ya leídos."""
+        self.app.elegir_escena("inicio")
+        principal = self.v.preparar()
+        principal.setProperty("vista", "campeones")
+        hoja = self.pieza(principal, "Campeones")
+        self.esperar_a(lambda: (self.valor(hoja, "duelo") or {}).get("duelo"))
+        return hoja
+
+    def test_al_empezar_la_partida_se_van_los_duelos_y_al_acabar_vuelven(self):
+        hoja = self.abrir_campeones()
+        self.assertIn("Contra quién", self.textos(hoja))
+        # Aunque la app los siguiera dando.
+        fuera = type(self.app)
+        with mock.patch.object(fuera, "modo", "previa"):
+            ficha, duelo = self.app.campeon(131, "JUNGLE"), self.app.duelo_de(131, "JUNGLE", 91)
+        with (
+            mock.patch.object(self.app, "campeon", lambda a, pos: ficha),
+            mock.patch.object(self.app, "duelo_de", lambda *a: duelo),
+        ):
+            for escena in ("carga", "juego"):
+                self.ir_a(escena)
+                self.esperar(300)
+                [aviso] = self.textos(hoja)
+                self.assertTrue(aviso.startswith("Durante la partida no se enseñan"), aviso)
+                self.assertIsNone(self.valor(hoja, "duelo"))
+        self.ir_a("inicio")
+        self.esperar_a(lambda: (self.valor(hoja, "duelo") or {}).get("duelo"))
+        self.assertIn("Contra quién", self.textos(hoja))
+        self.assertEqual(self.avisos, [])
+
+    def test_si_la_app_no_da_los_duelos_sale_el_aviso(self):
+        """La fase del cliente cambia antes que el modo: la app ya dice que no (oculto) y la interfaz aún cree que sí."""
+        real = self.app.campeon
+        with mock.patch.object(self.app, "campeon", lambda a, pos: dict(real(a, pos), rivales=[], oculto=True)):
+            self.app.elegir_escena("inicio")
+            principal = self.v.preparar()
+            principal.setProperty("vista", "campeones")
+            hoja = self.pieza(principal, "Campeones")
+            self.esperar_a(lambda: hoja.property("oculto"))
+            self.assertEqual(len(self.textos(hoja)), 1)
+        self.app.cfg["atajo_overlay"] = "Ctrl+F9"  # cualquier cambio del estado: se vuelve a pedir
+        self.esperar_a(lambda: (self.valor(hoja, "duelo") or {}).get("duelo"))
+        self.assertEqual(self.avisos, [])
+
+    def test_cambiar_de_campeon_con_un_duelo_a_medias(self):
+        from PySide6.QtCore import Q_ARG, QMetaObject
+
+        hoja = self.abrir_campeones()
+        soltar, campeon, duelo_de = threading.Event(), self.app.campeon, self.app.duelo_de
+        self.addCleanup(soltar.set)
+
+        def lento(a, pos, b):
+            soltar.wait(5)
+            return duelo_de(a, pos, b)
+
+        with (
+            mock.patch.object(self.app, "duelo_de", lento),
+            mock.patch.object(self.app, "campeon", lambda a, pos: dict(campeon(a, pos), rivales=[])),
+        ):
+            QMetaObject.invokeMethod(hoja, "verDuelo", Q_ARG("QVariant", self.valor(hoja, "filas")[2]["campeon"]))
+            self.assertTrue(hoja.property("cargandoDuelo"))
+            otro = self.valor(hoja, "pool")["pool"][1]
+            QMetaObject.invokeMethod(hoja, "elegir", Q_ARG("QVariant", otro))
+            self.esperar_a(lambda: (self.valor(hoja, "ficha") or {}).get("id") == otro["id"])
+            soltar.set()
+            self.esperar(300)
+        self.assertFalse(hoja.property("cargandoDuelo"))
+        self.assertIsNone(self.valor(hoja, "duelo"))
+        self.assertEqual(self.avisos, [])
+
+    def test_la_demo_tampoco_da_los_duelos_en_partida(self):
+        for escena, da in (("inicio", True), ("carga", False), ("juego", False)):
+            self.app.elegir_escena(escena)
+            self.assertEqual(self.app.duelo_de(131, "JUNGLE", 91) is not None, da, escena)
+            ficha = self.app.campeon(131, "JUNGLE")
+            self.assertEqual((ficha["oculto"], bool(ficha["rivales"])), (not da, da), escena)
+
+    def test_en_partida_sin_panel_no_salen_tus_resultados(self):
+        estado = self.app.estado
+        self.app.elegir_escena("inicio")
+        principal = self.v.preparar()
+        puente, vista = self.v.puente, self.pieza(principal, "VistaPartida")
+        assert puente is not None
+        self.esperar_a(lambda: vista.property("conInicio"))
+        for modo in ("carga", "juego"):
+            # Aún no hay sesión: Riot no ha dado la partida.
+            cambio = {"modo": modo, "fase": "InProgress", "fase_txt": "En partida", "panel": None}
+            with mock.patch.object(self.app, "estado", lambda contar=True, c=cambio: {**estado(contar), **c}):
+                self.esperar_a(lambda m=modo: puente.property("modo") == m)
+                self.assertFalse(vista.property("conInicio"))
+                self.assertNotIn("Tu última partida", self.textos(vista))
+        self.assertEqual(self.avisos, [])
+
+    def test_ya_jugando_nada_en_verde_ni_en_rojo(self):
+        """Ni en las revisiones, que son partidas ya acabadas: el resultado se lee, pero sin color."""
+        from PySide6.QtGui import QColor
+
+        juicio = {QColor(vistas.COLOR[c]).rgb() for c in ("bien", "mal")}
+
+        def pintadas(raiz):
+            return [p for p in self.a_la_vista(raiz) if isinstance(c := p.property("color"), QColor) and c.rgb() in juicio]
+
+        self.app.elegir_escena("inicio")
+        principal = self.v.preparar()
+        principal.setProperty("vista", "revisiones")
+        hoja = self.pieza(principal, "Revisiones")
+        self.esperar_a(lambda: self.valor(hoja, "revision"))
+        self.assertGreater(len(pintadas(hoja)), 10)
+        self.ir_a("juego")
+        self.assertEqual([p.property("text") for p in pintadas(hoja)], [])
+        self.assertIn("Derrota", self.textos(hoja))
+        principal.setProperty("vista", "partida")
+        self.esperar()
+        self.assertEqual([p.property("text") for p in pintadas(self.pieza(principal, "VistaPartida"))], [])
+        self.ir_a("inicio")
+        principal.setProperty("vista", "revisiones")
+        self.assertGreater(len(pintadas(hoja)), 10)
+        self.assertEqual(self.avisos, [])
+
+    def test_los_nombres_largos_del_duelo_no_pisan_la_cifra(self):
+        from PySide6.QtCore import QPointF
+
+        e = self.app.estado()
+        duelo = {**e["panel"]["duelo"], "a": "Aurelion Sol", "b": "Renata Glasc"}
+        e = {**e, "panel": {**e["panel"], "duelo": duelo, "lados": None}}  # sin lados, el overlay enseña el duelo
+        with mock.patch.object(self.app, "estado", lambda contar=True: e):
+            principal = self.v.preparar()
+            assert self.v.flotante is not None
+            for raiz in (principal, self.v.flotante):
+                self.esperar_a(lambda r=raiz: self.valor(self.pieza(r, "CajaDuelo"), "datos"))
+                caja = self.pieza(raiz, "CajaDuelo")
+                caja.setParentItem(raiz.contentItem())
+                raiz.show()  # escondida, las filas no se colocan
+                for ancho in (260, 320, 368, 900):
+                    caja.setWidth(ancho)
+                    self.esperar(30)
+                    piezas = [p for p in self.a_la_vista(caja) if isinstance(p.property("text"), str)]
+                    rival = next(p for p in piezas if p.property("text") == "Renata Glasc")
+                    cifra = next(p for p in piezas if p.property("text").endswith("%"))
+                    r, c = (p.mapRectToItem(caja, p.boundingRect()) for p in (rival, cifra))
+                    self.assertFalse(r.intersects(c), ancho)
+                    self.assertLessEqual(rival.mapToItem(caja, QPointF(rival.width(), 0)).x(), ancho)
+
+    def test_el_overlay_no_corta_nada(self):
+        """Lo de «Antes de empezar» que no cabe entero no sale, y fuera de la Grieta caben más de cinco por lado."""
+        import types
+
+        estado = self.app.estado
+        largo = "Una nota de las largas, con varias frases seguidas. " * 4
+        nota = {"campeon": "Jayce", "rival": False, "texto": largo}
+
+        def con(notas=None, por_lado=5):
+            e = estado()
+            p = e["panel"]
+            equipos = {lado: (filas * 4)[:por_lado] for lado, filas in p["equipos"].items()}
+            basico = {"completo": False, "lados": None, "duelo": None} if por_lado > 5 else {}
+            return {**e, "panel": {**p, **basico, "equipos": equipos, "notas": notas if notas is not None else p["notas"]}}
+
+        self.v.preparar()
+        ov, puente = self.v.flotante, self.v.puente
+        assert ov is not None and puente is not None
+        poner = types.SimpleNamespace(estado=lambda contar=True: con())
+        with mock.patch.object(self.app, "estado", lambda contar=True: poner.estado()):
+            for notas in ([], [nota], [nota, nota], [dict(nota, texto=largo * 5)]):
+                poner.estado = lambda n=notas: con(n)
+                puente.refrescar()
+                self.esperar(200)
+                caja = next(p for p in self.a_la_vista(ov.contentItem()) if p.property("titulo") == "Antes de empezar")
+                dentro = [p for p in self.a_la_vista(caja) if isinstance(p.property("text"), str) and p.property("text")]
+                self.assertGreater(len(dentro), 1, notas)
+                for p in dentro:
+                    fin = p.mapRectToItem(caja, p.boundingRect()).bottom() - (p.property("bottomPadding") or 0)
+                    self.assertLessEqual(fin, caja.height() - 12, p.property("text"))
+            for n in (5, 8, 9, 16):
+                poner.estado = lambda k=n: con(por_lado=k)
+                puente.refrescar()
+                self.esperar(200)
+                piezas = self.a_la_vista(ov.contentItem())
+                filas = [p for p in piezas if p.metaObject().className().startswith("FilaOv")]
+                self.assertEqual(len(filas), 2 * n)
+                equipo = next(p for p in piezas if p.metaObject().className().startswith("EquipoOv"))
+                self.assertLessEqual(max(p.mapToItem(equipo, 0, 0).y() + p.height() for p in filas[:n]), equipo.height())
+        self.assertEqual(self.avisos, [])
+
+    def test_en_una_pantalla_pequena_el_overlay_se_encoge(self):
+        self.v.preparar()
+        ov = self.v.flotante
+        assert ov is not None
+        ov.resize(944, 512)
+        self.esperar(50)
+        self.assertAlmostEqual(ov.property("escala"), 0.8)
+        fondo = ov.contentItem().childItems()[0]
+        self.assertEqual((fondo.width() * fondo.scale(), fondo.height() * fondo.scale()), (944, 512))
+
+    def test_una_revision_que_falla_no_se_guarda_como_revision(self):
+        from PySide6.QtCore import Q_ARG, QMetaObject
+
+        self.app.elegir_escena("inicio")
+        principal = self.v.preparar()
+        principal.setProperty("vista", "revisiones")
+        hoja = self.pieza(principal, "Revisiones")
+        self.esperar_a(lambda: self.valor(hoja, "revision"))
+        rid = self.app.revisiones()["lista"][1]["id"]
+        for falla in (mock.Mock(side_effect=OSError("disco")), mock.Mock(return_value=None)):
+            with registro_de("deepprep.nativa.puente"), mock.patch.object(self.app, "revision", falla):
+                QMetaObject.invokeMethod(hoja, "elegir", Q_ARG("QVariant", rid))
+                self.esperar_a(lambda: hoja.property("errorRevision"))
+            self.assertIsNone(self.valor(hoja, "revision"))
+            self.assertIn(hoja.property("errorRevision"), self.textos(hoja))
+            QMetaObject.invokeMethod(hoja, "elegir", Q_ARG("QVariant", rid))
+            self.esperar_a(lambda: self.valor(hoja, "revision"))
+            self.assertEqual(hoja.property("errorRevision"), "")
+        self.assertEqual(self.avisos, [])
+
+    def test_los_relojes_solo_andan_si_se_ven(self):
+        from PySide6.QtCore import QObject
+
+        def andando(ventana):
+            return [t for t in ventana.findChildren(QObject) if t.property("interval") == 1000 and t.property("running")]
+
+        self.app.elegir_escena("juego")
+        principal, ov, puente = self.v.preparar(), self.v.flotante, self.v.puente
+        assert puente is not None
+        self.esperar_a(lambda: puente.property("inicioPartida") > 0)
+        self.assertEqual((andando(principal), andando(ov)), ([], []))  # las dos ventanas, escondidas
+        principal.show()
+        self.esperar_a(lambda: len(andando(principal)) == 1)
+        principal.setProperty("vista", "ajustes")
+        self.esperar(100)
+        self.assertEqual((andando(principal), andando(ov)), ([], []))
+
+    def test_con_el_teclado_se_llega_a_los_campeones_y_a_sus_rivales(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        hoja = self.abrir_campeones()
+        ventana = self.v.principal
+        assert ventana is not None
+        ventana.resize(1500, 950)
+        ventana.show()
+        ventana.requestActivate()
+        self.esperar_a(ventana.isActive)
+        nombres = [f["nombre"] for f in self.valor(hoja, "filas")]
+        propios = {c["nombre"] for c in self.valor(hoja, "pool")["pool"]}
+        elegido = next(n for n in nombres[2:] if n not in propios)
+        vistos: list[str] = []
+        while "Ver los 23" not in vistos:
+            self.assertLess(len(vistos), 60)
+            QTest.keyClick(ventana, Qt.Key.Key_Tab)
+            self.esperar(10)
+            foco = ventana.activeFocusItem()
+            vistos.append((self.textos(foco.parentItem()) or [""])[0])
+            if vistos[-1] in nombres:  # y se ve: la hoja baja sola
+                y = foco.mapToItem(hoja, 0, 0).y()
+                self.assertTrue(0 <= y <= hoja.height() - foco.height(), vistos[-1])
+                if vistos[-1] == elegido:
+                    QTest.keyClick(ventana, Qt.Key.Key_Return)
+                    self.esperar_a(lambda: ((self.valor(hoja, "duelo") or {}).get("duelo") or {}).get("b") == elegido)
+        for esperado in ("Diana", "Peores", nombres[0], nombres[19]):
+            self.assertIn(esperado, vistos)
         self.assertEqual(self.avisos, [])
 
     def test_los_filtros_de_las_revisiones(self):
@@ -1397,8 +1677,9 @@ class VentanasConQt(unittest.TestCase):
         flotante = self.v.flotante
         assert flotante is not None
         w = VentanaQt(flotante, ANCHO_OVERLAY, ALTO_OVERLAY, 0.5)
-        w.mostrar()
-        self.esperar(100)
+        with mock.patch("deepprep.overlay.rect_del_juego", return_value=(0, 0, 1920, 1080)):
+            w.mostrar()
+            self.esperar(100)
         self.assertTrue(flotante.isVisible())
         self.assertAlmostEqual(flotante.opacity(), 0.5, places=2)
         self.assertEqual((flotante.width(), flotante.height()), (ANCHO_OVERLAY, ALTO_OVERLAY))
@@ -1407,6 +1688,29 @@ class VentanasConQt(unittest.TestCase):
         self.esperar(100)
         self.assertFalse(flotante.isVisible())
         self.assertAlmostEqual(flotante.opacity(), 60 / 255, places=2)
+
+    def test_el_overlay_y_la_ventana_caben_en_la_pantalla(self):
+        from deepprep.nativa.ventanas import ALTO_OVERLAY, ANCHO_OVERLAY, ajustar_a_la_pantalla, sitio_del_overlay
+
+        def sitio(x: float, y: float, w: float, h: float):
+            return sitio_del_overlay(x, y, w, h, ANCHO_OVERLAY, ALTO_OVERLAY)
+
+        self.assertEqual(sitio(0, 0, 1920, 1080), (370, 75, 1180, 640))  # como siempre
+        # 1366x768 al 125 %, 1080p al 175 % y una ventana de 1024x768 en otra parte.
+        for x, y, w, h in ((0, 0, 1092.8, 614.4), (0, 0, 1097.1, 617.1), (300, 200, 1024, 768)):
+            ox, oy, ancho, alto = sitio(x, y, w, h)
+            self.assertTrue(x <= ox and y <= oy and ox + ancho <= x + w and oy + alto <= y + h, (w, h))
+            self.assertAlmostEqual(ancho / alto, ANCHO_OVERLAY / ALTO_OVERLAY, delta=0.01)
+        principal = self.v.preparar()
+        for hay, minimo, queda in (
+            ((1920, 1032), (1100, 700), (1500, 950)),
+            ((1366, 728), (1100, 700), (1366, 728)),
+            ((1093, 566), (1093, 566), (1093, 566)),
+        ):
+            principal.resize(1500, 950)
+            ajustar_a_la_pantalla(principal, *hay)
+            self.assertEqual((principal.minimumWidth(), principal.minimumHeight()), minimo)
+            self.assertEqual((principal.width(), principal.height()), queda)
 
     def test_copiar_el_nombre_al_portapapeles(self):
         from PySide6.QtGui import QGuiApplication
