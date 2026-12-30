@@ -55,10 +55,10 @@ logger = logging.getLogger(__name__)
 
 DATOS_DEMO = Path(__file__).resolve().parent
 # Escenas de la partida de ejemplo. Revisiones y Ajustes son pestañas del panel: las abre la barra, sin pasar por aquí.
-ESCENAS = ("seleccion", "carga", "juego")
+ESCENAS = ("inicio", "seleccion", "carga", "juego")
 ESCENA_INICIAL = "carga"
-FASE = {"seleccion": "ChampSelect", "carga": "InProgress", "juego": "InProgress"}
-MODO = {"seleccion": "previa", "carga": "carga", "juego": "juego"}
+FASE = {"inicio": "Lobby", "seleccion": "ChampSelect", "carga": "InProgress", "juego": "InProgress"}
+MODO = {"inicio": "previa", "seleccion": "previa", "carga": "carga", "juego": "juego"}
 # Reloj del juego en la escena «En partida» (segundos); a partir de ahí lo hace avanzar el panel.
 RELOJ = 14 * 60 + 5.0
 CUENTA = "Driftmark#DEMO"
@@ -322,7 +322,7 @@ class AppDemo:
             equipos=dict(panel["equipos"], aliado=aliados),
             rival_linea=caja,
             avisos=datos["avisos"],
-            plan=plan_de_linea(self.rol, rival["campeon"], datos["al10"], panel.get("gank"), None),
+            plan=plan_de_linea(rival["campeon"], datos["al10"], None),
             duelo=None,
             lados=None,
         )
@@ -366,7 +366,7 @@ class AppDemo:
             "version": self.actualizador.estado,
             "novedades": self._novedades,
             # Ya jugando, lo mismo que quita la app de verdad (normas de Riot).
-            "panel": None if en_seleccion else para_el_modo(self.panel(), self.modo),
+            "panel": None if self.escena in ("inicio", "seleccion") else para_el_modo(self.panel(), self.modo),
             "demo": {"escena": self.escena} if self.barra else None,
         }
 
@@ -395,7 +395,11 @@ class AppDemo:
         return {"nombre": self.datos.nombre(c), "icono": self.datos.icono(c)}
 
     def campeon(self, a: int, pos: str) -> Json:
-        """Los rivales de ese campeón, inventados: siempre los mismos, porque el azar va con semilla."""
+        """Los rivales de ese campeón, inventados: siempre los mismos, porque el azar va con semilla. En partida no
+        salen, como en la app."""
+        if self.modo != "previa":
+            nada = {"n": 0, "v": 0, "contado": True, "master_n": 0, "master_v": 0, "rivales": []}
+            return {"campeon": a, "pos": pos, **self._campeon(a), **nada, "oculto": True}
         mio = next((f for f in self.campeones()["pool"] if f["campeon"] == a), {"n": 0, "v": 0})
         azar = random.Random(a)
         contados: dict[int, list[int]] = {}
@@ -408,15 +412,18 @@ class AppDemo:
                 continue
             n = azar.randint(300, 4000)
             contados[b] = [n, round(n * azar.gauss(0.5, 0.025)), round(n * azar.gauss(0, 220)), n]
-            tocan[b] = max(1, 14 - i)
-            yo_n = min(quedan, azar.randint(0, 6))
+            tocan[b] = max(1, 3 - i // 4)
+            yo_n = min(quedan, azar.randint(0, tocan[b]))
             if yo_n:
                 yo_v = max(0, min(ganadas, yo_n, azar.randint(0, yo_n)))
                 contra[b] = [yo_n, yo_v]
                 quedan, ganadas = quedan - yo_n, ganadas - yo_v
         talon = self._seleccion["duelo"]
         if a == self._por_nombre[talon["a"]]:  # el duelo de ejemplo tiene que decir lo mismo aquí
-            contados[self._por_nombre[talon["b"]]] = [talon["n"], 101, -40 * talon["n"], talon["n"]]
+            b = self._por_nombre[talon["b"]]
+            contados[b] = [talon["n"], 101, -40 * talon["n"], talon["n"]]
+            suyo = self._seleccion["historial"]["vs_directo"]
+            contra[b], tocan[b] = [suyo["n_mio"], suyo["v_mio"]], suyo["n"]
         rivales = [dict(f, **self._campeon(f["campeon"])) for f in cp.filas(contados, contra, tocan)]
         return {
             "campeon": a,
@@ -428,10 +435,13 @@ class AppDemo:
             "master_n": sum(x[0] for x in contados.values()),
             "master_v": sum(x[1] for x in contados.values()),
             "rivales": rivales,
+            "oculto": False,
         }
 
     def duelo_de(self, a: int, pos: str, b: int) -> Json | None:
-        """El duelo de ejemplo con los nombres de los que elijas: enseña cómo se ve, no cómo es ese duelo."""
+        """El duelo de ejemplo con los nombres de los que elijas: enseña cómo se ve, no cómo es ese duelo. En partida, no."""
+        if self.modo != "previa":
+            return None
         ejemplo = self._seleccion["duelo"]
         fila = next((f for f in self.campeon(a, pos)["rivales"] if f["campeon"] == b), None)
         if not fila:

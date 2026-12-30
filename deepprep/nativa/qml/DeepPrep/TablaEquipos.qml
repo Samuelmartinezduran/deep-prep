@@ -17,11 +17,14 @@ Rectangle {
     readonly property real anchoForma: Math.max(112, libre * 0.7 / 3.85)
 
     implicitHeight: columna.implicitHeight
-    color: Tema.panel
-    border.color: Tema.linea
-    radius: Tema.radio
+    color: "transparent"
     clip: true
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Tema.linea2
+    }
     Column {
         id: columna
 

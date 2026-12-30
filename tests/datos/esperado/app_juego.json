@@ -11,7 +11,10 @@
  "cuenta": "Yo#EUW",
  "clave": {
   "ok": true,
-  "error": ""
+  "error": "",
+  "pendiente": false,
+  "sin_conexion": false,
+  "no_existen": []
  },
  "cuota": {
   "usadas": 0,
@@ -30,8 +33,6 @@
  "seleccion": null,
  "apagada": null,
  "recolector": {
-  "partidas": 875,
-  "miradas": 875,
   "activo": false,
   "pool": []
  },
@@ -106,7 +107,7 @@
      "etiquetas": [
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0k de maestría"
       }
      ],
@@ -170,7 +171,7 @@
       },
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0k de maestría"
       }
      ],
@@ -234,7 +235,7 @@
       },
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0k de maestría"
       }
      ],
@@ -292,7 +293,7 @@
      "etiquetas": [
       {
        "t": "Primera vez",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0 puntos de maestría"
       }
      ],
@@ -350,7 +351,7 @@
      "etiquetas": [
       {
        "t": "Primera vez",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0 puntos de maestría"
       }
      ],
@@ -410,7 +411,7 @@
      "etiquetas": [
       {
        "t": "Primera vez",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0 puntos de maestría"
       }
      ],
@@ -474,7 +475,7 @@
       },
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0k de maestría"
       }
      ],
@@ -538,7 +539,7 @@
       },
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0k de maestría"
       }
      ],
@@ -596,7 +597,7 @@
      "etiquetas": [
       {
        "t": "Primera vez",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0 puntos de maestría"
       }
      ],
@@ -654,7 +655,7 @@
      "etiquetas": [
       {
        "t": "Primera vez",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "0 puntos de maestría"
       }
      ],
@@ -871,7 +872,6 @@
     ]
    }
   ],
-  "gank": null,
   "historial": {
    "n": 2,
    "campeon": {

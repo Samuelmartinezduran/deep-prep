@@ -7,6 +7,7 @@ Item {
 
     property var datos
     property int tamIcono: 28
+    property bool unaLinea: false // sin los LP, donde no hay alto para dos
 
     implicitWidth: fila.implicitWidth
     implicitHeight: Math.max(tamIcono, fila.implicitHeight)
@@ -54,6 +55,7 @@ Item {
                 font.weight: Font.Medium
             }
             Rico {
+                visible: !rango.unaLinea
                 text: rango.datos ? rango.datos.linea2 || "" : ""
                 color: Tema.texto3
                 font.pixelSize: 12

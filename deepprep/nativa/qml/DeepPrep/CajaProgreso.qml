@@ -15,7 +15,8 @@ Caja {
     readonly property var meta: datos ? datos.objetivo : null
     readonly property int anchoCifra: 84
     readonly property int anchoBarras: 128
-    readonly property int anchoCambio: 148
+    readonly property bool hayCambio: !!actual && actual.grupos.some(g => g.filas.some(f => f.cambio !== ""))
+    readonly property int anchoCambio: hayCambio ? 148 : 0
     readonly property int anchoBoton: 176
 
     signal objetivo(string pos, string id)
@@ -51,7 +52,7 @@ Caja {
 
             Etiqueta {
                 text: caja.meta ? `${caja.meta.conseguido ? "Objetivo conseguido" : "Tu objetivo"} · ${caja.meta.pos}` : ""
-                color: caja.meta && caja.meta.conseguido ? Tema.bien : Tema.acento
+                color: caja.meta && caja.meta.conseguido ? Tema.favor : Tema.acento
             }
             Text {
                 width: parent.width
@@ -62,23 +63,13 @@ Caja {
                 font.weight: Font.Bold
                 wrapMode: Text.Wrap
             }
-            Row {
+            Piezas {
                 visible: !!caja.meta && caja.meta.partidas.length > 0
-                spacing: 4
-
-                Repeater {
-                    model: caja.meta ? caja.meta.partidas : []
-
-                    Rectangle {
-                        required property bool modelData
-
-                        width: 14
-                        height: 14
-                        radius: 2
-                        color: modelData ? Tema.bien : "transparent"
-                        border.color: modelData ? Tema.bien : Tema.linea3
-                    }
-                }
+                width: parent.width
+                height: 24
+                maximo: 40
+                hueco: 4
+                partidas: caja.meta ? caja.meta.partidas : []
             }
             Text {
                 width: parent.width
@@ -161,7 +152,7 @@ Caja {
                     text: "Evolución"
                 }
                 Etiqueta {
-                    visible: grupo.index === 0
+                    visible: grupo.index === 0 && caja.hayCambio
                     width: caja.anchoCambio
                     text: "Últimas 20"
                 }

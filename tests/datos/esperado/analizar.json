@@ -292,7 +292,7 @@
     "detalle": "8 victorias y 8 derrotas"
    },
    {
-    "texto": "Campeón 800 gana el 50% de las peleas con Campeón 105 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 800 gana el 50% de las peleas con Campeón 105 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 64 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -307,7 +307,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -366,7 +370,7 @@
     "detalle": "8 victorias y 8 derrotas"
    },
    {
-    "texto": "Campeón 105 gana el 50% de las peleas con Campeón 800 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 105 gana el 50% de las peleas con Campeón 800 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 64 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -381,7 +385,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -440,7 +448,7 @@
     "detalle": "8 victorias y 8 derrotas"
    },
    {
-    "texto": "Campeón 221 gana el 50% de las peleas con Campeón 202 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 221 gana el 50% de las peleas con Campeón 202 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 48 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -455,7 +463,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 24,
+   "despues_n": 48
   },
   "poco": false,
   "tu": {
@@ -514,7 +526,7 @@
     "detalle": "8 victorias y 8 derrotas"
    },
    {
-    "texto": "Campeón 202 gana el 50% de las peleas con Campeón 221 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 202 gana el 50% de las peleas con Campeón 221 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 48 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -529,7 +541,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 24,
+   "despues_n": 48
   },
   "poco": false,
   "tu": {
@@ -580,7 +596,7 @@
     "detalle": "24 y 48 peleas"
    },
    {
-    "texto": "Campeón 235 gana el 50% de las peleas con Campeón 101 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 235 gana el 50% de las peleas con Campeón 101 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 64 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -595,7 +611,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -640,7 +660,7 @@
     "detalle": "24 y 48 peleas"
    },
    {
-    "texto": "Campeón 101 gana el 50% de las peleas con Campeón 235 antes de su 6; desde el 6, el 50%.",
+    "texto": "Campeón 101 gana el 50% de las peleas con Campeón 235 antes de tener el 6; desde el 6, el 50%.",
     "detalle": "32 y 64 peleas de 2 a 4 jugadores antes del 15"
    }
   ],
@@ -655,7 +675,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {

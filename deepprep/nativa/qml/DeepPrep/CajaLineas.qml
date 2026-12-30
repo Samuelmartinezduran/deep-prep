@@ -2,15 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DeepPrep
 
-// Dónde va a haber errores (o, ya jugando, las líneas sin veredicto): por qué, del rival en blanco y de tu equipo en
-// gris, y a qué línea fue su primer gank.
+// Dónde va a haber errores (o, ya jugando, las líneas sin veredicto): por qué, diciendo de qué equipo es cada
+// cosa, y a qué línea fue su primer gank.
 Caja {
     id: lineas
 
     property var datos
 
     titulo: datos ? datos.titulo : ""
-    sub: "rival en blanco, tu equipo en gris"
 
     Text {
         visible: !!lineas.datos && lineas.datos.lineas.length === 0
@@ -45,8 +44,10 @@ Caja {
 
                 Etiqueta {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: linea.modelData.linea
+                    text: linea.modelData.linea.charAt(0).toUpperCase() + linea.modelData.linea.slice(1)
                     color: Tema.texto
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
                 }
                 Row {
                     visible: linea.modelData.veredicto !== ""
@@ -54,16 +55,9 @@ Caja {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
 
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: linea.modelData.tono === "bien" ? Tema.bien : linea.modelData.tono === "ojo" ? Tema.acento : linea.modelData.tono === "fallo" ? Tema.mal : Tema.texto3
-                    }
                     Text {
                         text: linea.modelData.veredicto
-                        color: Tema.texto
+                        color: linea.modelData.tono === "bien" ? Tema.favor : linea.modelData.tono === "ojo" || linea.modelData.tono === "fallo" ? Tema.contra : Tema.texto2
                         font.family: Tema.sans
                         font.pixelSize: 13
                     }
@@ -77,18 +71,20 @@ Caja {
 
                     required property var modelData
 
-                    leftPadding: 4
                     spacing: 8
 
                     Text {
-                        text: "•"
-                        color: motivo.modelData.aliado ? Tema.texto3 : Tema.texto2
-                        font.pixelSize: 13
+                        width: 56
+                        text: motivo.modelData.aliado ? "Tu equipo" : "Rival"
+                        color: motivo.modelData.aliado ? Tema.aliado : Tema.rival
+                        font.family: Tema.sans
+                        font.pixelSize: 12
+                        lineHeight: 1.1
                     }
                     Text {
-                        width: lineas.anchoDentro - 24
+                        width: lineas.anchoDentro - 64
                         text: motivo.modelData.t
-                        color: motivo.modelData.aliado ? Tema.texto3 : Tema.texto2
+                        color: Tema.texto2
                         font.family: Tema.sans
                         font.pixelSize: 13
                         wrapMode: Text.Wrap
@@ -102,23 +98,6 @@ Caja {
                 font.family: Tema.sans
                 font.pixelSize: 12
             }
-        }
-    }
-    Column {
-        visible: !!lineas.datos && lineas.datos.pie !== ""
-        width: lineas.anchoDentro
-        spacing: 12
-
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: Tema.linea
-        }
-        Rico {
-            width: parent.width
-            text: lineas.datos ? lineas.datos.pie : ""
-            color: Tema.texto3
-            font.pixelSize: 13
         }
     }
 }

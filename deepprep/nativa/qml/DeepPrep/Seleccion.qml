@@ -15,6 +15,7 @@ Column {
     Heroe {
         width: seleccion.width
         retrato: seleccion.datos ? seleccion.datos.hero.retrato : ""
+        arte: seleccion.datos ? seleccion.datos.hero.arte : ""
         cabecera: "Selección de campeón"
         titulo: seleccion.datos ? seleccion.datos.hero.titulo : ""
         sub: seleccion.datos ? seleccion.datos.hero.sub : ""
@@ -35,14 +36,14 @@ Column {
     }
     Grid {
         columns: seleccion.estrecha ? 1 : 2
-        columnSpacing: 24
+        columnSpacing: 40
         rowSpacing: 24
         width: seleccion.width
 
         Column {
             id: principal
 
-            width: seleccion.estrecha ? seleccion.width : seleccion.width - seleccion.anchoLateral - 24
+            width: seleccion.estrecha ? seleccion.width : seleccion.width - seleccion.anchoLateral - 40
             spacing: 24
 
             Caja {
@@ -129,6 +130,7 @@ Column {
                                 wrapMode: Text.NoWrap
                             }
                             BarraWr {
+                                margen: 0.1
                                 visible: !!filaPool.modelData.master.barra
                                 anchors.verticalCenter: parent.verticalCenter
                                 datos: filaPool.modelData.master.barra || null
@@ -200,7 +202,7 @@ Column {
             id: lateral
 
             width: seleccion.estrecha ? seleccion.width : seleccion.anchoLateral
-            spacing: 16
+            spacing: 24
 
             CajaDuelo {
                 width: lateral.width

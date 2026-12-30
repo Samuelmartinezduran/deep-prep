@@ -844,11 +844,6 @@
     "aliado": []
    }
   ],
-  "gank": {
-   "linea": "top",
-   "veces": 4,
-   "n": 7
-  },
   "historial": {
    "n": 138,
    "campeon": {
@@ -958,7 +953,7 @@
    }
   ],
   "plan": [
-   "Su primer gank va a top en 4 de 7."
+   "Más errores esperados en top: Swain va fuera de rol."
   ],
   "bans": [
    {
@@ -1093,7 +1088,7 @@
      "etiquetas": [
       {
        "t": "OTP",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "15 de sus últimas 18 con este campeón"
       }
      ],
@@ -1167,12 +1162,12 @@
      "etiquetas": [
       {
        "t": "Main",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "702k de maestría"
       },
       {
        "t": "Racha -4",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "derrotas seguidas"
       }
      ],
@@ -1242,12 +1237,12 @@
      "etiquetas": [
       {
        "t": "Poco rodado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "22k de maestría"
       },
       {
        "t": "Racha -3",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "derrotas seguidas"
       }
      ],
@@ -1317,7 +1312,7 @@
      "etiquetas": [
       {
        "t": "Oxidado",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "61 días sin jugarlo"
       }
      ],
@@ -1391,7 +1386,7 @@
      "etiquetas": [
       {
        "t": "OTP",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "17 de sus últimas 18 con este campeón"
       }
      ],
@@ -1467,12 +1462,12 @@
      "etiquetas": [
       {
        "t": "OTP",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "14 de sus últimas 18 con este campeón"
       },
       {
        "t": "Fuera de rol",
-       "tono": "flojo",
+       "tono": "neutro",
        "d": "suele jugar ADC"
       }
      ],
@@ -1546,12 +1541,12 @@
      "etiquetas": [
       {
        "t": "OTP",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "11 de sus últimas 16 con este campeón"
       },
       {
        "t": "Racha +9",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "victorias seguidas"
       }
      ],
@@ -1693,7 +1688,7 @@
      "etiquetas": [
       {
        "t": "OTP",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "11 de sus últimas 17 con este campeón"
       }
      ],
@@ -1767,7 +1762,7 @@
      "etiquetas": [
       {
        "t": "Racha +3",
-       "tono": "fuerte",
+       "tono": "neutro",
        "d": "victorias seguidas"
       }
      ],
@@ -1860,11 +1855,6 @@
     "aliado": []
    }
   ],
-  "gank": {
-   "linea": "top",
-   "veces": 4,
-   "n": 7
-  },
   "historial": {
    "n": 138,
    "campeon": {

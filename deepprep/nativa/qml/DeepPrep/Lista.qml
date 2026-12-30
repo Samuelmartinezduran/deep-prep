@@ -9,6 +9,7 @@ Column {
     property var elementos: [] // textos, o {texto, tono}
     property string marca: "punto" // "punto", "numero" o "nada"
     property int tamLetra: 14
+    property real tope: Infinity // con un alto fijo, hasta dónde cabe: lo que no entra entero no se pinta
 
     Repeater {
         model: lista.elementos
@@ -21,6 +22,7 @@ Column {
             readonly property string texto: typeof modelData === "string" ? modelData : modelData.texto
             readonly property string tono: typeof modelData === "string" ? "" : modelData.tono || ""
 
+            opacity: y + txt.y + txt.height <= lista.tope ? 1 : 0
             width: lista.width
             height: txt.implicitHeight + (elemento.index > 0 ? 20 : 10)
 
@@ -33,10 +35,10 @@ Column {
             Text {
                 visible: lista.marca === "numero"
                 y: txt.y + 1
-                text: String(elemento.index + 1).padStart(2, "0")
+                text: elemento.index + 1
                 color: Tema.acento
                 font.family: Tema.mono
-                font.pixelSize: 11
+                font.pixelSize: lista.tamLetra - 1
                 font.weight: Font.Medium
             }
             Rectangle {
@@ -45,7 +47,7 @@ Column {
                 width: 6
                 height: 6
                 radius: 3
-                color: elemento.tono === "ojo" ? Tema.acento : elemento.tono === "bien" ? Tema.bien : Tema.linea3
+                color: elemento.tono === "ojo" ? Tema.texto : elemento.tono === "bien" ? Tema.favor : Tema.linea3
             }
             Text {
                 id: txt

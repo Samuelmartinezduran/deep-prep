@@ -84,11 +84,17 @@ def leer(ruta=None):
         sys.exit(f"Windows no deja abrir la clave de firma ({ruta}): {e}. Recupérala de la copia")
 
 
-def comprobar_clave(ruta=None):
-    """La clave de este PC, si es de las que acepta la app; si no, se para aquí, antes de construir nada."""
+def comprobar_clave(ruta=None, instaladas=None):
+    """La clave de este PC, si es de las que acepta la app; si no, se para aquí, antes de construir nada.
+    instaladas: las claves que acepta la última versión publicada, que es quien va a comprobar la firma (None: ninguna)."""
     semilla = leer(ruta)
     if publica(semilla).hex() not in firma.CLAVES:
         sys.exit("La clave de firma de este PC no es ninguna de las de deepprep/firma.py: nadie aceptaría la versión")
+    if instaladas is not None and publica(semilla).hex() not in instaladas:
+        sys.exit(
+            "La última versión publicada no acepta la clave de firma de este PC: quien la tenga no podría actualizarse. "
+            "Publica antes una versión firmada con la clave de siempre que traiga las dos"
+        )
     return semilla
 
 

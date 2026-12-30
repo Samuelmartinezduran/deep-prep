@@ -24,7 +24,8 @@ Text {
     Timer {
         interval: 1000
         repeat: true
-        running: puente.inicioPartida > 0
+        triggeredOnStart: true // al volver a verse, la hora de ahora
+        running: puente.inicioPartida > 0 && reloj.visible && reloj.Window.visibility !== Window.Hidden && reloj.Window.visibility !== Window.Minimized
         onTriggered: reloj.ahora = Date.now()
     }
 }

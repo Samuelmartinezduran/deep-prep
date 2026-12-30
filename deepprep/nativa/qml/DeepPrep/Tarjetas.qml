@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DeepPrep
 
-// Tarjetas del jungla rival: rótulo (con un punto si es para tener en cuenta), dato y explicación. La del primer gank
+// Tarjetas del jungla rival: rótulo, dato (en negrita si es para tener en cuenta) y explicación. La del primer gank
 // lleva sus barras por línea.
 Grid {
     id: tarjetas
@@ -32,21 +32,8 @@ Grid {
                 height: 1
                 color: Tema.linea
             }
-            Row {
-                spacing: 6
-
-                Etiqueta {
-                    text: tarjeta.modelData.titulo
-                    font.pixelSize: tarjetas.compacto ? 10 : 11
-                }
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: tarjeta.modelData.tono === "ojo" || tarjeta.modelData.tono === "bien"
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: tarjeta.modelData.tono === "bien" ? Tema.bien : Tema.acento
-                }
+            Etiqueta {
+                text: tarjeta.modelData.titulo
             }
             Text {
                 width: parent.width
@@ -54,7 +41,7 @@ Grid {
                 color: Tema.texto
                 font.family: Tema.sans
                 font.pixelSize: tarjetas.compacto ? 13 : 14
-                font.weight: Font.Medium
+                font.weight: tarjeta.modelData.tono === "ojo" ? Font.Bold : Font.Medium
                 wrapMode: Text.Wrap
             }
             Column {
@@ -78,10 +65,10 @@ Grid {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: barraGank.modelData.l.toUpperCase()
+                            text: barraGank.modelData.l.charAt(0).toUpperCase() + barraGank.modelData.l.slice(1)
                             color: Tema.texto3
-                            font.family: Tema.mono
-                            font.pixelSize: 11
+                            font.family: Tema.sans
+                            font.pixelSize: 12
                             font.weight: Font.Medium
                         }
                         Rectangle {

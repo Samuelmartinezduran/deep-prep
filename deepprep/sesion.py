@@ -1,5 +1,6 @@
 """Una partida en vivo: pide los datos de los diez jugadores y monta el panel."""
 
+import logging
 import threading
 import time
 from collections import Counter
@@ -21,10 +22,13 @@ from .constantes import (
     SOLO_DUO,
     modo_de,
 )
+from .riot import ErrorRiot
 from .tipos import Aviso, Etiqueta, Json, LigaUI, Linea, Panel, Partida
 
 if TYPE_CHECKING:
     from .app import App
+
+logger = logging.getLogger(__name__)
 
 Filas = dict[str | int, Json]  # puuid (o id() si el perfil está oculto) -> datos de trabajo del jugador
 PorPosicion = dict[str, dict[str, Json]]  # 'aliado'|'rival' -> {posición: jugador}
@@ -43,7 +47,15 @@ NIVELES = {
     "CHALLENGER": "Aspirante",
 }
 SIN_DIVISION = ("MASTER", "GRANDMASTER", "CHALLENGER")
+# Lo que se espera para volver a pedir algo que falló por la red o por Riot. Pasadas todas, se deja por imposible.
+REINTENTOS_S = (5, 15, 30, 60, 120)
 ORDEN_POS = {p: i for i, p in enumerate(an.POSICIONES)}
+
+
+def _definitivo(e: ErrorRiot) -> bool:
+    """Si Riot ha dicho que la petición no vale (un 400, por ejemplo): repetirla da lo mismo. Un 429 sí se repite."""
+    codigo = getattr(e.__cause__, "code", 0)
+    return 400 <= codigo < 500 and codigo != 429
 
 
 class Sesion:
@@ -109,16 +121,30 @@ class Sesion:
     def _poner(self, prioridad: int, fn: Callable[..., None], *args: Any) -> None:
         with self._lock:
             self.total += 1
-        self.app.cola.poner(prioridad, self._ejecutar, fn, args)
+        self.app.cola.poner(prioridad, self._ejecutar, prioridad, fn, args, 0)
 
-    def _ejecutar(self, fn: Callable[..., None], args: tuple[Any, ...]) -> None:
+    def _ejecutar(self, prioridad: int, fn: Callable[..., None], args: tuple[Any, ...], fallos: int) -> None:
+        """Hace la tarea. Si falla la red o Riot (no si la petición no vale), la vuelve a poner en la cola dentro de un
+        rato (sin ocupar un hilo), y mientras tanto cuenta como pendiente."""
+        espera: float | None = None
         try:
             if not self.cancelada:
                 fn(*args)
+        except ErrorRiot as e:
+            if self.cancelada or self.terminada or fallos >= len(REINTENTOS_S) or _definitivo(e):
+                raise
+            espera = REINTENTOS_S[fallos]
+            logger.info("%s; se vuelve a pedir en %d s", e, espera)
         finally:
-            with self._lock:
-                self.hechas += 1
-                self._sucio = True
+            if espera is None:
+                with self._lock:
+                    self.hechas += 1
+                    self._sucio = True
+        if espera is not None:
+            tarea = (prioridad, self._ejecutar, prioridad, fn, args, fallos + 1)
+            reloj = threading.Timer(espera, self.app.cola.poner, tarea)
+            reloj.daemon = True
+            reloj.start()
 
     def lanzar(self) -> None:
         for j in self.jugadores:
@@ -139,7 +165,9 @@ class Sesion:
     def _t_liga(self, j: Json) -> None:
         cache = self.app.cache
         clave = f"liga:{j['puuid']}"
-        ligas = cache.kv_get(clave, max_edad=1800)
+        # La tuya se pide siempre: la guardada puede ser de antes de tu última partida, y entonces la revisión de esta no
+        # sabría los LP que has ganado o perdido (Revisor.cambio_lp).
+        ligas = None if j["puuid"] in self.app.cuentas else cache.kv_get(clave, max_edad=1800)
         if ligas is None:
             ligas = self.app.cliente.ligas(j["puuid"], cancelada=self._cancelada)
             if self.cancelada:
@@ -357,7 +385,7 @@ class Sesion:
             "notas": self._notas(),
         }
         if not self.completo:
-            vacio: Panel = {"jungla": None, "rival_linea": None, "lineas": [], "gank": None, "historial": None, "plan": []}
+            vacio: Panel = {"jungla": None, "rival_linea": None, "lineas": [], "historial": None, "plan": []}
             return {**comun, **vacio, "duelo": None, "lados": None, "avisos": self._avisos_basicos(filas)}
         por_pos = self._por_posicion(filas)
         jr = por_pos["rival"].get("JUNGLE")
@@ -366,7 +394,6 @@ class Sesion:
         rl = por_pos["rival"].get(self.mi_rol) if self.mi_rol not in ("", "JUNGLE") else None
         rival_linea, perfil_linea = self._rival_de_linea(rl, muestras, lineas)
         lineas_juego = an.lineas_de_juego(por_pos["aliado"], por_pos["rival"])
-        gank = _gank(perfil)
         historial = self._historial(muestras, por_pos, ahora_ms)
         avisos = self._avisos(filas, perfil, jr, historial, grupos, perfil_linea, rl)
         duelo = self._duelo(yo, por_pos)
@@ -377,10 +404,9 @@ class Sesion:
             "jungla": jungla,
             "rival_linea": rival_linea,
             "lineas": lineas_juego,
-            "gank": gank,
             "historial": historial,
             "avisos": avisos,
-            "plan": self._plan(lineas_juego, perfil, gank, perfil_linea, rl),
+            "plan": self._plan(lineas_juego, perfil, perfil_linea, rl),
         }
 
     def _lineas_cargadas(self) -> dict[str, Linea]:
@@ -678,16 +704,17 @@ class Sesion:
         self,
         lineas_juego: list[Json],
         perfil: Json | None,
-        gank: Json | None,
         perfil_linea: Json | None = None,
         rl: Json | None = None,
     ) -> list[str]:
         """Dos o tres frases para leer en la pantalla de carga. De jungla: qué línea rival falla más, dónde sufre tu
-        equipo y por dónde empieza y adónde va el jungla rival. De línea: cómo llega tu rival al 10 y adónde van su
-        primer gank y su jungla."""
+        equipo y por dónde empieza el jungla rival. De línea: cómo llega tu rival al 10 y por dónde empieza su jungla.
+
+        Adónde va su primer gank no: la línea de costumbre no se repite más de lo que tocaría por azar (PLAN-3.0). Lo que
+        hizo en sus partidas sigue en su tarjeta."""
         if self.mi_rol not in ("", "JUNGLE"):
             rival = rl["campeon"] if rl else None
-            return plan_de_linea(self.mi_rol, rival, (perfil_linea or {}).get("al10"), gank, (perfil or {}).get("inicio"))
+            return plan_de_linea(rival, (perfil_linea or {}).get("al10"), (perfil or {}).get("inicio"))
         plan: list[str] = []
         if lineas_juego:
             mejor = lineas_juego[0]
@@ -700,37 +727,21 @@ class Sesion:
         if inicio and inicio["marcado"]:
             lado = "arriba" if inicio["lado"] == "sup" else "abajo"
             plan.append(f"Su jungla suele empezar en {inicio['buff']}: hoy, {lado}.")
-        if gank:
-            plan.append(f"Su primer gank va a {gank['linea']} en {gank['veces']} de {gank['n']}.")
-        return plan[:3]
+        return plan
 
 
-def plan_de_linea(mi_rol: str, rival: str | None, al10: Json | None, gank: Json | None, inicio: Json | None) -> list[str]:
-    """El plan cuando no juegas jungla: cómo llega tu rival (su campeón) al 10 y adónde van el primer gank y el inicio
-    del jungla rival. También lo usa la demo."""
+def plan_de_linea(rival: str | None, al10: Json | None, inicio: Json | None) -> list[str]:
+    """El plan cuando no juegas jungla: cómo llega tu rival (su campeón) al 10 y por dónde empieza el jungla rival. También
+    lo usa la demo."""
     plan: list[str] = []
     if rival and al10 and al10["n"] >= 3 and abs(al10["oro"]) >= 300:
         plan.append(
             f"{rival} suele llegar al 10 con {an.con_signo(al10['oro'])} de oro frente a su rival ({al10['n']} partidas)."
         )
-    if gank:
-        a_donde = "a tu línea" if gank["linea"] == an.LINEA_DE.get(mi_rol) else f"a {gank['linea']}"
-        plan.append(f"Su primer gank va {a_donde} en {gank['veces']} de {gank['n']}.")
     if inicio and inicio["marcado"]:
         lado = "arriba" if inicio["lado"] == "sup" else "abajo"
         plan.append(f"Su jungla suele empezar en {inicio['buff']}: hoy, {lado}.")
-    return plan[:3]
-
-
-def _gank(perfil: Json | None) -> Json | None:
-    """Si su primer gank va casi siempre a la misma línea (4 o más partidas, la mitad o más): {línea, veces, n}."""
-    if not (perfil and perfil["ganks"]):
-        return None
-    total = sum(perfil["ganks"].values())
-    linea, veces = max(perfil["ganks"].items(), key=lambda x: x[1])
-    if total >= 4 and veces / total >= 0.5:
-        return {"linea": linea, "veces": veces, "n": total}
-    return None
+    return plan
 
 
 def _aviso_de_tu_duelo(historial: Json | None) -> list[AvisoConPeso]:

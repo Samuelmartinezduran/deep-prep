@@ -7,9 +7,16 @@ Rectangle {
 
     property string error: ""
     property string fallo: ""
+    property bool pendiente: false // guardada y aún sin probar: no hay nada que hacer, no va en rojo
+    property bool probando: false
 
     function guardar() {
+        if (probando)
+            return;
+        probando = true;
+        fallo = "";
         puente.llamar("clave", [clave.texto], r => {
+            banda.probando = false;
             banda.fallo = r.ok ? "" : r.error;
             if (r.ok)
                 clave.texto = "";
@@ -42,7 +49,7 @@ Rectangle {
                 width: 6
                 height: 6
                 radius: 3
-                color: Tema.mal
+                color: banda.pendiente ? Tema.acento : Tema.mal
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -53,22 +60,10 @@ Rectangle {
                 font.pixelSize: 14
             }
         }
-        Campo {
-            id: clave
-
-            width: 380
-            pista: "Pega aquí la clave nueva (RGAPI-…)"
-            onAceptado: banda.guardar()
-        }
-        Boton {
-            primario: true
-            texto: "Guardar"
-            onPulsar: banda.guardar()
-        }
         Text {
             height: 32
             verticalAlignment: Text.AlignVCenter
-            text: "developer.riotgames.com"
+            text: "Abrir developer.riotgames.com"
             color: Tema.acento
             font.family: Tema.sans
             font.pixelSize: 14
@@ -81,6 +76,22 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Qt.openUrlExternally("https://developer.riotgames.com/")
+            }
+        }
+        Row {
+            spacing: 12
+
+            Campo {
+                id: clave
+
+                width: 380
+                pista: "Pega aquí la clave (empieza por RGAPI-)"
+                onAceptado: banda.guardar()
+            }
+            Boton {
+                primario: true
+                texto: banda.probando ? "Probando…" : "Guardar"
+                onPulsar: banda.guardar()
             }
         }
         Text {

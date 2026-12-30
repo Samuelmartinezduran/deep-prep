@@ -18,7 +18,7 @@ if "--demo" not in sys.argv:  # antes de que config elija la carpeta de los dato
     sys.argv.append("--demo")
 
 from PySide6.QtCore import QEasingCurve, QEventLoop, QObject, QRectF, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPen  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter  # noqa: E402
 from PySide6.QtSvg import QSvgRenderer  # noqa: E402
 
 from deepprep import config  # noqa: E402
@@ -29,7 +29,7 @@ from deepprep.nativa.ventanas import ALTO_OVERLAY, ANCHO_OVERLAY, VentanasQt  # 
 VENTANA = (1500, 950)
 GIF = (1200, 760)
 PASO = 0.08  # segundos por fotograma al desplazar y al fundir
-FONDO, TEXTO, SUAVE, TENUE, ACENTO = "#13121c", "#f4f5f6", "#a3aab4", "#79808b", "#8b7cf6"
+FONDO, TEXTO, SUAVE, TENUE, ACENTO = "#13121c", "#f4f5f6", "#a3aab4", "#8b929e", "#8b7cf6"
 
 
 def esperar(ms):
@@ -108,12 +108,16 @@ def altura(hoja, pieza, margen=56):
 
 def rodar(r):
     """La demo entera, escena a escena. Deja las capturas sueltas en SALIDA y el GIF en r.tomas."""
+    r.ir("partida", "inicio")
+    r.foto().save(str(SALIDA / "inicio.png"))
+    r.plano(r.foto(), 1.6)
     r.ir("partida", "seleccion")
-    r.plano(r.foto(), 2.2)
+    r.plano(r.foto(), 1.8)
 
     r.ir("partida", "carga")
-    r.foto().save(str(SALIDA / "carga.png"))
-    r.plano(r.foto(), 1.8)
+    carga = r.foto()
+    carga.save(str(SALIDA / "carga.png"))
+    r.plano(r.foto(), 2.6)
     hoja, jungla = r.pieza("VistaPartida"), r.pieza("CajaJungla")
     jungla.setProperty("minuto", "2")
     r.bajar_a(hoja, altura(hoja, jungla, 24), 0.6)
@@ -131,8 +135,13 @@ def rodar(r):
     p.end()
     r.plano(lienzo, 2.2)
 
-    r.ir("revisiones", "carga")
-    r.plano(r.foto(), 1.4)
+    r.ir("campeones", "inicio")
+    r.foto().save(str(SALIDA / "campeones.png"))
+    r.plano(r.foto(), 1.8)
+
+    r.ir("revisiones", "inicio")
+    r.foto().save(str(SALIDA / "progreso.png"))
+    r.plano(r.foto(), 2.0)
     hoja, detalle, recorrido = r.pieza("Revisiones"), r.pieza("DetalleRevision"), r.pieza("Recorrido")
     r.bajar_a(hoja, altura(hoja, detalle, 24), 1.8)
     r.bajar_a(hoja, altura(hoja, recorrido), 0.5)
@@ -141,14 +150,13 @@ def rodar(r):
         r.plano(r.foto(), 0.4, fundido=False)
     recorrido.setProperty("marcado", -1)
     r.plano(r.foto(), 2.2, fundido=False)
-    mapa = r.foto()
 
-    # La captura del README: la revisión desde su cabecera hasta las primeras muertes.
-    r.principal.resize(VENTANA[0], 1250)
+    # La captura del README: la revisión desde su cabecera hasta lo que decía la tabla de los dos lados.
+    r.principal.resize(VENTANA[0], 1480)
     esperar(300)
     hoja.setProperty("desp", altura(hoja, detalle, 24))
     r.foto().save(str(SALIDA / "revision.png"))
-    return mapa
+    return carga
 
 
 def montar_gif(tomas, destino):
@@ -174,17 +182,15 @@ def letra(familia, px, peso=QFont.Weight.Normal):
     return f
 
 
-def social(mapa, destino):
+def social(carga, destino):
     """1280 x 640, lo que enseñan las redes al compartir el repositorio."""
     img = QImage(1280, 640, QImage.Format.Format_RGB32)
-    img.fill(QColor(FONDO))
+    img.fill(QColor("#08090a"))  # el de la app: las piezas van sin caja
     p = QPainter(img)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-    # La revisión, a la derecha y saliéndose del marco.
-    recorte = mapa.copy(586, 76, 914, 874)
-    p.drawImage(QRectF(560, 72, 914 * 0.86, 874 * 0.86), recorte)
-    p.setPen(QPen(QColor(255, 255, 255, 36)))
-    p.drawRect(QRectF(559.5, 71.5, 914 * 0.86, 874 * 0.86))
+    # Los dos campeones, cortados en diagonal contra el borde de arriba, y debajo la tabla de los dos lados.
+    p.drawImage(QRectF(570, 0, 710, 162), carga.copy(681, 56, 787, 180))
+    p.drawImage(QRectF(570, 204, 852 * 0.76, 470 * 0.76), carga.copy(256, 354, 852, 470))
     QSvgRenderer(str(RAIZ / "docs" / "img" / "logo.svg")).render(p, QRectF(66, 74, 56, 56))
     p.setPen(QColor(TEXTO))
     p.setFont(letra("Space Grotesk", 56, QFont.Weight.Bold))
@@ -195,9 +201,9 @@ def social(mapa, destino):
     p.drawText(QRectF(72, 164, 440, 110), Qt.TextFlag.TextWordWrap, texto)
     for i, (que, detalle) in enumerate(
         (
-            ("Antes:", "tu duelo y los diez jugadores"),
-            ("Jungla rival:", "dónde suele estar"),
-            ("Al acabar:", "cada muerte y lo que costó"),
+            ("En la carga:", "¿top o bot?, los dos lados en cifras"),
+            ("Al acabar:", "lo previsto y lo que pasó"),
+            ("Con el tiempo:", "qué se repite en tus partidas"),
         )
     ):
         y = 296 + i * 42
@@ -227,8 +233,8 @@ def main():
     ventanas = VentanasQt(app, titulo="Deep Prep · demo", demo=True)
     try:
         r = Rodaje(app, ventanas)
-        mapa = rodar(r)
-        social(mapa, SALIDA / "social-preview.png")
+        carga = rodar(r)
+        social(carga, SALIDA / "social-preview.png")
         montar_gif(r.tomas, SALIDA / "demo.gif")
         print(f"{len(r.tomas)} fotogramas, {sum(s for _, s in r.tomas):.1f} s; imágenes en {SALIDA}")
     finally:

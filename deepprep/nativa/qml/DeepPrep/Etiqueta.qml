@@ -1,12 +1,10 @@
 import QtQuick
 import DeepPrep
 
-// Rótulo de cifras y cabeceras (.etiqueta-cab): IBM Plex Mono, mayúsculas, un poco espaciado.
+// Rótulo de una columna o de una cifra: pequeño y en gris. Las mayúsculas y la letra de máquina, solo para las cifras.
 Text {
     color: Tema.texto3
-    font.family: Tema.mono
-    font.pixelSize: 11
+    font.family: Tema.sans
+    font.pixelSize: 12
     font.weight: Font.Medium
-    font.letterSpacing: 0.44
-    font.capitalization: Font.AllUppercase
 }

@@ -65,6 +65,11 @@ Window {
     onClosing: cierre => cierre.accepted = ventanas.cerrar()
     onVistaChanged: bocadillo.visible = false
 
+    Binding {
+        target: Tema
+        property: "enJuego"
+        value: puente.modo === "juego"
+    }
     BarraLateral {
         id: lateral
 
@@ -114,8 +119,11 @@ Window {
             onVerOverlay: ventanas.verOverlay()
         }
         BandaClave {
+            id: banda
+
             visible: !!ventana.comun.clave
             width: parent.width
+            pendiente: !!ventana.comun.clave_pendiente
             error: ventana.comun.clave || ""
         }
         Novedades {
@@ -130,28 +138,41 @@ Window {
             id: hueco
 
             width: parent.width
-            height: ventana.height - cabecera.height - (demo.visible ? demo.height : 0) - (novedades.visible ? novedades.height : 0) - (ventana.comun.clave ? 56 : 0)
+            height: ventana.height - cabecera.height - (demo.visible ? demo.height : 0) - (novedades.visible ? novedades.height : 0) - (banda.visible ? banda.height : 0)
 
             VistaPartida {
                 anchors.fill: parent
+                enabled: !reproductor.visible // debajo del vídeo, el tabulador no entra
                 visible: ventana.vista === "partida"
+                onVerRevision: id => ventana.verRevision(id)
+                onVerProgreso: ventana.vista = "revisiones"
+                onVerCampeon: id => {
+                    pestanaCampeones.elegido = id;
+                    ventana.vista = "campeones";
+                }
             }
             Campeones {
+                id: pestanaCampeones
+
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "campeones"
             }
             Revisiones {
                 id: pestanaRevisiones
 
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "revisiones"
             }
             Grabaciones {
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "grabaciones"
             }
             Ajustes {
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "ajustes"
             }
             Reproductor {

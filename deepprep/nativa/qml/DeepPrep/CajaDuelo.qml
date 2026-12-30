@@ -13,16 +13,26 @@ Caja {
     visible: !!datos
     titulo: datos ? datos.titulo : ""
     sub: datos ? datos.sub : ""
-    colorBorde: Tema.linea2
-    relleno: compacto ? 12 : 20
+    cerrada: compacto
 
     Item {
+        id: cabecera
+
+        // Lo que queda para los dos nombres. Si no caben junto a la cifra, la cifra baja a su línea; y si ni así (o en el
+        // overlay, que no tiene alto), cede el más largo: cada uno tiene al menos la mitad.
+        readonly property bool conCifra: !!duelo.datos && !!duelo.datos.wr
+        readonly property real entera: width - 2 * (duelo.compacto ? 24 : 32) - 2 * 8 - 2 * 10 - contra.width
+        readonly property bool dosLineas: conCifra && !duelo.compacto && nombreA.implicitWidth + nombreB.implicitWidth > entera - cifra.width - 16
+        readonly property real libre: conCifra && !dosLineas ? entera - cifra.width - 16 : entera
+        readonly property real anchoA: Math.min(nombreA.implicitWidth, Math.max(libre / 2, libre - nombreB.implicitWidth))
+        readonly property real anchoB: Math.min(nombreB.implicitWidth, libre - anchoA)
+
         width: duelo.anchoDentro
-        height: (duelo.compacto ? 32 : 48) + 1
+        height: (duelo.compacto ? 32 : dosLineas ? 80 : 48) + 1
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: -8
+            anchors.verticalCenterOffset: cabecera.dosLineas ? -24 : -8
             spacing: 10
 
             Row {
@@ -34,7 +44,11 @@ Caja {
                     fuente: duelo.datos ? duelo.datos.icono_a : ""
                 }
                 Text {
+                    id: nombreA
+
                     anchors.verticalCenter: parent.verticalCenter
+                    width: cabecera.anchoA
+                    elide: Text.ElideRight
                     text: duelo.datos ? duelo.datos.a : ""
                     color: Tema.texto
                     font.family: Tema.sans
@@ -43,12 +57,13 @@ Caja {
                 }
             }
             Text {
+                id: contra
+
                 anchors.verticalCenter: parent.verticalCenter
-                text: "VS"
+                text: "vs"
                 color: Tema.texto3
-                font.family: Tema.mono
-                font.pixelSize: 11
-                font.weight: Font.Medium
+                font.family: Tema.sans
+                font.pixelSize: 12
             }
             Row {
                 spacing: 8
@@ -59,7 +74,11 @@ Caja {
                     fuente: duelo.datos ? duelo.datos.icono_b : ""
                 }
                 Text {
+                    id: nombreB
+
                     anchors.verticalCenter: parent.verticalCenter
+                    width: cabecera.anchoB
+                    elide: Text.ElideRight
                     text: duelo.datos ? duelo.datos.b : ""
                     color: Tema.rival
                     font.family: Tema.sans
@@ -69,7 +88,9 @@ Caja {
             }
         }
         Column {
-            visible: !!duelo.datos && !!duelo.datos.wr
+            id: cifra
+
+            visible: cabecera.conCifra && !cabecera.dosLineas
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: -8
@@ -85,6 +106,27 @@ Caja {
                 visible: !duelo.compacto
                 anchors.right: parent.right
                 text: duelo.datos && duelo.datos.wr ? duelo.datos.wr.linea2 : ""
+                color: Tema.texto3
+                font.family: Tema.sans
+                font.pixelSize: 12
+            }
+        }
+        Row {
+            visible: cabecera.dosLineas
+            y: 36
+            spacing: 8
+
+            Text {
+                id: cifraSola
+
+                text: cabecera.dosLineas ? duelo.datos.wr.txt : ""
+                color: Tema.texto
+                font.family: Tema.mono
+                font.pixelSize: 22
+            }
+            Text {
+                anchors.baseline: cifraSola.baseline
+                text: cabecera.dosLineas ? duelo.datos.wr.linea2 : ""
                 color: Tema.texto3
                 font.family: Tema.sans
                 font.pixelSize: 12

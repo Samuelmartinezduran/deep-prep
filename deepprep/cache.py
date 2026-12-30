@@ -20,6 +20,9 @@ MAX_LINEAS = 300
 # Lo del clave/valor que caduca en horas (la liga, las maestrías y la lista de partidas de cada jugador de cada partida, y
 # cuándo se bajó tu historial): unas 30 entradas por partida que nadie vuelve a leer pasadas esas horas.
 CADUCAN = ("liga:", "maestrias:", "ids:", "sync:")
+# Del clave/valor, lo único que se queda si cambia la clave de aplicación (vaciar): tus revisiones (Riot no guarda para
+# siempre las partidas de las que salen), las que faltan por hacer y tu objetivo.
+SE_QUEDAN = ("revision:%", "revisiones", "revisiones_pendientes", "objetivo")
 # Partidas que se quitan de una vez al podar (y parámetros de una consulta, muy por debajo del tope de SQLite).
 POR_TANDA = 500
 
@@ -66,6 +69,9 @@ class Cache(BaseSQLite):
 
     def __init__(self, ruta: str | Path) -> None:
         super().__init__(ruta)
+        # Sin esperar al disco en cada partida que se guarda: la carga de una trae unas 250 seguidas, ya con el juego abierto.
+        # Si se va la luz se pueden perder las últimas, nunca romperse la base, y Riot las vuelve a dar (kv_set, aparte).
+        self._db.execute("PRAGMA synchronous=NORMAL")
         self._partidas = _Recientes(MAX_PARTIDAS)
         self._lineas = _Recientes(MAX_LINEAS)
 
@@ -126,6 +132,19 @@ class Cache(BaseSQLite):
             self._db.execute("INSERT OR REPLACE INTO lineas (id, datos) VALUES (?,?)", (red["id"], empaquetar(red)))
             self._db.commit()
 
+    def kv_set(self, clave: str, valor: Any) -> None:
+        """Lo que Riot no puede volver a dar (tus revisiones, las que faltan, tu objetivo) sí espera a estar en el disco."""
+        if clave.startswith(CADUCAN):
+            super().kv_set(clave, valor)
+            return
+        with self._lock:
+            self._db.commit()  # con algo a medias (una escritura que falló) no se puede cambiar
+            self._db.execute("PRAGMA synchronous=FULL")
+            try:
+                super().kv_set(clave, valor)
+            finally:
+                self._db.execute("PRAGMA synchronous=NORMAL")
+
     # --- lo que ocupa -------------------------------------------------------------------
     def podar(self, mias: Collection[str], antes_de_ms: int, kv_antes_de: float) -> tuple[int, int]:
         """Quita lo que ya no sirve y devuelve cuántas (partidas, entradas del clave/valor) ha quitado.
@@ -171,10 +190,13 @@ class Cache(BaseSQLite):
         return len(fuera), kv
 
     def vaciar(self) -> None:
-        """Borra todo. Hace falta si cambia la clave de aplicación, porque los PUUID dependen de ella."""
+        """Borra todo menos tus revisiones (SE_QUEDAN). Hace falta si cambia la clave de aplicación, porque los PUUID
+        dependen de ella."""
         with self._lock:
             self._partidas.clear()
             self._lineas.clear()
-            for tabla in ("kv", "partidas", "partida_jugador", "lineas"):
+            for tabla in ("partidas", "partida_jugador", "lineas"):
                 self._db.execute(f"DELETE FROM {tabla}")
+            fuera = " AND ".join("clave NOT LIKE ?" for _ in SE_QUEDAN)
+            self._db.execute(f"DELETE FROM kv WHERE {fuera}", SE_QUEDAN)
             self._db.commit()

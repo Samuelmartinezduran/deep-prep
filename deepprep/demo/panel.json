@@ -1028,11 +1028,6 @@
    ]
   }
  ],
- "gank": {
-  "linea": "top",
-  "veces": 4,
-  "n": 7
- },
  "historial": {
   "n": 138,
   "campeon": {
@@ -1143,8 +1138,7 @@
  ],
  "plan": [
   "Más errores esperados en top: Swain va fuera de rol.",
-  "Bot es donde sufre tu equipo.",
-  "Su primer gank va a top en 4 de 7."
+  "Bot es donde sufre tu equipo."
  ],
  "bans": [
   {
@@ -1200,7 +1194,7 @@
   "wr": 47,
   "datos": [
    {
-    "texto": "Diana gana el 38% de las peleas con Talon antes de su 6; desde el 6, el 57%.",
+    "texto": "Diana gana el 38% de las peleas con Talon antes de tener el 6; desde el 6, el 57%.",
     "detalle": "96 y 141 peleas de 2 a 4 jugadores antes del 15"
    },
    {
@@ -1267,6 +1261,7 @@
  "lados": {
   "poco": false,
   "partidas": 68412,
+  "yo": "Diana",
   "rival": "Talon",
   "top": {
    "mios": [
@@ -1298,19 +1293,6 @@
     "bot": {
      "pct": 43,
      "tono": "mal"
-    }
-   },
-   {
-    "id": "choque",
-    "que": "Si chocáis los dos junglas, ganáis",
-    "nota": "",
-    "top": {
-     "pct": 56,
-     "tono": "bien"
-    },
-    "bot": {
-     "pct": 46,
-     "tono": "suave"
     }
    },
    {
@@ -1348,7 +1330,11 @@
   "peleas": {
    "que": "Ganas las peleas",
    "antes": 38,
-   "despues": 57
+   "antes_v": 36,
+   "antes_n": 96,
+   "despues": 57,
+   "despues_v": 80,
+   "despues_n": 141
   }
  }
 }
