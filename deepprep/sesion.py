@@ -52,6 +52,12 @@ REINTENTOS_S = (5, 15, 30, 60, 120)
 ORDEN_POS = {p: i for i, p in enumerate(an.POSICIONES)}
 
 
+def _definitivo(e: ErrorRiot) -> bool:
+    """Si Riot ha dicho que la petición no vale (un 400, por ejemplo): repetirla da lo mismo. Un 429 sí se repite."""
+    codigo = getattr(e.__cause__, "code", 0)
+    return 400 <= codigo < 500 and codigo != 429
+
+
 class Sesion:
     def __init__(self, app: "App", juego: Json, yo: str, origen: str) -> None:
         self.app = app
@@ -118,14 +124,14 @@ class Sesion:
         self.app.cola.poner(prioridad, self._ejecutar, prioridad, fn, args, 0)
 
     def _ejecutar(self, prioridad: int, fn: Callable[..., None], args: tuple[Any, ...], fallos: int) -> None:
-        """Hace la tarea. Si falla la red o Riot, la vuelve a poner en la cola dentro de un rato (sin ocupar un hilo), y
-        mientras tanto cuenta como pendiente."""
+        """Hace la tarea. Si falla la red o Riot (no si la petición no vale), la vuelve a poner en la cola dentro de un
+        rato (sin ocupar un hilo), y mientras tanto cuenta como pendiente."""
         espera: float | None = None
         try:
             if not self.cancelada:
                 fn(*args)
         except ErrorRiot as e:
-            if self.cancelada or self.terminada or fallos >= len(REINTENTOS_S):
+            if self.cancelada or self.terminada or fallos >= len(REINTENTOS_S) or _definitivo(e):
                 raise
             espera = REINTENTOS_S[fallos]
             logger.info("%s; se vuelve a pedir en %d s", e, espera)

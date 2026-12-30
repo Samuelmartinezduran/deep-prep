@@ -38,6 +38,7 @@ class Cuentas:
         self.cache = cache
         self.cliente = cliente
         self.propias: dict[str, str] = {}  # puuid -> "Nombre#TAG" de las cuentas propias
+        self.claves = 0  # sube con cada clave de otra aplicación: los PUUID de antes ya no valen
         self.error_clave = ""
         self.ultima_prueba = 0.0  # última vez que se probó la clave
         self.comprobada = False  # comprobar_clave ha llegado al final: la clave vale y se han buscado todas las cuentas
@@ -78,6 +79,7 @@ class Cuentas:
                 logger.warning("La clave pertenece a otra aplicación: los PUUID han cambiado y se vacía la caché")
                 self.cache.vaciar()
                 self.propias.clear()
+                self.claves += 1
             puuid, visible = self._registrar(principal, cuenta)
             self.propias[puuid] = visible
         for rid in self.cfg["cuentas"][1:]:

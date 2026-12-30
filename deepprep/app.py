@@ -351,6 +351,7 @@ class App:
 
     def _clave_recuperada(self) -> None:
         self.sesiones.reabrir()
+        self.vigia.ultimo_sondeo = 0.0  # con otros PUUID, tu partida se abre cuando Riot la vuelva a dar: que sea ya
         self.revisor.reintentar_ya()
 
     def _ajustes_guardados(self, nuevo: Json) -> None:

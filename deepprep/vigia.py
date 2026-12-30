@@ -40,6 +40,11 @@ PARTIDA_CERCA = ("Matchmaking", "ReadyCheck", "ChampSelect", "GameStart")
 SONDEO_SIN_CLIENTE_S = 45
 SONDEO_EN_PARTIDA_S = 5
 SONDEO_CONFIRMAR_S = 60
+# Una partida que solo se sabe por Riot se da por acabada si en todo este rato no la ha vuelto a confirmar (sin red o con
+# la clave caducada no se sabría nunca). Más largo que casi cualquier partida: antes de eso, lo prudente es que siga.
+SIN_CONFIRMAR_S = 90 * 60
+# Una cuenta del cliente que Riot no conoce no se vuelve a preguntar hasta pasado este rato.
+SIN_CUENTA_S = 300
 # Lecturas seguidas sin respuesta del cliente para darlo por cerrado: una suelta falla porque tarda o se está reiniciando.
 FALLOS_CERRADO = 3
 # En la pantalla de carga la API del juego ya contesta, con el reloj parado. La partida ha empezado cuando el reloj
@@ -70,6 +75,8 @@ class Sesiones:
         self.manual: Sesion | None = None
         self.fijada = False  # el usuario ha buscado otra partida a mano y no hay que pisársela
         self._juegos: dict[str, tuple[Json, str]] = {}  # origen -> (juego, yo) de la última que se abrió
+        self._claves: dict[str, int] = {}  # origen -> cuentas.claves al abrirla: con otras, sus PUUID ya no valen
+        self.confirmada = 0.0  # última vez que Riot dio tu partida por viva
         self._lock = threading.RLock()
 
     @property
@@ -77,19 +84,21 @@ class Sesiones:
         return self.manual or self.propia
 
     def abrir(self, juego: Json, yo: str, origen: str, forzar: bool = False) -> bool:
-        """Abre la sesión de esa partida (si ya está abierta, se queda como está). Devuelve si es una nueva."""
+        """Abre la sesión de esa partida (si ya está abierta, se queda como está). Devuelve si es otra partida."""
         propia = origen == "propia"
         with self._lock:
             s = self.propia if propia else self.manual
-            misma = bool(s and s.id == juego.get("gameId") and s.yo == yo)
-            if s and misma and not forzar:
+            misma = bool(s and s.id == juego.get("gameId"))
+            if propia:
+                self.confirmada = time.time()
+            if s and misma and s.yo == yo and not forzar:
                 s.terminada = False
             else:
                 if s and propia and not misma:
                     self.terminar()  # no se la vio acabar, pero su revisión no se pierde
                 if s:
                     s.cancelar()
-                self._juegos[origen] = (juego, yo)
+                self._juegos[origen], self._claves[origen] = (juego, yo), self.cuentas.claves
                 # Se lanza antes de publicarla: así nadie pide su panel mientras se tiene este cerrojo.
                 nueva = self._crear(juego, yo, origen)
                 nueva.lanzar()
@@ -102,10 +111,20 @@ class Sesiones:
             return not misma
 
     def reabrir(self) -> None:
-        """La clave vuelve a valer: las partidas que se estaban viendo se piden otra vez enteras."""
-        for s in (self.manual, self.propia):
-            if s and not s.terminada:
-                self.abrir(*self._juegos[s.origen], s.origen, forzar=True)
+        """La clave vuelve a valer: las partidas que se estaban viendo se piden otra vez enteras.
+
+        Si es de otra aplicación, Riot rechaza los PUUID de antes: la buscada a mano se deja, y la tuya no pide nada más
+        pero sigue en vivo hasta que Riot la dé con los nuevos (abrir la cambia sin darla por acabada)."""
+        with self._lock:
+            for s in (self.manual, self.propia):
+                if not s or s.terminada:
+                    continue
+                if self._claves[s.origen] == self.cuentas.claves:
+                    self.abrir(*self._juegos[s.origen], s.origen, forzar=True)
+                elif s is self.manual:
+                    self.volver()
+                else:
+                    s.cancelar()
 
     def terminar(self) -> None:
         """La partida propia ha acabado: el panel se queda a la vista y se prepara la revisión."""
@@ -210,6 +229,7 @@ class Vigia:
         self._plataforma_vista = False  # región del cliente ya mirada en esta sesión del cliente
         self._fallos = 0  # lecturas seguidas del cliente sin respuesta
         self._por_resolver = ""  # la cuenta abierta en el cliente, si aún no se sabe su PUUID
+        self._no_existe = ("", 0.0)  # la última que Riot no conocía, y cuándo lo dijo
 
     def paso(self) -> None:
         """Las dos mitades seguidas, para las pruebas (la app lanza cada una en su hilo)."""
@@ -284,7 +304,9 @@ class Vigia:
 
         En 'juego' el panel solo enseña datos: Riot no permite sacar conclusiones durante la partida. Con una partida tuya
         en vivo nunca es 'previa': si no se ve el cliente (se juega en otro PC, por ejemplo) y Riot dice que estás en
-        partida, no se sabe si ya ha empezado, y vale lo más prudente."""
+        partida, no se sabe si ya ha empezado, y vale lo más prudente. Y quien se reconecta ya estaba jugando."""
+        if self.fase == "Reconnect":
+            return "juego"
         s = self.sesiones.propia
         return "juego" if self._modo == "previa" and s and not s.terminada else self._modo
 
@@ -337,15 +359,27 @@ class Vigia:
     def preguntar_a_riot(self) -> None:
         """La clave y tus cuentas, si hay algo que comprobar, y tu partida en vivo."""
         ahora = time.time()
-        if not self.cuentas.poner_al_dia(ahora):
-            return
+        try:
+            if not self.cuentas.poner_al_dia(ahora):
+                return
+            self._resolver_la_del_cliente(ahora)
+            if self.fase is None:
+                self._sondear_sin_cliente(ahora)
+            elif self.fase in EN_JUEGO and not self.apagada:
+                self._buscar_mi_partida(ahora)
+        finally:  # también si Riot no contesta o rechaza la clave
+            if self.fase is None and time.time() - self.sesiones.confirmada >= SIN_CONFIRMAR_S:
+                self.sesiones.terminar()
+
+    def _resolver_la_del_cliente(self, ahora: float) -> None:
         rid = self._por_resolver
-        if rid:
-            self.cuenta_activa = self.cuentas.apuntar(rid, recordar=True) or self.cuenta_activa
-        if self.fase is None:
-            self._sondear_sin_cliente(ahora)
-        elif self.fase in EN_JUEGO and not self.apagada:
-            self._buscar_mi_partida(ahora)
+        if not rid or (rid == self._no_existe[0] and ahora - self._no_existe[1] < SIN_CUENTA_S):
+            return
+        puuid = self.cuentas.apuntar(rid, recordar=True)
+        if puuid:
+            self.cuenta_activa = puuid
+        else:
+            self._no_existe = (rid, ahora)
 
     def _sondear_sin_cliente(self, ahora: float) -> None:
         """De vez en cuando se pregunta a Riot si alguna cuenta tuya está en partida (p. ej. con el LoL instalado en otra
@@ -369,8 +403,10 @@ class Vigia:
         if ahora - self.ultimo_sondeo < (SONDEO_CONFIRMAR_S if viva else SONDEO_EN_PARTIDA_S):
             return
         self.ultimo_sondeo = ahora
-        # Sin el cliente no se sabe con qué cuenta juegas: se miran todas.
-        cuentas = [self.cuenta_activa] if self.cuenta_activa and not self._fallos else list(self.cuentas.propias)
+        # Sin el cliente no se sabe con qué cuenta juegas: se miran todas. Y con una clave de otra aplicación, el PUUID de la
+        # abierta ya no vale hasta que se vuelve a leer.
+        sabida = self.cuenta_activa in self.cuentas.propias and not self._fallos
+        cuentas = [self.cuenta_activa] if self.cuenta_activa and sabida else list(self.cuentas.propias)
         for puuid in cuentas:
             juego = self.cliente.partida_activa(puuid)
             if self.fase not in EN_JUEGO:  # ha acabado mientras se preguntaba
@@ -397,7 +433,8 @@ class Vigia:
 
         Que el reloj conteste no basta: en la pantalla de carga ya contesta, parado (RELOJ_CAMBIO_S). Una vez
         empezada, la partida no vuelve a 'carga' aunque el reloj falle un momento o se pare en una pausa: la vista
-        de carga lleva conclusiones (plan, duelo) que Riot no deja enseñar durante la partida.
+        de carga lleva conclusiones (plan, duelo) que Riot no deja enseñar durante la partida. Reconectarse es volver a una
+        partida empezada: «juego» aunque el reloj aún no conteste.
 
         Lo llaman el vigía y el overlay, cada uno en su hilo. Sin cerrojo, uno podía decidir 'carga' con lo que había
         antes y escribirlo justo después de que el otro pusiera 'juego'. Si el otro ya está leyendo el reloj (hasta 1 s
@@ -416,6 +453,8 @@ class Vigia:
             self._cerrojo_modo.release()
 
     def _modo_con_el_reloj(self, lectura: float | None) -> None:
+        if self.fase == "Reconnect":
+            self._modo = "juego"
         if self._modo != "juego" and lectura is not None:
             if self._reloj_en_carga is None:
                 self._reloj_en_carga = lectura
