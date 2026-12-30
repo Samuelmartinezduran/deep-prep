@@ -114,6 +114,10 @@ class Analisis(unittest.TestCase):
         )
         textos = " | ".join(d["texto"] for d in r["datos"])
         self.assertIn("Diana gana el 20% de las peleas con Nidalee antes de tener el 6; desde el 6, el 100%.", textos)
+        p = r["peleas"]  # con cuántas hay detrás
+        for cual, pct in (("antes", 20), ("despues", 100)):
+            self.assertGreaterEqual(p[f"{cual}_n"], du.MIN_PELEAS)
+            self.assertEqual((p[cual], round(100 * p[f"{cual}_v"] / p[f"{cual}_n"])), (pct, pct))
         self.assertIn("Peleas con Nidalee antes del 6: 1,0 en las que gana Diana, 4,0 en las que pierde.", textos)
         self.assertIn("tu jungla de arriba", textos)
         self.assertLessEqual(len(r["datos"]), 4)

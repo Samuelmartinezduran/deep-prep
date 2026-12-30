@@ -284,13 +284,14 @@ def grafico_gank(valor: object) -> Json | None:
 
 
 def valor_gank(valor: str) -> str:
-    """'min 4:33 · top 4 · mid 1 · bot 2' -> 'Top en 4 de 7, min 4:33'. Con empate o si no tiene ese formato, como estaba."""
+    """'min 4:33 · top 4 · mid 1 · bot 2' -> 'Mediana 4:33 · top 4 de 7'. El minuto va delante porque es el de todos sus
+    primeros ganks, no el de esa línea. Con empate o si no tiene ese formato, como estaba."""
     veces = [(int(n), l) for l, n in re.findall(r"\b(top|mid|bot)\s+(\d+)", valor)]
-    minuto = re.search(r"min \d+:\d+", valor)
+    minuto = re.search(r"min (\d+:\d+)", valor)
     maximo = max(veces, default=(0, ""))
     if not minuto or not maximo[0] or [n for n, _ in veces].count(maximo[0]) > 1:
         return valor
-    return f"{maximo[1].capitalize()} en {maximo[0]} de {sum(n for n, _ in veces)}, {minuto[0]}"
+    return f"Mediana {minuto[1]} · {maximo[1]} {maximo[0]} de {sum(n for n, _ in veces)}"
 
 
 def tarjetas(j: Mapping[str, Any], compacto: bool = False) -> list[Json]:
@@ -444,15 +445,10 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
 
     comunes = [{"que": l["ritmo"]["que"], "celdas": [celda(l["ritmo"])]}]
     if peleas := l.get("peleas"):
-        comunes.append(
-            {
-                "que": peleas["que"],
-                "celdas": [
-                    {"txt": f"{peleas['antes']}% antes de tu 6", "tono": ""},
-                    {"txt": f"{peleas['despues']}% después", "tono": ""},
-                ],
-            }
-        )
+        for cual, cuando in (("antes", "antes de tu 6"), ("despues", "desde tu 6")):
+            v, n = peleas[f"{cual}_v"], peleas[f"{cual}_n"]
+            c = {"txt": f"{peleas[cual]}% de {separar_miles(n)}", "tono": "" if claro(n, v) else "suave"}
+            comunes.append({"que": f"{peleas['que']} {cuando}", "celdas": [c]})
     return {
         "sub": f"{separar_miles(l['partidas'])} partidas de Master+ · en gris, sin diferencia clara",
         "falta": "",

@@ -154,7 +154,7 @@ class PuntosDelRecorrido(unittest.TestCase):
 
 class Piezas(unittest.TestCase):
     def test_el_primer_gank_en_una_frase(self):
-        self.assertEqual(vistas.valor_gank("min 4:33 · top 4 · mid 1 · bot 2"), "Top en 4 de 7, min 4:33")
+        self.assertEqual(vistas.valor_gank("min 4:33 · top 4 · mid 1 · bot 2"), "Mediana 4:33 · top 4 de 7")
         for igual in ("min 4:33 · top 2 · mid 1 · bot 2", "Sin ganks", ""):
             self.assertEqual(vistas.valor_gank(igual), igual)
 
@@ -415,6 +415,22 @@ class VistasDeLaDemo(unittest.TestCase):
             {c["tono"] for f in ov["lados"]["filas"] + ov["lados"]["comunes"] for c in f["celdas"]}, {"", "suave"}
         )
         self.assertEqual(ov["atajo"], "Suelta")
+
+    def test_las_peleas_dicen_cuantas_son_y_las_dudosas_van_en_gris(self):
+        t = self.estado("carga")["panel"]["lados"]
+
+        def peleas(tabla):
+            v = vistas.lados(tabla)
+            assert v is not None
+            return [(f["que"], f["celdas"][0]["txt"], f["celdas"][0]["tono"]) for f in v["comunes"][1:]]
+
+        dudosas = peleas(t)
+        self.assertEqual(
+            dudosas,
+            [("Ganas las peleas antes de tu 6", "38% de 96", "suave"), ("Ganas las peleas desde tu 6", "57% de 141", "suave")],
+        )
+        muchas = dict(t["peleas"], antes_v=400, antes_n=1050)
+        self.assertEqual(peleas(dict(t, peleas=muchas))[0][2], "")
 
     def test_de_mid_tu_rival_de_linea_y_tu_rol(self):
         app = demo(self)
