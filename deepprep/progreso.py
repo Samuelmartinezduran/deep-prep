@@ -9,6 +9,7 @@ Cada partida se compara con tu rival de posición de esa misma partida: mismo ni
   que es consecuencia del resultado y no un hábito: quien pierde muere más, pero eso no dice por qué perdió.
 """
 
+import math
 import statistics
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -42,6 +43,7 @@ class Medida:
     unidad: str = ""
     solo_jungla: bool = False
     entera: bool = False  # se cuenta de una en una: su objetivo es un número entero
+    puede_faltar: bool = False  # sin el dato es que no pasó en toda la partida: su objetivo no se cumple
 
 
 def _minutos(m: Partida) -> float:
@@ -57,8 +59,9 @@ def _ch(campo: str, por: float = 1) -> Valor:
 
 
 def _primer_dragon(m: Partida, j: Jugador) -> float | None:
+    """El minuto que marcaba el reloj: a las 10:30, el 10. Así «10 o menos» vale para todo el minuto 10."""
     s = (j.get("ch") or {}).get("earliestDragonTakedown")
-    return s / 60 if s else None
+    return s // 60 if s else None
 
 
 def _participacion(m: Partida, j: Jugador) -> float | None:
@@ -76,7 +79,7 @@ MEDIDAS = (
     Medida("dano", "Daño a campeones por minuto", lambda m, j: j["dano"] / _minutos(m), 0),
     Medida("cs10", "CS de jungla al 10", _ch("jungleCsBefore10Minutes"), 0, solo_jungla=True, entera=True),
     Medida("cangrejos", "Cangrejos", _ch("scuttleCrabKills"), solo_jungla=True, entera=True),
-    Medida("dragon", "Minuto del primer dragón", _primer_dragon, 0, menos=True, solo_jungla=True, entera=True),
+    Medida("dragon", "Minuto del primer dragón", _primer_dragon, 0, menos=True, solo_jungla=True, entera=True, puede_faltar=True),
 )
 POR_ID = {x.id: x for x in MEDIDAS}
 
@@ -216,14 +219,24 @@ def antes_de_objetivo(revisiones: Iterable[Revision]) -> Json | None:
 
 
 # --- el objetivo ---------------------------------------------------------------------------------------------
+def _meta(medida: Medida, tu: float, rival: float) -> float:
+    """Lo que hacen tus rivales, redondeado a lo que se puede contar. Si al redondear tu media ya llega, un paso más."""
+    por: float = 10 ** (0 if medida.entera else medida.decimales)  # no se compran 1,4 centinelas
+    meta = round(rival * por)
+    if medida.menos and tu * por <= meta:
+        meta = math.ceil(tu * por) - 1
+    elif not medida.menos and tu * por >= meta:
+        meta = math.floor(tu * por) + 1
+    return max(meta, 1) / por
+
+
 def nuevo_objetivo(progreso: Json, pos: str, id_: str, ahora_ms: int) -> Json | None:
     """El objetivo de esa medida: llegar a lo que hacen tus rivales. None si no es algo que tengas en contra."""
     datos = next((p for p in progreso["posiciones"] if p["pos"] == pos), None)
     fila = next((f for f in (datos or {}).get("filas", []) if f["id"] == id_ and f["estado"] == "contra"), None)
     if not fila:
         return None
-    decimales = 0 if POR_ID[id_].entera else fila["decimales"]  # no se compran 1,4 centinelas
-    return {"pos": pos, "id": id_, "meta": max(round(fila["rival"], decimales), 10**-decimales), "desde": ahora_ms}
+    return {"pos": pos, "id": id_, "meta": _meta(POR_ID[id_], fila["tu"], fila["rival"]), "desde": ahora_ms}
 
 
 def _objetivo(guardado: Mapping[str, Any] | None, por_pos: Mapping[str, Sequence[_Juego]]) -> Json | None:
@@ -236,8 +249,10 @@ def _objetivo(guardado: Mapping[str, Any] | None, por_pos: Mapping[str, Sequence
     desde: list[bool] = []
     for x in por_pos.get(guardado["pos"], []):
         v = medida.valor(x.partida, x.yo)
-        if v is not None:
-            (desde if x.partida["creacion"] >= guardado["desde"] else antes).append(v <= meta if medida.menos else v >= meta)
+        if v is None and not (medida.puede_faltar and x.yo.get("ch")):
+            continue  # Riot no lo dio
+        cumple = v is not None and (v <= meta if medida.menos else v >= meta)
+        (desde if x.partida["creacion"] >= guardado["desde"] else antes).append(cumple)
     return {
         "pos": guardado["pos"],
         "id": medida.id,
