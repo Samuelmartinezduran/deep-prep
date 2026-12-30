@@ -5,11 +5,6 @@
    "puuid": "puuid-demo-07",
    "hace_min": 37,
    "panel": {
-    "gank": {
-     "linea": "top",
-     "veces": 3,
-     "n": 5
-    },
     "lineas": [
      {
       "linea": "bot",
@@ -19,6 +14,7 @@
     "lados": {
      "poco": false,
      "partidas": 68412,
+     "yo": "Diana",
      "rival": "Maestro Yi",
      "top": {
       "mios": [
@@ -50,19 +46,6 @@
        "bot": {
         "pct": 53,
         "tono": "suave"
-       }
-      },
-      {
-       "id": "choque",
-       "que": "Si chocáis los dos junglas, ganáis",
-       "nota": "",
-       "top": {
-        "pct": 51,
-        "tono": "suave"
-       },
-       "bot": {
-        "pct": 57,
-        "tono": "bien"
        }
       },
       {
@@ -144,11 +127,6 @@
    "puuid": "puuid-demo-02",
    "hace_min": 75,
    "panel": {
-    "gank": {
-     "linea": "bot",
-     "veces": 4,
-     "n": 6
-    },
     "lineas": [
      {
       "linea": "top",
@@ -158,6 +136,7 @@
     "lados": {
      "poco": false,
      "partidas": 68412,
+     "yo": "Maestro Yi",
      "rival": "Diana",
      "top": {
       "mios": [
@@ -189,19 +168,6 @@
        "bot": {
         "pct": 47,
         "tono": "suave"
-       }
-      },
-      {
-       "id": "choque",
-       "que": "Si chocáis los dos junglas, ganáis",
-       "nota": "",
-       "top": {
-        "pct": 49,
-        "tono": "suave"
-       },
-       "bot": {
-        "pct": 43,
-        "tono": "mal"
        }
       },
       {

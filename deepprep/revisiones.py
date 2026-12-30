@@ -23,7 +23,7 @@ from .contraste import contrastar
 from .ddragon import Datos
 from .grabacion import buscar_ffmpeg, inicio_de_series
 from .partidas import Partidas
-from .riot import Cliente, ErrorRiot
+from .riot import ClaveInvalida, Cliente, ErrorRiot
 from .tipos import Json, Linea, Panel, Resultado, Revision
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,15 @@ logger = logging.getLogger(__name__)
 # Revisiones que se guardan en el índice (las más recientes).
 MAX_REVISIONES = 100
 CLAVE_OBJETIVO = "objetivo"  # en la caché: el que te has puesto (progreso.nuevo_objetivo)
+# En la caché: las partidas acabadas que aún no se han revisado, {id: con qué revisarlas}. Así una revisión no se pierde si
+# la app se cierra (o se actualiza) antes de que Riot publique la partida.
+CLAVE_PENDIENTES = "revisiones_pendientes"
+CADUCA_PENDIENTE_S = 7 * 86400
+# Riot suele tardar unos minutos: recién acabada, se pide cada PAUSA_S hasta INTENTOS veces. Si no, una vez cada tanto.
+INTENTOS, PAUSA_S = 20, 60.0
+RECIEN_ACABADA_S = INTENTOS * PAUSA_S
+CADA_REINTENTO_S = 1800
+ConQue = tuple[str, Panel | None, Path | None]  # con qué se revisa una partida: tu PUUID, el panel y la grabación
 CLAVES_INDICE = ("id", "fecha", "cola", "duracion", "gana", "campeon", "campeon_id", "kda", "icono")
 
 
@@ -75,39 +84,152 @@ class Revisor:
         self._en_partida = en_partida
         self.revisando = 0  # revisiones esperando a que Riot publique la partida (no actualizar mientras)
         self.ultima: str | None = None  # id de la última revisión post-partida terminada
+        self._cerrojo = threading.Lock()  # el de las pendientes y las dos de abajo
+        self._cerrojo_indice = threading.Lock()  # dos revisiones a la vez: ninguna pisa la fila de la otra
+        self._en_marcha: set[str] = set()  # las pendientes que ya tienen su hilo
+        self._probadas: dict[str, float] = {}  # cuándo se dejó de intentar cada una
 
+    # --- las pendientes ---------------------------------------------------------------------------------
     def en_segundo_plano(self, game_id: int, puuid: str, panel: Panel, carpeta: Path | None) -> None:
-        threading.Thread(target=self.revisar, args=(game_id, puuid, panel, carpeta), name="revision", daemon=True).start()
+        id_ = self._id(game_id)
+        if self._hecha(id_):  # el fin de la misma partida, visto dos veces
+            return
+        with self._cerrojo:
+            self._guardar_pendiente(
+                id_,
+                {
+                    "puuid": puuid,
+                    "cuenta": self.cuentas.get(puuid, ""),
+                    "panel": panel,
+                    "carpeta": str(carpeta) if carpeta else "",
+                    "ts": time.time(),
+                },
+            )
+            self._probadas.pop(id_, None)
+        self._lanzar(id_, INTENTOS)
+
+    def reanudar(self) -> None:
+        """Las que se quedaron a medias (se cerró la app, no había red o la clave no valía), otra vez en marcha."""
+        ahora = time.time()
+        for id_, p in self._pendientes().items():
+            edad = ahora - p["ts"]
+            if edad > CADUCA_PENDIENTE_S or self._hecha(id_):
+                self._quitar_pendiente(id_)
+            elif ahora - self._probadas.get(id_, 0.0) >= CADA_REINTENTO_S:
+                self._lanzar(id_, INTENTOS if edad < RECIEN_ACABADA_S else 1)
+
+    def reintentar_ya(self) -> None:
+        """La clave vuelve a valer: las pendientes no esperan a que les toque."""
+        with self._cerrojo:
+            self._probadas.clear()
+
+    def _hecha(self, id_: str) -> bool:
+        return any(fila["id"] == id_ for fila in self.cache.kv_get("revisiones") or [])
+
+    def _pendientes(self) -> dict[str, Json]:
+        pendientes: dict[str, Json] = self.cache.kv_get(CLAVE_PENDIENTES) or {}
+        return pendientes
+
+    def _guardar_pendiente(self, id_: str, p: Json) -> None:
+        self.cache.kv_set(CLAVE_PENDIENTES, {**self._pendientes(), id_: p})
+
+    def _quitar_pendiente(self, id_: str) -> None:
+        with self._cerrojo:
+            pendientes = self._pendientes()
+            if pendientes.pop(id_, None):
+                self.cache.kv_set(CLAVE_PENDIENTES, pendientes)
+
+    def _lanzar(self, id_: str, intentos: int) -> None:
+        with self._cerrojo:
+            if id_ in self._en_marcha:
+                return
+            self._en_marcha.add(id_)
+        threading.Thread(target=self._revisar_pendiente, args=(id_, intentos), name="revision", daemon=True).start()
+
+    def _revisar_pendiente(self, id_: str, intentos: int) -> None:
+        def guardada() -> float:
+            return float((self._pendientes().get(id_) or {}).get("ts", 0.0))
+
+        ts = guardada()
+        try:
+            self._revisar(id_, lambda crudo: self._con_que(id_, crudo), intentos, PAUSA_S)
+        except Exception:  # sigue pendiente: se vuelve a intentar hasta que caduque
+            logger.exception("No se pudo revisar %s", id_)
+        finally:
+            with self._cerrojo:
+                self._en_marcha.discard(id_)
+                if guardada() == ts:  # si no, la partida seguía y ha acabado mientras tanto: que no espere
+                    self._probadas[id_] = time.time()
+
+    def _con_que(self, id_: str, crudo: Json) -> ConQue | None:
+        """Con qué se revisa una pendiente, leído cuando ya se tiene la partida: mientras se esperaba, puede haber acabado
+        otra vez (con otro panel y otra grabación) o haber cambiado la clave, y con una de otra aplicación tu PUUID es
+        otro. Vale el que tenga ahora esa cuenta y, si no se sabe cuál era, la tuya que jugó la partida."""
+        p = self._pendientes().get(id_)
+        if not p:
+            return None
+        jugaron = {x.get("puuid") for x in crudo["info"]["participants"]}
+        cuentas = list(self.cuentas.items())
+        candidatos = [*(x for x, nombre in cuentas if nombre == p["cuenta"]), p["puuid"], *(x for x, _ in cuentas)]
+        puuid = next((x for x in candidatos if x in jugaron), p["puuid"])
+        return puuid, p["panel"], Path(p["carpeta"]) if p["carpeta"] else None
+
+    # --- la revisión ------------------------------------------------------------------------------------
+    def _id(self, game_id: int) -> str:
+        # El host es "euw1.api.riotgames.com"; el id de la partida empieza por "EUW1_".
+        return f"{self.cliente.plataforma.split('.')[0].upper()}_{game_id}"
 
     def revisar(
-        self, game_id: int, puuid: str, panel: Panel | None, carpeta: Path | None, intentos: int = 20, pausa: float = 60
+        self,
+        game_id: int,
+        puuid: str,
+        panel: Panel | None,
+        carpeta: Path | None,
+        intentos: int = INTENTOS,
+        pausa: float = PAUSA_S,
     ) -> Revision | None:
         """Espera a que Riot publique la partida (tarda unos minutos), la revisa y la guarda."""
+        return self._revisar(self._id(game_id), lambda crudo: (puuid, panel, carpeta), intentos, pausa)
+
+    def _revisar(self, id_: str, con_que: Callable[[Json], ConQue | None], intentos: int, pausa: float) -> Revision | None:
         self.revisando += 1
         try:
-            return self._revisar_partida(game_id, puuid, panel, carpeta, intentos, pausa)
+            publicada = self._esperar_partida(id_, intentos, pausa)
+            if not publicada:
+                return None  # sigue pendiente
+            crudo, linea = publicada
+            con = con_que(crudo)
+            if not con:
+                return None
+            puuid, panel, carpeta = con
+            rev = self._revisar_partida(crudo, linea, puuid, panel, carpeta)
+            if rev or an.reducir_partida(crudo)["remake"]:
+                self._quitar_pendiente(id_)
+            else:  # aún no se sabe quién eres en ella (la clave es de otra aplicación): sigue pendiente
+                logger.warning("Revisión de %s: ninguna de tus cuentas está en la partida", id_)
+            return rev
         finally:
             self.revisando -= 1
 
-    def _revisar_partida(
-        self, game_id: int, puuid: str, panel: Panel | None, carpeta: Path | None, intentos: int, pausa: float
-    ) -> Revision | None:
-        # El host es "euw1.api.riotgames.com"; el id de la partida empieza por "EUW1_".
-        id_ = f"{self.cliente.plataforma.split('.')[0].upper()}_{game_id}"
+    def _esperar_partida(self, id_: str, intentos: int, pausa: float) -> tuple[Json, Json] | None:
+        """(la partida, su línea de tiempo) en cuanto Riot las da, o None si se acaban los intentos."""
         crudo: Json | None = None
         linea: Json | None = None
         for intento in range(intentos):
             try:
                 crudo = self.cliente.partida(id_, fondo=True)
                 linea = self.cliente.linea(id_, fondo=True) if crudo else None
-            except ErrorRiot as e:
+            except (ClaveInvalida, ErrorRiot) as e:  # la clave caducada se puede cambiar mientras tanto
                 logger.warning("Revisión de %s: %s", id_, e)
             if crudo and linea:
                 break
             if intento < intentos - 1:
                 time.sleep(pausa)
-        if not (crudo and linea):
-            return None
+        return (crudo, linea) if crudo and linea else None
+
+    def _revisar_partida(
+        self, crudo: Json, linea: Json, puuid: str, panel: Panel | None, carpeta: Path | None
+    ) -> Revision | None:
         red = an.reducir_partida(crudo)
         if red["remake"]:
             return None
@@ -139,12 +261,12 @@ class Revisor:
 
     def guardar(self, rev: Revision) -> None:
         self.cache.kv_set(f"revision:{rev['id']}", rev)
-        indice = [r for r in (self.cache.kv_get("revisiones") or []) if r["id"] != rev["id"]]
         fila = {k: rev[k] for k in CLAVES_INDICE}
         fila["lp"] = (rev.get("lp") or {}).get("cambio")
-        indice.insert(0, fila)
-        indice.sort(key=lambda r: r["fecha"], reverse=True)
-        self.cache.kv_set("revisiones", indice[:MAX_REVISIONES])
+        with self._cerrojo_indice:
+            indice = [fila, *(r for r in (self.cache.kv_get("revisiones") or []) if r["id"] != rev["id"])]
+            indice.sort(key=lambda r: r["fecha"], reverse=True)
+            self.cache.kv_set("revisiones", indice[:MAX_REVISIONES])
         if rev.get("carpeta"):
             try:
                 (Path(rev["carpeta"]) / "revision.json").write_text(
@@ -154,13 +276,14 @@ class Revisor:
                 logger.warning("No se pudo guardar la revisión junto a la grabación: %s", e)
 
     def cambio_lp(self, puuid: str, panel: Panel | None, cola: int) -> Json | None:
-        """Tu liga después de la partida y, si la de antes es de justo una partida atrás, los LP ganados o perdidos."""
+        """Tu liga después de la partida y los LP ganados o perdidos. Riot solo da la de ahora: si no se sabe la de antes o
+        no es de justo una partida atrás (se revisa tarde y ya has jugado más), no es la de esta partida y no se dice."""
         tipo = LIGA_COLA.get(cola)
         if not tipo:
             return None
         try:
             entradas = self.cliente.ligas(puuid) or []
-        except ErrorRiot as e:
+        except (ClaveInvalida, ErrorRiot) as e:  # sin los LP, pero la revisión sale
             logger.warning("No se pudo leer la liga tras la partida: %s", e)
             return None
         liga = next((x for x in entradas if x.get("queueType") == tipo), None)
@@ -173,15 +296,16 @@ class Revisor:
             "v": liga.get("wins", 0),
             "d": liga.get("losses", 0),
         }
-        out: Json = {"lp": despues["lp"], "nivel": despues["nivel"].lower(), "rank": despues["rank"]}
         yo = next((f for f in ((panel or {}).get("equipos") or {}).get("aliado", []) if f.get("soy_yo")), None)
         clave = {SOLO_DUO: "solo", FLEXIBLE: "flex", DE_CINCO: "cinco"}.get(cola, "")
         antes = ((yo or {}).get("liga") or {}).get(clave)
-        if antes and "rank" in antes and despues["v"] + despues["d"] - antes["v"] - antes["d"] == 1:
-            a = an.valor_liga(antes["nivel"], antes["rank"], antes["lp"])
-            b = an.valor_liga(despues["nivel"], despues["rank"], despues["lp"])
-            if a is not None and b is not None:
-                out["cambio"] = b - a
+        if not antes or "rank" not in antes or despues["v"] + despues["d"] - antes["v"] - antes["d"] != 1:
+            return None
+        out: Json = {"lp": despues["lp"], "nivel": despues["nivel"].lower(), "rank": despues["rank"]}
+        a = an.valor_liga(antes["nivel"], antes["rank"], antes["lp"])
+        b = an.valor_liga(despues["nivel"], despues["rank"], despues["lp"])
+        if a is not None and b is not None:
+            out["cambio"] = b - a
         return out
 
     def hacer_clips(self, id_: str, desfase_s: Mapping[int, float]) -> None:
@@ -318,7 +442,7 @@ class Revisor:
         if not mio:
             return None
         # Solo el tuyo: los otros nueve jugadores no son de Master+ y se mezclarían con los que sí lo son.
-        self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo))
+        self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo), lista=False)
         ref, nombre = self.comparador.referencia(mio["a"], mio["pos"], mio["b"])
         return du.comparar([mio], ref, mio["pos"], nombre, minimo=3)
 

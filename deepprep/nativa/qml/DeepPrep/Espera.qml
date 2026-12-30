@@ -92,7 +92,7 @@ Item {
                     {
                         n: "01",
                         t: "Pantalla de carga",
-                        d: "El panel sale solo encima del juego y se esconde al empezar."
+                        d: "El panel sale solo encima del juego y se esconde al empezar. El LoL tiene que estar en ventana sin bordes."
                     },
                     {
                         n: "02",

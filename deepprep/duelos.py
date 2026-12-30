@@ -321,7 +321,7 @@ def _peleas_por_nivel(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> 
         return [
             (
                 abs(pa - pd) + abs(pa - 50) / 2,
-                f"{nombre_a} gana el {pa}% de las peleas con {nombre_b} antes de su 6; desde el 6, el {pd}%.",
+                f"{nombre_a} gana el {pa}% de las peleas con {nombre_b} antes de tener el 6; desde el 6, el {pd}%.",
                 f"{len(antes)} y {len(despues)} peleas de 2 a 4 jugadores antes del 15",
             )
         ]
@@ -338,11 +338,19 @@ def _peleas_por_nivel(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> 
 
 
 def peleas_antes_y_despues(peleas: list[list[Any]]) -> Json | None:
-    """{'antes', 'despues': % de las peleas que gana a antes de su 6 y desde su 6}, o None sin bastantes de cada."""
+    """{'antes', 'despues': % de las peleas que gana a antes de su 6 y desde su 6}, con las ganadas (_v) y todas (_n), o
+    None sin bastantes de cada."""
     antes, despues = [p for p in peleas if p[1] < 6], [p for p in peleas if p[1] >= 6]
     if len(antes) < MIN_PELEAS or len(despues) < MIN_PELEAS:
         return None
-    return {"antes": _ganadas(antes, 3), "despues": _ganadas(despues, 3)}
+    return {
+        "antes": _ganadas(antes, 3),
+        "antes_v": sum(p[3] for p in antes),
+        "antes_n": len(antes),
+        "despues": _ganadas(despues, 3),
+        "despues_v": sum(p[3] for p in despues),
+        "despues_n": len(despues),
+    }
 
 
 def _un_nivel_mas(peleas: list[list[Any]], nombre_a: str, nombre_b: str) -> list[Dato]:

@@ -1,5 +1,6 @@
 """La tabla de los dos lados tal y como llega al panel, y que ya jugando no cambie."""
 
+import time
 import unittest
 from typing import Any
 from unittest import mock
@@ -39,13 +40,13 @@ class Tabla(unittest.TestCase):
         t = con_partidas(self).tabla(AZUL, ROJO, NOMBRES)
         self.assertEqual((t["rival"], t["partidas"], t["peleas"]), ("C7", 60, None))
         self.assertEqual((t["top"], t["bot"]["suyos"]), ({"mios": ["C1"], "suyos": ["C6"]}, ["C9", "C10"]))
-        self.assertEqual(len(t["filas"]), 4)
+        self.assertEqual((t["yo"], [f["id"] for f in t["filas"]]), ("C2", ["linea", "inicio_top", "inicio_bot"]))
         linea = t["filas"][0]
         self.assertEqual((linea["top"]["tono"], linea["bot"]), ("bien", {"pct": 50, "tono": "suave"}))
 
     def test_su_inicio_habitual_va_primero_y_con_sus_partidas(self) -> None:
         inicio = {"lado": "inf", "veces": 6, "n": 8}
-        abajo, arriba = con_partidas(self).tabla(AZUL, ROJO, NOMBRES, inicio)["filas"][2:]
+        abajo, arriba = con_partidas(self).tabla(AZUL, ROJO, NOMBRES, inicio)["filas"][1:]
         self.assertEqual((abajo["que"], abajo["nota"]), ("C7 ahí al 3:00 si empieza abajo", "lo hizo en 6 de 8"))
         self.assertEqual((abajo["top"], abajo["bot"]), ({"pct": 100, "tono": ""}, {"pct": 0, "tono": ""}))
         self.assertEqual((arriba["que"], arriba["nota"]), ("C7 ahí al 3:00 si empieza arriba", ""))
@@ -59,13 +60,67 @@ class Tabla(unittest.TestCase):
         pocas = {"poco": True, "partidas": 1, "minimo": 50}
         self.assertEqual(calculadora.sin_colores(pocas), pocas)
 
+    def test_dice_cuantas_son_de_tu_region(self) -> None:
+        c = con_partidas(self)
+        self.assertIsNone(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"])  # sin saber dónde juegas
+        c.duelos.guardar("EUW1_1", [], ruta=ruta(pos=[CRUZA_DE_ARRIBA, CRUZA_DE_ABAJO]))
+        c.hecho = 0.0
+        c.poner_al_dia()
+        donde = "euw1"
+        c.plataforma = lambda: donde
+        self.assertEqual(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 1)
+        donde = "na1"
+        self.assertEqual(c.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 0)
+
 
 class Modelo(unittest.TestCase):
+    def test_uno_de_antes_de_contar_las_regiones_se_lee(self) -> None:
+        c = con_partidas(self)
+        antes = c.tabla(AZUL, ROJO, NOMBRES)
+        guardado = c.duelos.kv_get(calculadora.CLAVE)
+        guardado["version"] = 2
+        del guardado["modelo"]["cruce_de"], guardado["modelo"]["partidas_de"]
+        c.duelos.kv_set(calculadora.CLAVE, guardado)
+        vieja = Calculadora(c.duelos, plataforma=lambda: "kr")
+        self.assertEqual(vieja.tabla(AZUL, ROJO, NOMBRES), antes)
+        self.assertTrue(vieja.poner_al_dia())
+        self.assertEqual(vieja.tabla(AZUL, ROJO, NOMBRES)["de_tu_region"], 60)
+
     def test_se_guarda_y_al_arrancar_es_el_mismo(self) -> None:
         c = con_partidas(self)
         otra = Calculadora(c.duelos)
         self.assertEqual((otra.modelo, otra.hecho), (c.modelo, c.hecho))
         self.assertIsInstance(otra.modelo, lados.Modelo)
+
+    def test_tras_semanas_sin_abrir_no_se_pierde_el_que_habia(self) -> None:
+        c = con_partidas(self)
+        bueno, c.hecho = c.modelo, 0.0
+        c.duelos.podar(0, ["x"], time.time() + 60)  # todas las rutas han caducado
+        self.assertEqual(sum(1 for _ in c.duelos.rutas()), 0)
+        self.assertFalse(c.poner_al_dia())
+        self.assertIs(c.modelo, bueno)
+        self.assertFalse(c.tabla(AZUL, ROJO, NOMBRES)["poco"])
+        self.assertGreater(c.hecho, 0)  # no lo intenta sin parar
+        self.assertEqual(Calculadora(c.duelos).modelo, bueno)
+
+    def test_el_de_otra_version_vale_pero_se_rehace_ya(self) -> None:
+        c = con_partidas(self)
+        guardado = c.duelos.kv_get(calculadora.CLAVE)
+        del guardado["version"]  # como los guardaba la versión de prueba
+        c.duelos.kv_set(calculadora.CLAVE, guardado)
+        vieja = Calculadora(c.duelos)
+        self.assertEqual(vieja.modelo, c.modelo)
+        self.assertTrue(vieja.poner_al_dia())
+        self.assertFalse(Calculadora(c.duelos).poner_al_dia())
+
+    def test_uno_guardado_que_no_se_entiende_no_impide_arrancar(self) -> None:
+        c = con_partidas(self)
+        for roto in ({"t": time.time(), "modelo": {"oro": []}}, {"modelo": None}, ["raro"]):
+            c.duelos.kv_set(calculadora.CLAVE, roto)
+            with self.assertLogs("deepprep.calculadora", "WARNING"):
+                nueva = Calculadora(c.duelos)
+            self.assertIsNone(nueva.modelo)
+            self.assertTrue(nueva.poner_al_dia())
 
     def test_se_rehace_cada_hora_con_pocas_partidas_y_si_no_cada_doce(self) -> None:
         c = con_partidas(self)

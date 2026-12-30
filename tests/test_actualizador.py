@@ -304,6 +304,88 @@ class Actualizador(unittest.TestCase):
         en_marcha.estado.assert_called_once_with(contar=False)  # preguntar no cuenta como mirar el panel
 
 
+class HaArrancado(unittest.TestCase):
+    """Lo que hace la versión instalada cuando su ventana ya ha cargado."""
+
+    def setUp(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.programa, self.descarga, self.fallo = tmp / "DeepPrep", tmp / "actualizacion", tmp / "fallo.txt"
+        self.anterior = tmp / "DeepPrep.anterior"
+        for carpeta in (self.programa, self.anterior, self.descarga / "nueva"):
+            carpeta.mkdir(parents=True)
+        self.enterContext(
+            mock.patch.multiple(act, CARPETA_PROGRAMA=self.programa, CARPETA_DESCARGA=self.descarga, FALLO=self.fallo)
+        )
+        self.enterContext(mock.patch.object(act.config, "CONGELADA", True))
+        self.argv: list[str] = []
+        self.enterContext(
+            mock.patch.object(act, "sys", mock.Mock(executable=str(self.programa / "DeepPrep.exe"), argv=self.argv))
+        )
+        self.a = act.Actualizador(AppFalsa())
+
+    def bucle(self):
+        """El hilo del actualizador hasta que va a buscar versiones: lo que limpia antes."""
+        with mock.patch.object(self.a, "comprobar", side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.a._bucle()
+
+    def test_hasta_que_carga_no_se_borra_la_de_antes(self):
+        with mock.patch.object(act, "ESPERA_ARRANQUE_S", 0):
+            self.bucle()
+        self.assertTrue(self.anterior.exists())
+        self.assertFalse((self.programa / act.ARRANCADA).exists())
+        self.a.ha_arrancado()
+        self.assertTrue((self.programa / act.ARRANCADA).is_file())
+        (self.descarga / "DeepPrep-3.0.0.zip").mkdir()  # el tapón que se le puso a la 2.3.0
+        self.bucle()
+        self.assertFalse(self.anterior.exists())
+        self.assertEqual(list(self.descarga.iterdir()), [])
+
+    def test_si_la_ventana_no_carga_se_conserva(self):
+        self.con_una_de_antes(act.CON_VENTANA)
+        self.assertTrue(self.a.arranca_sin_ventana(ha_fallado=True))
+        self.bucle()
+        self.assertTrue(self.anterior.exists())
+
+    def con_una_de_antes(self, ventana=None):
+        (self.anterior / "DeepPrep.exe").write_bytes(b"MZ")
+        if ventana:
+            (self.anterior / act.ARRANCADA).write_text(f"3.0.0 {ventana}", encoding="utf-8")
+
+    def test_recien_instalada_sin_ventana(self):
+        """Solo se vuelve atrás si se pierde la ventana: si la de antes tampoco la cargaba, no se actualizaría nunca."""
+        for antes, ha_fallado, sigue in (
+            (act.CON_VENTANA, True, False),
+            (act.SIN_ELLA, True, True),
+            (None, True, False),  # la 2.3.0 no lo apuntaba: se supone que la cargaba
+            (act.CON_VENTANA, False, True),  # sin ventana porque así se ha pedido
+            (None, False, True),
+        ):
+            with self.subTest(antes=antes, ha_fallado=ha_fallado):
+                self.con_una_de_antes(antes)
+                marca = self.programa / act.ARRANCADA
+                self.argv.append(act.ESTRENO)
+                a = act.Actualizador(AppFalsa())
+                self.assertEqual(a.arranca_sin_ventana(ha_fallado), sigue)
+                self.assertEqual(marca.exists(), sigue)
+                if sigue:
+                    self.assertTrue(marca.read_text(encoding="utf-8").endswith(act.SIN_ELLA))
+                    self.assertTrue(a._cargada_bien)
+                    marca.unlink()
+                (self.anterior / act.ARRANCADA).unlink(missing_ok=True)
+
+    def test_la_marca_dice_si_ha_cargado_la_ventana(self):
+        self.a.ha_arrancado()
+        self.assertTrue((self.programa / act.ARRANCADA).read_text(encoding="utf-8").endswith(act.CON_VENTANA))
+        self.a.arranca_sin_ventana(ha_fallado=True)  # otro día ya no carga: la marca de antes no vale
+        self.assertTrue((self.programa / act.ARRANCADA).read_text(encoding="utf-8").endswith(act.SIN_ELLA))
+
+    def test_el_fallo_se_olvida_si_era_de_esta_o_de_una_anterior(self):
+        for de, queda in ((act.__version__, False), ("0.0.1", False), ("99.0.0", True)):
+            self.fallo.write_text(f"{de}: OSError('en uso')", encoding="utf-8")
+            self.a.ha_arrancado()
+            self.assertEqual(self.fallo.exists(), queda, de)
+
+
 class Novedades(unittest.TestCase):
     def test_solo_las_de_esta_version_y_una_vez(self):
         import tempfile

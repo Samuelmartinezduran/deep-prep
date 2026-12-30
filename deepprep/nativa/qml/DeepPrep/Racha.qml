@@ -2,11 +2,11 @@ import QtQuick
 import DeepPrep
 
 // Racha: victoria hacia arriba (verde), derrota hacia abajo (rojo); se lee también sin color. La más reciente, a la
-// derecha (vistas.racha ya las da en ese orden).
+// derecha (vistas.racha ya las da en ese orden). Ya jugando, sin color (neutro).
 Item {
     id: racha
 
-    property var datos // {items: [bool], titulo}
+    property var datos // {items: [bool], neutro, titulo}
 
     implicitWidth: datos ? datos.items.length * 6 - 2 : 0
     implicitHeight: 16
@@ -29,7 +29,7 @@ Item {
                 width: 4
                 height: 7
                 y: modelData ? 1 : 9
-                color: modelData ? Tema.bien : Tema.mal
+                color: racha.datos.neutro ? Tema.texto2 : modelData ? Tema.favor : Tema.contra
                 opacity: 0.85
             }
         }

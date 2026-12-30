@@ -43,6 +43,11 @@ CLASE_JUEGO = "RiotWindowClass"
 MODO_SIN_BORDES = "2"
 # Cada cuánto se mira si la partida ha empezado (el reloj del juego): en la pantalla de carga y el resto del tiempo.
 MODO_EN_CARGA_S, MODO_CADA_S = 0.2, 1.0
+# Cada cuánto se vuelve a leer, en partida, si el juego va en ventana sin bordes (se puede cambiar jugando).
+VENTANA_CADA_S = 5.0
+# Lo que descansa el bucle: con una partida en marcha, lo justo para que el atajo responda al momento; sin ella no hay nada
+# que enseñar (y así está casi todo el día).
+PAUSA_S, PAUSA_SIN_PARTIDA_S = 0.03, 0.25
 
 
 def parsear_atajo(texto: str | None) -> list[int] | None:
@@ -85,6 +90,7 @@ class Controlador:
         tecla_pulsada: Callable[[int], bool] | None = None,
         juego_delante: Callable[[], bool] | None = None,
         reloj: Callable[[], float] = time.monotonic,
+        leer_ventana: Callable[[], str | None] | None = None,
     ) -> None:
         """app: la app (su configuración, fase y modo); ventana: algo con mostrar() y ocultar() (y opacidad())."""
         self.app = app
@@ -97,7 +103,9 @@ class Controlador:
         self._reloj = reloj
         self.visible = False
         self._ultimo_modo = 0.0
-        self._modo_juego: str | None = None  # WindowMode leído al entrar en partida
+        self._leer_ventana = leer_ventana or (lambda: modo_ventana(app.lcu.ruta))
+        self._modo_juego: str | None = None  # WindowMode del juego, leído en partida
+        self._ventana_leida: float | None = None  # cuándo se leyó; None fuera de partida
 
     def puede(self) -> bool:
         """Encima de una pantalla completa exclusiva el juego se minimizaría: solo con ventana sin bordes. Tampoco en
@@ -121,10 +129,13 @@ class Controlador:
         cada = MODO_EN_CARGA_S if app.modo == "carga" else MODO_CADA_S
         if app.fase is not None and ahora - self._ultimo_modo >= cada:
             self._ultimo_modo = ahora
-            antes = app.modo
             app.actualizar_modo()
-            if app.modo != "previa" and antes == "previa":
-                self._modo_juego = modo_ventana(app.lcu.ruta)
+        # Al entrar en partida y cada poco. No basta con mirar si el modo cambia aquí: casi siempre lo cambia antes el vigía.
+        if app.modo == "previa":
+            self._ventana_leida = None
+        elif self._ventana_leida is None or ahora - self._ventana_leida >= VENTANA_CADA_S:
+            self._ventana_leida = ahora
+            self._modo_juego = self._leer_ventana() or self._modo_juego
         pulsado = bool(self.vks and all(self._pulsada(vk) for vk in self.vks))
         # Sin el juego delante (cerrado, aún sin ventana o con Alt+Tab a otra cosa) no hay nada que tapar. Por lo
         # mismo, Ctrl+Tab en el navegador con el juego detrás no lo saca.
@@ -133,16 +144,17 @@ class Controlador:
             self.visible = quiere
             self.ventana.mostrar() if quiere else self.ventana.ocultar()
 
-    def bucle(self, pausa: float = 0.03) -> None:
-        if self._modo_juego is None:
-            self._modo_juego = modo_ventana(self.app.lcu.ruta)
+    def pausa(self) -> float:
+        return PAUSA_SIN_PARTIDA_S if self.app.modo == "previa" and not self.visible else PAUSA_S
+
+    def bucle(self) -> None:
         while True:
             try:
                 self.paso()
             except Exception:  # el hilo del overlay no puede morir por un fallo suelto
                 logger.exception("Fallo en el overlay")
                 time.sleep(1)
-            time.sleep(pausa)
+            time.sleep(self.pausa())
 
 
 # --- Windows ------------------------------------------------------------------------------------

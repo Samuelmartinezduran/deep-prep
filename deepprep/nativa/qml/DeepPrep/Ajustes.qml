@@ -10,6 +10,8 @@ Item {
     property string error: ""
     property string aviso: ""
     property string tonoAviso: ""
+    property string avisoClave: ""
+    property string tonoClave: ""
     // El formulario: un campo por propiedad; las filas por campeón, como listas de {campeon, texto, estado}.
     property string rol: "JUNGLE"
     property var roles: []
@@ -101,6 +103,18 @@ Item {
             ajustes.tonoAviso = r.ok ? "bien" : "mal";
             if (r.ok && r.ajustes)
                 ajustes.poner(r.ajustes); // así se ve el estado de las referencias nuevas
+        });
+    }
+
+    // Cambiar la clave de Riot cuando la de ahora aún vale (al caducar sale además la banda de arriba).
+    function guardarClave(campo) {
+        avisoClave = "Probando…";
+        tonoClave = "";
+        puente.llamar("clave", [campo.texto], r => {
+            ajustes.avisoClave = !r.ok ? r.error : r.pendiente ? "Guardada. Se está probando: mira el aviso de arriba." : "Guardada. Funciona.";
+            ajustes.tonoClave = !r.ok ? "mal" : r.pendiente ? "" : "bien";
+            if (r.ok)
+                campo.texto = "";
         });
     }
 
@@ -379,13 +393,52 @@ Item {
             }
             Grupo {
                 nombre: "Tus cuentas"
-                texto: "Una por línea, como Nombre#TAG. Las partidas de todas cuentan para tu historial y tus revisiones."
+                texto: "La que abras en el cliente del LoL se añade sola. Una por línea, como Nombre#TAG. Las partidas de todas cuentan para tu historial y tus revisiones."
 
                 AreaTexto {
                     width: parent.width
                     lineas: 3
                     texto: ajustes.cuentas
                     onEditado: t => ajustes.cuentas = t
+                }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    text: puente.comun.cuentas_mal || ""
+                    textFormat: Text.PlainText
+                    color: Tema.mal
+                    font.family: Tema.sans
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+            }
+            Grupo {
+                nombre: "Tu clave de Riot"
+                texto: "La de desarrollo caduca a las 24 horas. Para no cambiarla cada día, pide una personal en developer.riotgames.com y pégala aquí. No la compartas con nadie."
+
+                Row {
+                    spacing: 12
+
+                    Campo {
+                        id: claveNueva
+
+                        width: 380
+                        pista: "Pega aquí la clave (empieza por RGAPI-)"
+                        onAceptado: ajustes.guardarClave(claveNueva)
+                    }
+                    Boton {
+                        texto: "Cambiar la clave"
+                        onPulsar: ajustes.guardarClave(claveNueva)
+                    }
+                }
+                Text {
+                    visible: ajustes.avisoClave !== ""
+                    width: parent.width
+                    text: ajustes.avisoClave
+                    color: Tema.tono(ajustes.tonoClave)
+                    font.family: Tema.sans
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
                 }
             }
             Grupo {
@@ -515,12 +568,12 @@ Item {
         }
     }
     Rectangle {
-        // Guardar, siempre a la vista.
+        // Guardar y el aviso de Riot, siempre a la vista.
         id: barraGuardar
 
         anchors.bottom: parent.bottom
         width: parent.width
-        height: 72
+        height: 72 + avisoRiot.height + 16
         visible: ajustes.cargado
         color: Tema.fondo
 
@@ -531,10 +584,11 @@ Item {
         }
         Row {
             x: Math.max(32, (parent.width - 1680) / 2)
-            anchors.verticalCenter: parent.verticalCenter
+            height: 72
             spacing: 16
 
             Boton {
+                anchors.verticalCenter: parent.verticalCenter
                 primario: true
                 texto: "Guardar cambios"
                 onPulsar: ajustes.guardar()
@@ -550,11 +604,26 @@ Item {
         Text {
             anchors.right: parent.right
             anchors.rightMargin: Math.max(32, (parent.width - 1680) / 2)
-            anchors.verticalCenter: parent.verticalCenter
+            y: (72 - height) / 2
             text: ajustes.version
             color: Tema.texto3
             font.family: Tema.sans
             font.pixelSize: 12
+        }
+        Text {
+            // El texto obligatorio de Riot para las apps de terceros, tal cual: ni se traduce ni se cambia.
+            // https://developer.riotgames.com/policies/general
+            id: avisoRiot
+
+            x: Math.max(32, (parent.width - 1680) / 2)
+            y: 72
+            width: parent.width - 2 * x
+            text: "Deep Prep isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
+            textFormat: Text.PlainText
+            color: Tema.texto3
+            font.family: Tema.sans
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
         }
     }
 }

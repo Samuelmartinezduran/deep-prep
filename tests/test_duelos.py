@@ -113,7 +113,11 @@ class Analisis(unittest.TestCase):
             nombre_runa=lambda i: f"R{i}",
         )
         textos = " | ".join(d["texto"] for d in r["datos"])
-        self.assertIn("Diana gana el 20% de las peleas con Nidalee antes de su 6; desde el 6, el 100%.", textos)
+        self.assertIn("Diana gana el 20% de las peleas con Nidalee antes de tener el 6; desde el 6, el 100%.", textos)
+        p = r["peleas"]  # con cuántas hay detrás
+        for cual, pct in (("antes", 20), ("despues", 100)):
+            self.assertGreaterEqual(p[f"{cual}_n"], du.MIN_PELEAS)
+            self.assertEqual((p[cual], round(100 * p[f"{cual}_v"] / p[f"{cual}_n"])), (pct, pct))
         self.assertIn("Peleas con Nidalee antes del 6: 1,0 en las que gana Diana, 4,0 en las que pierde.", textos)
         self.assertIn("tu jungla de arriba", textos)
         self.assertLessEqual(len(r["datos"]), 4)
@@ -224,7 +228,7 @@ class Base(unittest.TestCase):
             b.guardar(id_, [dict(registro(True), puuid="otro")], cuando=ahora - dias * DIA, ruta={"v": id_})
         b.guardar("SIN", [dict(registro(True), puuid="otro")])
         self.assertEqual(b.podar(ahora - 45 * DIA, {"yo"}, ahora - 20 * DIA), (0, 0))
-        self.assertEqual(list(b.rutas()), [{"v": "B"}])
+        self.assertEqual(list(b.rutas()), [{"v": "B", "plataforma": "B"}])
         self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 3)  # los duelos siguen
 
     def test_reducir_una_base_de_antes_de_la_fecha(self):
@@ -261,6 +265,8 @@ class Base(unittest.TestCase):
             self.assertEqual(
                 quedan, [("M1", "master", 1000.0), ("NUEVA", "otro", 3000.0), ("REF", "ref", 1000.0), ("TUYA", "yo", 1000.0)]
             )
+            self.assertEqual(b.duelo(131, "JUNGLE", 64), [])  # no se sabe el rango: no cuenta hasta comprobarlo
+            self.assertEqual(b.confirmar_de({"master", "nadie"}), 1)
             self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 1)
             self.assertTrue(b.vista("NADA"))  # lo ya mirado se sigue recordando
             self.assertFalse(b.reducir({(131, "JUNGLE")}, {"yo"}, {"ref"}))  # solo una vez

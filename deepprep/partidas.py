@@ -18,6 +18,16 @@ logger = logging.getLogger(__name__)
 
 # Tus campeones por posición (el pool) se recalculan como mucho cada tanto.
 CADA_POOL_S = 600
+# Lo que se espera a que otro hilo acabe de traer la misma partida.
+ESPERA_AJENA_S = 60
+
+
+class _Peticion:
+    """Algo que se está pidiendo. completa: acabó de pedirse (aunque no exista); si no, falló o se canceló."""
+
+    def __init__(self) -> None:
+        self.fin = threading.Event()
+        self.completa = False
 
 
 class Partidas:
@@ -33,28 +43,36 @@ class Partidas:
         self.inicio_temporada_ms = int(datetime.datetime.fromisoformat(inicio_temporada).timestamp() * 1000)
         self.sync: Sync = {"hechas": 0, "total": 0}  # partidas propias que faltan por bajar
         self._lock = threading.RLock()
-        self._en_curso: dict[str, threading.Event] = {}
+        self._en_curso: dict[str, _Peticion] = {}
         self._mias: tuple[Any, list[Partida]] = (None, [])  # (marca, partidas) de la última vez
         self._pool: tuple[float, list[tuple[int, str]]] = (0.0, [])
         self._habitual: tuple[float, str] = (0.0, "")
 
     # --- datos compartidos ------------------------------------------------------------------
-    def _una_vez(self, clave: str, fn: Callable[[], None]) -> None:
-        """Evita pedir lo mismo dos veces a la vez (dos jugadores que comparten partida)."""
-        with self._lock:
-            evento = self._en_curso.get(clave)
-            mio = evento is None
-            if evento is None:
-                evento = self._en_curso[clave] = threading.Event()
-        if not mio:
-            evento.wait(60)
-            return
+    def _una_vez(self, clave: str, fn: Callable[[], None], cancelada: Cancelada | None = None) -> None:
+        """Evita pedir lo mismo dos veces a la vez (dos jugadores que comparten partida).
+
+        Quien espera se queda sin nada si el otro se cancela (es de una partida que ya no se mira) o falla: entonces la
+        pide él. También si el otro tarda más de ESPERA_AJENA_S (una petición de fondo sin cuota)."""
+        mia = _Peticion()
+        while True:
+            with self._lock:
+                ajena = self._en_curso.setdefault(clave, mia)
+            if ajena is mia:
+                break
+            a_tiempo = ajena.fin.wait(ESPERA_AJENA_S)
+            if ajena.completa or (cancelada and cancelada()):
+                return
+            if not a_tiempo:
+                fn()
+                return
         try:
             fn()
+            mia.completa = not (cancelada and cancelada())
         finally:
-            evento.set()
             with self._lock:
                 self._en_curso.pop(clave, None)
+            mia.fin.set()
 
     def traer_partida(self, id_: str, cancelada: Cancelada | None = None, fondo: bool = False) -> Partida | None:
         def pedir() -> None:
@@ -68,7 +86,7 @@ class Partidas:
                     logger.warning("Partida %s con formato inesperado: %r", id_, e)
 
         if not self.cache.partida(id_):
-            self._una_vez(f"p:{id_}", pedir)
+            self._una_vez(f"p:{id_}", pedir, cancelada)
         return self.cache.partida(id_)
 
     def traer_linea(self, id_: str, cancelada: Cancelada | None = None) -> Linea | None:
@@ -83,7 +101,7 @@ class Partidas:
                     logger.warning("Línea de tiempo %s con formato inesperado: %r", id_, e)
 
         if not self.cache.linea(id_):
-            self._una_vez(f"l:{id_}", pedir)
+            self._una_vez(f"l:{id_}", pedir, cancelada)
         return self.cache.linea(id_)
 
     # --- tus partidas -------------------------------------------------------------------------
@@ -102,7 +120,7 @@ class Partidas:
                 return self._mias[1]
             vistas: set[str] = set()
             mias: list[Partida] = []
-            for puuid in self.cuentas:
+            for puuid in list(self.cuentas):  # otro hilo puede apuntar o quitar una mientras tanto
                 for m in self.cache.partidas_de(puuid, desde=self.inicio_temporada_ms):
                     if m["id"] not in vistas and m["cola"] in LIGA_COLA:
                         vistas.add(m["id"])

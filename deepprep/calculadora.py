@@ -6,7 +6,7 @@ y se queda en duelos.db: al arrancar se lee el último. Durante una partida no c
 
 import logging
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from . import analisis as an
 from . import lados
@@ -16,6 +16,7 @@ from .tipos import Json
 logger = logging.getLogger(__name__)
 
 CLAVE = "modelo_lados"  # en el clave/valor de duelos.db
+VERSION = 4  # la del ajuste (lados.ajustar): si el guardado es de otra, se rehace en cuanto se pueda
 MINIMO = 2000  # partidas de Master+; con menos no se enseña ninguna cifra
 DE_SOBRA = 50_000  # hasta aquí cada partida nueva se nota: se rehace más a menudo
 CADA_S, CADA_POCAS_S = 12 * 3600, 3600
@@ -23,22 +24,38 @@ ARRIBA_ABAJO = {"top": "arriba", "bot": "abajo"}
 
 
 class Calculadora:
-    def __init__(self, duelos: BaseDuelos) -> None:
+    def __init__(self, duelos: BaseDuelos, plataforma: Callable[[], str] = lambda: "") -> None:
+        """plataforma: dónde juegas ('euw1'). Se consulta en cada tabla: puede cambiar al abrir el cliente."""
         self.duelos = duelos
+        self.plataforma = plataforma
         self.hecho = 0.0  # cuándo se ajustó
         self.modelo: lados.Modelo | None = None
         guardado = duelos.kv_get(CLAVE)
-        if guardado:
-            self.hecho, self.modelo = guardado["t"], lados.de_json(guardado["modelo"])
+        if not guardado:
+            return
+        try:
+            self.modelo = lados.de_json(guardado["modelo"])
+            # El de otra versión vale mientras no haya uno nuevo, pero no espera su turno.
+            self.hecho = guardado["t"] if guardado.get("version") == VERSION else 0.0
+        except (AttributeError, KeyError, TypeError, ValueError) as e:
+            logger.warning("El modelo guardado no se entiende, se rehace: %r", e)
 
     def poner_al_dia(self) -> bool:
-        """Rehace el modelo si ya toca. Devuelve si lo ha rehecho."""
+        """Rehace el modelo si ya toca. Devuelve si lo ha rehecho.
+
+        Tras semanas sin abrir la app casi todas las partidas han caducado: un modelo que ya daba cifras no se cambia por
+        uno que no llega al mínimo."""
         pocas = self.modelo is None or self.modelo.partidas < DE_SOBRA
         if time.time() - self.hecho < (CADA_POCAS_S if pocas else CADA_S):
             return False
         inicio = time.time()
-        self.modelo, self.hecho = lados.ajustar(self.duelos.rutas()), inicio
-        self.duelos.kv_set(CLAVE, {"t": inicio, "modelo": lados.a_json(self.modelo)})
+        nuevo = lados.ajustar(self.duelos.rutas())
+        self.hecho = inicio
+        if self.modelo and nuevo.partidas < MINIMO <= self.modelo.partidas:
+            logger.info("Los dos lados del mapa: solo %d partidas, sigue el modelo que había", nuevo.partidas)
+            return False
+        self.modelo = nuevo
+        self.duelos.kv_set(CLAVE, {"t": inicio, "version": VERSION, "modelo": lados.a_json(nuevo)})
         logger.info("Los dos lados del mapa: %d partidas en %.0f s", self.modelo.partidas, time.time() - inicio)
         return True
 
@@ -56,15 +73,15 @@ class Calculadora:
         if not self.modelo or partidas < MINIMO:
             return {"poco": True, "partidas": partidas, "minimo": MINIMO}
         rival = nombres[suyos[lados.JUNGLA]]
+        plataforma = self.plataforma().upper()
         habitual = lados.LADO_DE_ZONA[inicio["lado"]] if inicio else "top"
         por_inicio = {
-            lado: self.modelo.tabla(mios, suyos, lado) for lado in (habitual, *(x for x in ARRIBA_ABAJO if x != habitual))
+            lado: self.modelo.tabla(mios, suyos, lado, plataforma)
+            for lado in (habitual, *(x for x in ARRIBA_ABAJO if x != habitual))
         }
         t = por_inicio[habitual]
-        filas = [
-            _fila("linea", "Tu línea, por delante al 10", t.top.linea, t.bot.linea),
-            _fila("choque", "Si chocáis los dos junglas, ganáis", t.top.choque, t.bot.choque),
-        ]
+        # El choque de junglas (Lado.choque) se calcula, pero no sale: con Master+ no acierta más que una moneda (PLAN-3.0).
+        filas = [_fila("linea", "Tu línea, por delante al 10", t.top.linea, t.bot.linea)]
         for lado, si in por_inicio.items():
             if si.top.rival_alli and si.bot.rival_alli:
                 fila = _fila(
@@ -80,6 +97,9 @@ class Calculadora:
         return {
             "poco": False,
             "partidas": partidas,
+            # Las de tu región. None si no se sabe: un modelo de antes de contarlas, o sin saber dónde juegas.
+            "de_tu_region": self.modelo.partidas_de.get(plataforma, 0) if plataforma and self.modelo.partidas_de else None,
+            "yo": nombres[mios[lados.JUNGLA]],
             "rival": rival,
             **{lado: _emparejamiento(posiciones, mios, suyos, nombres) for lado, posiciones in lados.LADOS.items()},
             "filas": filas,

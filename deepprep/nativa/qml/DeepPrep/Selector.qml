@@ -9,7 +9,7 @@ Rectangle {
     property var opciones: [] // [{id, txt}]
     property string actual: ""
     property bool repartir: false // todos del mismo ancho, ocupando la caja
-    property bool mono: true
+    property bool mono: false // solo si son cifras (los minutos del mapa)
 
     signal elegir(string id)
 
@@ -50,12 +50,12 @@ Rectangle {
                     font.pixelSize: selector.mono ? 12 : 13
                     font.weight: Font.Medium
                 }
-                MouseArea {
+                Pulsable {
                     id: zona
 
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: selector.elegir(opcion.modelData.id)
+                    holgura: 0
+                    curva: 2
+                    onPulsar: selector.elegir(opcion.modelData.id)
                 }
             }
         }

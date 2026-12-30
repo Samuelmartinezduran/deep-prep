@@ -7,7 +7,8 @@ Hoja {
 
     readonly property var p: puente.partida
     property var inicio: null // tus partidas, tu objetivo y tus campeones; null si aún no hay nada tuyo (o el modo está apagado)
-    readonly property bool conInicio: que === "espera" && !!inicio && !!p && !!p.datos && !p.datos.apagada
+    readonly property bool enMarcha: puente.modo !== "previa" // cargando o jugando, aún sin panel: nada de resultados
+    readonly property bool conInicio: que === "espera" && !enMarcha && !!inicio && !!p && !!p.datos && !p.datos.apagada
     readonly property string que: p && p.vista ? p.vista : "espera"
 
     signal verRevision(string id)

@@ -65,6 +65,7 @@ Caja {
             spacing: 8
 
             Selector {
+                mono: true
                 width: parent.width
                 repartir: true
                 opciones: jungla.datos && jungla.datos.mapa ? jungla.datos.mapa.minutos.map(m => ({

@@ -137,7 +137,7 @@ class FuncionesPuras(Golden):
             out[j["puuid"]] = rv.revisar(PARTIDA, LINEA_COMPLETA, j["puuid"], nombre, panel, {1: 20, 2: -900})
         diana = next(j for j in PARTIDA["jug"] if j["campeon"] == 131)
         out["sin_panel_ni_video"] = rv.revisar(PARTIDA, LINEA_COMPLETA, diana["puuid"], nombre)
-        out["con_un_desfase"] = rv.revisar(PARTIDA, LINEA_COMPLETA, diana["puuid"], nombre, {"gank": None}, 35)
+        out["con_un_desfase"] = rv.revisar(PARTIDA, LINEA_COMPLETA, diana["puuid"], nombre, {}, 35)
         out["nadie"] = rv.revisar(PARTIDA, LINEA_COMPLETA, "nadie", nombre)
         out["mapa_muertes"] = rv.mapa_muertes(out[j["puuid"]] for j in PARTIDA["jug"])
         self.comprobar("revisar", out)

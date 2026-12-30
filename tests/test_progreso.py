@@ -140,6 +140,31 @@ class Objetivo(unittest.TestCase):
         r = calcular([partida(1, True), partida(2, True, mio={"d": 6})], objetivo=o)["objetivo"]
         self.assertEqual(r["partidas"], [True, False])
 
+    def test_al_redondear_nunca_sale_uno_que_ya_cumples_de_media(self) -> None:
+        for id_, tu, rival, meta in (
+            ("control", 1.2, 1.45, 2),  # y no 1
+            ("control", 0.6, 1.4, 1),
+            ("muertes", 5.9, 5.55, 5),  # y no 6
+            ("muertes", 7.2, 5.4, 5),
+            ("dragon", 8.1, 7.6, 8),
+            ("cs", 6.52, 6.54, 6.6),
+            ("cs", 5.9, 6.54, 6.5),
+        ):
+            fila_ = {"id": id_, "estado": "contra", "tu": tu, "rival": rival, "decimales": 1}
+            o = pr.nuevo_objetivo({"posiciones": [{"pos": "JUNGLE", "filas": [fila_]}]}, "JUNGLE", id_, 0)
+            self.assertEqual((o or {})["meta"], meta, (id_, tu, rival))
+
+    def test_el_primer_dragon(self) -> None:
+        def con(i: int, ch: dict[str, float]) -> dict[str, Any]:
+            return partida(i, True, mio={"ch": ch})
+
+        o = {"pos": "JUNGLE", "id": "dragon", "meta": 10, "desde": 0}
+        ps = [con(1, {"earliestDragonTakedown": 630.5}), con(2, {"earliestDragonTakedown": 660.0})]
+        ps += [con(3, {"scuttleCrabKills": 2}), con(4, {})]
+        r = calcular(ps, objetivo=o)["objetivo"]
+        # El 10:30 es el minuto 10; el 11:00 ya no; sin ningún dragón no se cumple; si Riot no dio los datos, no cuenta.
+        self.assertEqual(r["partidas"], [True, False, False])
+
     def test_una_medida_que_ya_no_existe(self) -> None:
         self.assertIsNone(calcular(self.antes, objetivo={"pos": "JUNGLE", "id": "vieja", "meta": 1, "desde": 0})["objetivo"])
 
@@ -159,7 +184,7 @@ class Vista(unittest.TestCase):
         self.assertIn("visión por minuto", x["nada"])
         self.assertIn("no es un patrón", x["objetivos"])
         self.assertEqual(v["objetivo"]["titulo"], "Centinelas de control comprados: 1 o más")
-        self.assertEqual(v["objetivo"]["texto"], "Lo cumples en 0 de 2. Antes de ponértelo, 0 de 38.")
+        self.assertEqual(v["objetivo"]["texto"], "Lo cumples en 0 de 2 (0%). Antes de ponértelo, 0 de 38 (0%).")
 
     def test_sin_partidas_dice_cuantas_faltan(self) -> None:
         v = vistas.progreso(calcular([partida(i, True) for i in range(3)]))

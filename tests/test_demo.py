@@ -131,7 +131,10 @@ class EnPartida(SinRed):
         self.assertEqual({(l["veredicto"], l["tono"]) for l in juego["lineas"]}, {("", "neutro")})
         self.assertEqual({a["tono"] for a in juego["avisos"]}, {"neutro"})
         self.assertEqual({t["tono"] for t in juego["jungla"]["tarjetas"]}, {"neutro"})
-        self.assertEqual(juego["equipos"], carga["equipos"])  # los datos de los jugadores se quedan
+        # Los datos de los jugadores se quedan; a sus etiquetas solo se les va el color.
+        for lado, filas in carga["equipos"].items():
+            sin_color = [dict(f, etiquetas=[dict(t, tono="neutro") for t in f["etiquetas"]]) for f in filas]
+            self.assertEqual(juego["equipos"][lado], sin_color)
 
     def test_el_panel_de_ejemplo_no_se_toca(self):
         self.estado("juego")

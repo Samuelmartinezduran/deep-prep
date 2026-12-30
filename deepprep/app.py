@@ -28,7 +28,7 @@ from .campeones import Campeones
 from .comparador import Comparador
 from .cuentas import Cuentas
 from .ddragon import Datos
-from .grabacion import Grabador, carpeta_base, carpeta_en_curso
+from .grabacion import Grabador, carpeta_base, carpeta_en_curso, ventana_juego
 from .grabaciones import Grabaciones
 from .overlay import MODO_SIN_BORDES, modo_ventana
 from .partidas import Partidas
@@ -44,10 +44,20 @@ logger = logging.getLogger(__name__)
 
 # cache.db: cada cuánto se quita lo que ya no sirve (Cache.podar), y qué es «ya no sirve».
 CADA_PODA_S = 24 * 3600
+REINTENTO_PODA_S = 3600  # sin saber aún cuáles son todas tus cuentas
 DIAS_PARTIDAS_AJENAS = 90  # las partidas de otros jugadores, de su historial en partidas tuyas ya pasadas
 DIAS_KV = 2  # lo que caduca en horas (ligas, maestrías, listas de partidas)
 # Cada cuánto se mira si hay datos nuevos de Data Dragon (si no han caducado, no se pide nada: ddragon.Datos.refrescar).
 CADA_DATOS_S = 3600
+# Contar las partidas de duelos.db es leer entera la tabla de las ya miradas (unos 170 MB), y solo sale en /api/estado.
+CADA_RESUMEN_S = 3600
+# Lo que el recolector deja de pedir a Riot cada vez que el vigía ve que se está jugando (mira cada 2,5 s).
+FRENO_RECOLECTOR_S = 10.0
+
+
+def sin_ventana_del_juego() -> bool:
+    """Para las pruebas y la demo: no miran si en este PC se está jugando de verdad."""
+    return False
 
 
 def sin_arranque_windows(encendido: bool) -> str:
@@ -69,6 +79,12 @@ def para_el_modo(panel: Panel, modo: str) -> Panel:
         # El mapa de dónde suele estar en los primeros minutos se queda fuera: ya jugando, se parecería a seguirle.
         jungla = dict(jungla, tarjetas=[dict(t, tono="neutro") for t in jungla["tarjetas"]], mapa={})
     extra: Panel = {}
+    # Las etiquetas de los diez, igual: la palabra se queda, el verde y el rojo no. (El de sus % lo quita vistas.py.)
+    if equipos := panel.get("equipos"):
+        extra["equipos"] = {
+            lado: [dict(f, etiquetas=[dict(t, tono="neutro") for t in f.get("etiquetas") or []]) for f in filas]
+            for lado, filas in equipos.items()
+        }
     rival_linea = panel.get("rival_linea")
     if rival_linea:
         extra["rival_linea"] = dict(rival_linea, tarjetas=[dict(t, tono="neutro") for t in rival_linea["tarjetas"]])
@@ -91,7 +107,8 @@ class App:
     Las piezas de fuera (configuración, caché, datos de campeones, API de Riot, cliente del LoL, base de duelos,
     grabador) llegan hechas: las de verdad salen de crear_app(); las pruebas pasan las suyas. videos: la carpeta de las
     partidas grabadas (si no, Vídeos\\LoL-coach).
-    arranque_windows(encendido) pone o quita el arranque con Windows (devuelve un texto de error o '').
+    arranque_windows(encendido) pone o quita el arranque con Windows (devuelve un texto de error o ''). ventana_juego():
+    si la ventana del juego está abierta en este PC.
     """
 
     def __init__(
@@ -106,6 +123,7 @@ class App:
         grabador: Grabador | None = None,
         videos: Path | None = None,
         arranque_windows: Callable[[bool], str] = sin_arranque_windows,
+        ventana_juego: Callable[[], bool] = sin_ventana_del_juego,
     ) -> None:
         self.configuracion = configuracion
         self.cfg = configuracion.valores
@@ -122,24 +140,24 @@ class App:
         # empezar la siguiente selección).
         self.rol_elegido = ""
         self.grabaciones = Grabaciones(videos or carpeta_base(), en_curso=carpeta_en_curso)
-        self._crear_piezas(arranque_windows)
+        self._crear_piezas(arranque_windows, ventana_juego)
         self.ultima_consulta = time.time()  # última vez que el panel pidió el estado
         self.al_mostrar: Callable[[], None] | None = None  # lo pone la ventana principal: otra copia arrancada pide enseñarla
         self.al_salir: Callable[[], None] | None = None  # lo ponen las ventanas: cierra la app del todo
         self.ventana_visible: Callable[[], bool] | None = None  # lo ponen las ventanas: ¿está la principal a la vista?
-        self._resumen_duelos: tuple[float, Json | None] = (0.0, None)
+        self._resumen_duelos: tuple[float, Json] = (0.0, {})  # (cuándo se contó, cuántas partidas tiene duelos.db)
         self._ventana_juego: tuple[float, str | None] = (0.0, None)  # (cuándo se leyó, WindowMode del juego)
         self._arranco = False  # arrancar() ya se llamó (las pruebas usan la app sin arrancarla)
         self._podada = 0.0  # última vez que se podó cache.db
         self._datos_mirados = time.time()  # última vez que se miró si había datos nuevos de Data Dragon
 
-    def _crear_piezas(self, arranque_windows: Callable[[bool], str]) -> None:
+    def _crear_piezas(self, arranque_windows: Callable[[bool], str], ventana_juego: Callable[[], bool]) -> None:
         """Las piezas de la app, cada una con lo que necesita de las demás."""
         configuracion, cache, datos, cliente, duelos = self.configuracion, self.cache, self.datos, self.cliente, self.duelos
-        self.mis_cuentas = Cuentas(configuracion, cache, cliente, al_recuperar_clave=lambda: self.sesiones.reabrir())
+        self.mis_cuentas = Cuentas(configuracion, cache, cliente, al_recuperar_clave=self._clave_recuperada)
         self.partidas = Partidas(cache, cliente, self.cuentas, self.cfg["inicio_temporada"])
         self.comparador = Comparador(self.cfg, duelos, cliente, datos, self.cuentas, self.partidas)
-        self.calculadora = calculadora.Calculadora(duelos)
+        self.calculadora = calculadora.Calculadora(duelos, plataforma=lambda: self.cfg["plataforma"])
         self.pool = Campeones(duelos, datos, self.cuentas, self.partidas)
         self._ajustes = Ajustes(
             configuracion, datos, self.comparador, self.actualizador, arranque_windows, self._ajustes_guardados
@@ -169,6 +187,7 @@ class App:
             self._seleccion,
             grabador=lambda: self.grabador,
             al_ver_cliente=self._al_ver_cliente,
+            ventana_juego=ventana_juego,
         )
 
     # --- lo que llevan las piezas ---------------------------------------------------------------
@@ -190,8 +209,18 @@ class App:
         return self.vigia.modo
 
     @property
+    def jugando(self) -> bool:
+        """Desde que empieza la carga hasta que acaba la partida, se vea o no el cliente."""
+        return self.fase in EN_JUEGO or self.modo != "previa"
+
+    @property
     def reloj(self) -> float | None:
         return self.vigia.reloj
+
+    @property
+    def reloj_leido(self) -> float:
+        """Cuándo se leyó el reloj (time.time()): desde entonces ha seguido andando."""
+        return self.vigia.reloj_leido
 
     @property
     def cuenta_activa(self) -> str | None:
@@ -220,13 +249,10 @@ class App:
     # --- arranque ---------------------------------------------------------------------
     def arrancar(self) -> None:
         self._arranco = True
-        try:
-            self.comprobar_clave()
-        except ClaveInvalida as e:
-            self.mis_cuentas.error_clave = str(e)
-        except ErrorRiot as e:
-            logger.warning("No se pudo comprobar la clave: %s", e)
-        threading.Thread(target=self._bucle, args=(self.vigia.paso, 2.5), name="vigia", daemon=True).start()
+        # Sin esperar a Riot, que sin red tarda (y la ventana con él): la clave la prueba el hilo «riot» (Cuentas.poner_al_dia).
+        self.mis_cuentas.cargar_conocidas()
+        threading.Thread(target=self._bucle, args=(self._vigilar, 2.5), name="vigia", daemon=True).start()
+        threading.Thread(target=self._bucle, args=(self.vigia.preguntar_a_riot, 2.5), name="riot", daemon=True).start()
         threading.Thread(target=self._bucle, args=(self._fondo, 20), name="fondo", daemon=True).start()
         # Con cuentas ya conocidas la región también lo es; si no (app recién instalada), el recolector
         # espera a que se abra el cliente y diga de qué región es.
@@ -235,6 +261,20 @@ class App:
         self.actualizador.arrancar()
         if config.CONGELADA and self.cfg.get("siempre_en_marcha") and not inicio_windows.activo():
             inicio_windows.poner(True)
+
+    def _vigilar(self) -> None:
+        try:
+            self.vigia.mirar_cliente()
+        finally:
+            self._frenar_recolector()
+
+    def _frenar_recolector(self) -> None:
+        """Mientras juegas, el recolector espera, también en las regiones de cuota propia: leer cada partida (1 MB de JSON) y
+        guardarla es procesador y disco. Lo que estuviera pidiendo se queda a la espera, no se pierde."""
+        if self.recolector and self.jugando:
+            for c in self.recolector.clientes:
+                for host in (c.region, c.plataforma):
+                    c.limitador.penalizar(host, FRENO_RECOLECTOR_S)
 
     def _al_ver_cliente(self) -> None:
         if self.recolector is None and self._arranco:
@@ -251,6 +291,7 @@ class App:
             pool=self.partidas.pool,
             mis_partidas=self.mis_partidas,
             mis_puuids=lambda: set(self.cuentas),
+            cuentas_completas=self.mis_cuentas.completas,
             cliente_propio=self.cliente,
             cuota_libre=self._cuota_libre,
             referencias=self.comparador.para_el_recolector,
@@ -292,6 +333,7 @@ class App:
         """El historial propio en segundo plano (sin estorbar a una partida que se está cargando)."""
         if self.error_clave or self.sesiones.cargando():
             return
+        self.revisor.reanudar()
         for puuid in list(self.cuentas):
             self.partidas.sincronizar(puuid, ocupada=self.sesiones.cargando)
         if self.cuentas and self.fase not in EN_JUEGO:
@@ -302,20 +344,23 @@ class App:
             self._datos_mirados = time.time()
             self.datos.refrescar(self.cache)
         if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO and time.time() - self._podada > CADA_PODA_S:
-            self._podada = time.time()
+            completas = self.mis_cuentas.completas()
+            self._podada = time.time() - (0 if completas else CADA_PODA_S - REINTENTO_PODA_S)
             self.podar_cache()
         if self.recolector and self.fase not in PARTIDA_CERCA + EN_JUEGO:
+            if time.time() - self._resumen_duelos[0] > CADA_RESUMEN_S:
+                self._resumen_duelos = (time.time(), self.duelos.resumen())
             self.calculadora.poner_al_dia()
         if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO:
             self.pool.poner_al_dia(ocupada=lambda: self.fase in PARTIDA_CERCA + EN_JUEGO)
 
     def podar_cache(self) -> None:
         """Quita de cache.db las partidas de otros de hace meses y lo que ya caducó (Cache.podar); la primera vez, que
-        quita lo de meses de golpe, devuelve el espacio a Windows."""
+        quita lo de meses de golpe, devuelve el espacio a Windows. Si aún no se sabe cuál es alguna de tus cuentas, las
+        partidas ni se tocan: las suyas parecerían de otro."""
         ahora = time.time()
-        partidas, kv = self.cache.podar(
-            set(self.cuentas), int((ahora - DIAS_PARTIDAS_AJENAS * 86400) * 1000), ahora - DIAS_KV * 86400
-        )
+        mias = set(self.cuentas) if self.mis_cuentas.completas() else set()
+        partidas, kv = self.cache.podar(mias, int((ahora - DIAS_PARTIDAS_AJENAS * 86400) * 1000), ahora - DIAS_KV * 86400)
         if partidas or kv:
             logger.info("cache.db: fuera %d partidas de otros jugadores y %d datos caducados", partidas, kv)
         if self.cache.compactar_si_sobra():
@@ -329,14 +374,22 @@ class App:
         carpeta = self.grabador.carpeta_reciente() if self.grabador else None
         self.revisor.en_segundo_plano(s.id, s.yo, panel, carpeta)
 
+    def _clave_recuperada(self) -> None:
+        self.sesiones.reabrir()
+        self.vigia.ultimo_sondeo = 0.0  # con otros PUUID, tu partida se abre cuando Riot la vuelva a dar: que sea ya
+        self.revisor.reintentar_ya()
+
     def _ajustes_guardados(self, nuevo: Json) -> None:
         self.comparador.olvidar()
         if "grabar" in nuevo:
             self.grabador = (self.grabador or Grabador(self.cfg)) if nuevo["grabar"] else None
+        if "cuentas" in nuevo:
+            self.mis_cuentas.quitar_las_demas()
+            self.mis_cuentas.comprobada = False  # si alguna no se encuentra ahora (sin red), se vuelve a mirar
         for rid in nuevo.get("cuentas", []):
             threading.Thread(target=self.mis_cuentas.apuntar, args=(rid,), daemon=True).start()
-        if self.sesion:
-            self.sesion.invalidar_panel()  # las notas y las reglas nuevas salen ya en el panel
+        for s in filter(None, (self.sesiones.manual, self.sesiones.propia)):
+            s.invalidar_panel()  # las notas y las reglas nuevas salen ya en el panel
 
     # --- lo que piden el panel y las sesiones -------------------------------------------------------
     def comprobar_clave(self) -> None:
@@ -415,11 +468,15 @@ class App:
         return self.pool.lista()
 
     def campeon(self, a: int, pos: str) -> Json:
-        return self.pool.ficha(a, pos)
+        """Sus duelos, para estudiarlos. En partida no, por lo mismo que duelo_de: la misma ficha, vacía y con oculto."""
+        if not self.jugando:
+            return {**self.pool.ficha(a, pos), "oculto": False}
+        nada = {"n": 0, "v": 0, "contado": True, "master_n": 0, "master_v": 0, "rivales": []}
+        return {"campeon": a, "pos": pos, "nombre": self.datos.nombre(a), "icono": self.datos.icono(a), **nada, "oculto": True}
 
     def duelo_de(self, a: int, pos: str, b: int) -> Json | None:
         """El duelo entero, para estudiarlo. En partida no: lo que hacen los que ganan es una lectura (para_el_modo)."""
-        return None if self.fase in EN_JUEGO else self.comparador.duelo(a, pos, b)
+        return None if self.jugando else self.comparador.duelo(a, pos, b)
 
     def poner_objetivo(self, pos: str, id_: str) -> Resultado:
         return self.revisor.poner_objetivo(pos, id_)
@@ -477,18 +534,18 @@ class App:
         aviso = ""
         if modo is not None and modo != MODO_SIN_BORDES:
             aviso = (
-                "El juego no está en ventana sin bordes: el panel no puede salir encima. "
-                "Cámbialo en Opciones > Vídeo > Modo de ventana."
+                "El panel no puede salir encima del juego. En una partida (vale la herramienta de práctica) pulsa Esc y, "
+                "en Vídeo > Modo de ventana, elige Sin bordes."
             )
         return {"activo": True, "atajo": self.cfg.get("atajo_overlay", ""), "aviso": aviso}
 
-    def _estado_recolector(self) -> Json | None:
-        if time.time() - self._resumen_duelos[0] > 30:
-            r: Json = self.duelos.resumen()
-            r["activo"] = bool(self.recolector)
-            r["pool"] = [{"campeon": self.datos.nombre(c), "pos": an.NOMBRE_POS.get(p, p)} for c, p in self.partidas.pool()]
-            self._resumen_duelos = (time.time(), r)
-        return self._resumen_duelos[1]
+    def _estado_recolector(self) -> Json:
+        """Solo para mirarlo (/api/estado). Las partidas las cuenta el hilo de fondo: aquí la ventana esperaría."""
+        return {
+            **self._resumen_duelos[1],
+            "activo": bool(self.recolector),
+            "pool": [{"campeon": self.datos.nombre(c), "pos": an.NOMBRE_POS.get(p, p)} for c, p in self.partidas.pool()],
+        }
 
     def estado(self, contar: bool = True) -> Json:
         # El overlay también pide el estado, pero estar escondido encima del juego no es "mirar el panel".
@@ -503,7 +560,7 @@ class App:
             "reloj": self.reloj,
             "overlay": self._estado_overlay(),
             "cuenta": self.cuentas.get(self.cuenta_activa or "", ""),
-            "clave": {"ok": not self.error_clave, "error": self.error_clave},
+            "clave": self.mis_cuentas.estado(),
             "cuota": limitador.estado(self.cliente.region),
             "sync": self.sync,
             "grabacion": self.grabador.estado() if self.grabador else None,
@@ -543,4 +600,5 @@ def crear_app(
         duelos=duelos or BaseDuelos(),
         grabador=Grabador(cfg) if grabar and cfg.get("grabar") else None,
         arranque_windows=arranque_windows,
+        ventana_juego=lambda: bool(ventana_juego()),
     )

@@ -4,18 +4,23 @@ Los cambios importantes de cada versión. El formato sigue [Keep a Changelog](ht
 
 ## [Sin publicar]
 
-Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
+## [3.0.0] - 2026-12-30
+
+El plan de esta versión está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 
 ### Añadido
 
+- Al abrirla por primera vez, la app dice solo lo siguiente que hay que hacer: poner la clave, revisar la conexión, corregir la cuenta o abrir el cliente. La clave se puede cambiar en Ajustes sin esperar a que caduque.
+- Guía de instalación para jugadores en el README y, en LEEME, qué hacer si algo no va.
 - El recolector guarda los primeros minutos de cada partida de Master+: el oro de las cinco líneas, cuándo sube de nivel cada jungla, por dónde va y las kills. Son la base para saber qué lado del mapa conviene. Se quedan 20 días, unos 240 MB.
-- El cálculo de los dos lados del mapa (`deepprep/lados.py`): con los diez campeones, qué línea irá por delante, qué jungla llega antes a nivel 4, quién gana la pelea si chocáis y dónde estará su jungla al 3:00. `herramientas/validar_lados.py` mide cuánto acierta con partidas que no ha visto.
-- «¿Top o bot?», la tabla de los dos lados, si juegas jungla: arriba en la pantalla de carga y en el overlay, donde ocupa el sitio del duelo (que sigue en el panel). Da cifras de los dos lados, nunca cuál elegir, y en gris las que no son una diferencia clara. Se calcula antes de empezar y no cambia durante la partida. Hasta tener 2 000 partidas de Master+ dice cuántas lleva.
-- En la revisión, esa tabla frente a lo que pasó: por dónde empezaste y dónde estabas al 3:00, qué línea acabó por delante, si chocasteis los junglas y dónde estaba el rival. Solo en las partidas que se jugaron con la tabla.
+- El cálculo de los dos lados del mapa (`deepprep/lados.py`): con los diez campeones, qué línea irá por delante, qué jungla llega antes a nivel 4 y dónde estará su jungla al 3:00. `herramientas/validar_lados.py` mide cuánto acierta con partidas que no ha visto. Quién gana si chocan los dos junglas se calcula y se mide, pero no sale: acierta lo mismo que una moneda (1 266 de 2 503).
+- «¿Top o bot?», la tabla de los dos lados, si juegas jungla: arriba en la pantalla de carga y en el overlay, donde ocupa el sitio del duelo (que sigue en el panel). Da cifras de los dos lados, nunca cuál elegir, y en gris las que no son una diferencia clara. Se calcula antes de empezar y no cambia durante la partida. Hasta tener 2 000 partidas de Master+ dice cuántas lleva, y nada va en color si de algún campeón hay menos de 30. Dónde estará su jungla al 3:00 sale de cómo se juega en tu región, y la tabla dice qué parte de las partidas es de ella cuando son menos de la mitad.
+- En la revisión, esa tabla frente a lo que pasó: por dónde empezaste y dónde estabas al 3:00, qué línea acabó por delante, quién llegó antes a nivel 4 y dónde estaba el rival. Solo en las partidas que se jugaron con la tabla.
 - «Tu progreso», en Revisiones: por posición, qué se repite en tus clasificatorias frente a tu rival de cada partida (centinelas de control, CS, muertes, primer dragón…), cómo ha ido cambiando y si las 20 últimas son distintas de verdad. Algo solo sale si pasa en las partidas antiguas y en las recientes, ganando y perdiendo; lo demás se dice que no se sostiene. También dice si mueres antes de los objetivos rivales más de lo que tocaría por azar.
-- Un objetivo cada vez: eliges uno de los que tienes en contra y la app cuenta en cuántas partidas lo cumples desde entonces, y en cuántas antes.
+- Un objetivo cada vez: eliges uno de los que tienes en contra y la app cuenta en cuántas partidas lo cumples desde entonces, y en cuántas antes. No sale ninguno que ya cumplas de media.
 - La pestaña Campeones: tu pool con todos los rivales de cada campeón, sin esperar a la selección. De cada rival, cuánto se le gana en Master+, el oro de más al 10, cómo te va a ti y cuántas veces te ha tocado; al pulsarlo sale el duelo entero. Los duelos se cuentan solos una vez al día, cuando no estás en partida.
 - Pantalla de inicio: sin partida, la app abre con tu última partida, tu objetivo, las recientes y tus campeones, y cada cosa lleva a su pestaña. Recién instalada, sin partidas tuyas todavía, sigue saliendo la explicación.
+- El aviso de Riot Games (la app no es suya ni la respalda), siempre a la vista en Ajustes, con su texto oficial.
 - Filtros en Revisiones por resultado, posición, cola y campeón. Valen para la lista y para el mapa de muertes.
 
 ### Seguridad
@@ -24,8 +29,36 @@ Camino de la 3.0: el plan está en [docs/PLAN-3.0.md](docs/PLAN-3.0.md).
 
 ### Cambiado
 
-- Instalar una versión ya no copia los archivos encima de la anterior: se prepara entera en una carpeta aparte y se cambia una por otra. Si algo falla, vuelve la que había, y no lo reintenta sola hasta el día siguiente.
+- Instalar una versión ya no copia los archivos encima de la anterior: se prepara entera en una carpeta aparte y se cambia una por otra. Antes del cambio se comprueba archivo a archivo, por si el antivirus se ha llevado alguno, y si la nueva no llega a arrancar vuelve sola la que había, sin reintentarlo hasta el día siguiente.
+- Aspecto nuevo, «El corte». La cabecera de la partida es tu campeón contra tu rival directo, uno a cada lado de una diagonal, y esa misma inclinación la llevan las barras de «¿Top o bot?» (hechas de marcas, con el 50 % señalado), las de victorias y tu objetivo, con una pieza por partida. La última partida, la pestaña Campeones y las revisiones llevan el arte del campeón cortado igual. Los apartados ya no van en cajas: una línea y un título más grande. Tus notas van lo primero y la letra de máquina queda para las cifras. El overlay sigue sobrio, en sus cajas, para que se lea encima del juego.
+- El overlay nombra primero al campeón y luego al jugador, y lo destacado va delante y con la letra más grande.
+- El mismo color significa lo mismo en todas partes: en un duelo de Master+, verde o rojo solo si la diferencia es clara para esas partidas. Las barras de victorias enseñan lo que se apartan del 50%, y las partidas se cuentan siempre como «9V 6D».
+- La revisión empieza con una frase: desde cuándo mandó un equipo en oro y cuántas de tus muertes fueron justo antes de un objetivo rival, y el gráfico marca ese minuto con una línea violeta. El mapa de los primeros minutos ya no une los puntos con líneas, que cruzaban muros, y separa los que coinciden.
+- Ya jugando, tampoco llevan verde ni rojo las etiquetas, las victorias y las rachas de los diez jugadores, ni en el panel ni en el overlay. Antes de empezar y al acabar, sí.
+- Las consultas a Riot solo salen en la barra lateral cuando se acercan al tope.
+- Las partidas de Master+ lo son de verdad: en todas jugó alguien de las listas de Maestro, Gran Maestro o Challenger. Antes el recolector acababa siguiendo a jugadores de fuera de ellas. Lo ya guardado no se borra, pero no cuenta hasta que se comprueba, así que al principio algunos duelos tendrán menos partidas.
+- El plan ya no dice adónde irá el primer gank del jungla rival, ni la revisión si se cumplió: medido, no acierta más que el azar. Lo que hizo en sus partidas sigue en su tarjeta.
+- En partida, la app gasta unas cuatro veces menos procesador y ya no lee la base de duelos, que antes contaba entera cada 30 segundos. El recolector de otras regiones espera mientras juegas, y las ventanas solo se rehacen cuando cambia algo que enseñan.
+- Durante la partida, la pestaña Campeones se cierra y vuelve al acabar, y en Revisiones no hay nada en verde ni en rojo.
+- El minuto del primer gank del jungla rival dice que es la mediana de todos, y las peleas de tu duelo, cuántas son.
+- Todo lo que se pulsa se alcanza con el tabulador.
 - El overlay es 60 píxeles más alto, para que quepan las seis tarjetas del jungla rival junto a la tabla.
+
+### Corregido
+
+- Si el cliente del LoL se cerraba o tardaba en contestar a media partida, o al reconectarte, la app creía que no estabas jugando y volvía a enseñar el plan y los duelos. Ahora sigue en modo partida hasta que acaba, y tampoco se actualiza mientras tanto.
+- La revisión de una partida se perdía al cerrar la app nada más acabar, al buscar a otro jugador mientras jugabas o si caducaba la clave. Ahora queda pendiente y se termina después.
+- Al abrir la app sin red no reconocía tus cuentas, y la limpieza podía borrar partidas antiguas de la que no estuviera abierta en el cliente.
+- Una clave de Riot de otra aplicación borraba todas las revisiones y el objetivo.
+- Los LP no salían en la revisión si la partida siguiente empezaba enseguida.
+- Una clave recién pegada se daba por caducada a los 20 segundos, aunque Riot tarda un par de minutos en activarla.
+- Sin conexión, la app no decía nada o enseñaba un error técnico, y una cuenta mal escrita se guardaba sin avisar de que no existe.
+- Recién instalada, Ajustes no dejaba guardar nada hasta tener una cuenta. Y con el aviso de la clave a la vista, la ventana cortaba por abajo el aviso de Riot Games.
+- Un corte de red en la pantalla de carga dejaba jugadores sin datos toda la partida. Ahora se vuelven a pedir.
+- El overlay enseñaba la partida anterior mientras cargaba la nueva, no se podía encender si la app había arrancado con él apagado y no se enteraba de un cambio del modo de ventana.
+- El overlay y la ventana no cabían en pantallas pequeñas o con mucha escala, se cortaba la última línea de las notas y, en modos con más de cinco por equipo, faltaban jugadores.
+- Los nombres largos pisaban el porcentaje del duelo.
+- Quitar una cuenta en Ajustes no valía hasta reiniciar, y la app podía tardar en cerrarse si tenía algo pedido a Riot.
 
 ## [2.3.0] - 2026-12-29
 
@@ -233,7 +266,8 @@ Primera versión, como Porofesor.
 - Grabación integrada de cada partida.
 - Actualizaciones automáticas desde GitHub Releases: la versión nueva espera a que se cierre la vieja y se instala ella.
 
-[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v2.3.0...HEAD
+[Sin publicar]: https://github.com/Samuelmartinezduran/deep-prep/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v3.0.0
 [2.3.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.3.0
 [2.2.1]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.1
 [2.2.0]: https://github.com/Samuelmartinezduran/deep-prep/releases/tag/v2.2.0

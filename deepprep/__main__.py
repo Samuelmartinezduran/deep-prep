@@ -6,9 +6,12 @@ elige con qué empieza y --puerto N pone su canal de control en ese puerto (si n
 
 import json
 import logging
+import os
 import sys
 import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -49,6 +52,10 @@ def main() -> None:
     if "--demo" in sys.argv:
         _demo()
         return
+    if config.CONGELADA:
+        # Lo que se abre desde la app (el navegador, el Explorador) hereda su carpeta actual, y Windows no deja renombrar una
+        # que lo sea de un programa abierto: con la del programa, estorbaría al actualizar.
+        os.chdir(Path.home())
     for aviso in config.AVISOS:  # la mudanza de los datos de Porofesor, si la ha habido
         logger.info("%s", aviso)
 
@@ -79,8 +86,11 @@ def main() -> None:
     app.arrancar()
     threading.Thread(target=srv.serve_forever, name="servidor", daemon=True).start()
     logger.info("Deep Prep en %s", url)
-    if con_ventana and _ventanas(app):
+    act = app.actualizador
+    if con_ventana and _ventanas(app, al_cargar=act.ha_arrancado):
         return
+    if not act.cargada.is_set() and not act.arranca_sin_ventana(ha_fallado=con_ventana):
+        sys.exit(1)  # quien la ha instalado vuelve a poner la de antes
     _seguir_mientras_haga_falta(app)
 
 
@@ -99,8 +109,9 @@ def _terminar_actualizacion(actualizador: ModuleType) -> None:
     actualizador.terminar_actualizacion(sys.argv[i + 1], sys.argv[i + 2], modo)
 
 
-def _ventanas(app: "AppDelPanel", demo: bool = False) -> bool:
-    """Abre las ventanas (bloquea hasta que la app se cierra) y devuelve True.
+def _ventanas(app: "AppDelPanel", demo: bool = False, al_cargar: Callable[[], None] | None = None) -> bool:
+    """Abre las ventanas (bloquea hasta que la app se cierra) y devuelve True. al_cargar: se llama con la interfaz ya
+    cargada y atendiendo, también si la ventana empieza escondida.
 
     Si la interfaz no arranca (le falta algo a Qt en el paquete, por ejemplo), lo apunta en el registro y devuelve
     False: la app sigue sin ventanas, grabando y recogiendo duelos. demo: la ventana de la demo, sin overlay encima del
@@ -114,7 +125,12 @@ def _ventanas(app: "AppDelPanel", demo: bool = False) -> bool:
         from .nativa.ventanas import VentanasQt
 
         titulo = "Deep Prep · demo" if demo else "Deep Prep"
-        VentanasQt(app, titulo=titulo, demo=demo).arrancar(oculta="--oculta" in sys.argv and not demo)
+        ventanas = VentanasQt(app, titulo=titulo, demo=demo)
+        if al_cargar:
+            from PySide6.QtCore import QTimer
+
+            QTimer.singleShot(0, ventanas, al_cargar)  # se queda en espera hasta que la interfaz carga y empieza a atender
+        ventanas.arrancar(oculta="--oculta" in sys.argv and not demo)
         return True
     except Exception:  # cualquier fallo de Qt: mejor sin ventanas que sin grabar ni recoger
         logger.exception("La interfaz no ha podido arrancar; sigo sin ventanas")

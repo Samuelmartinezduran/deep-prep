@@ -8,6 +8,7 @@ Riot devuelva 429.
 import gzip
 import http.client
 import json
+import logging
 import math
 import threading
 import time
@@ -20,6 +21,8 @@ from typing import Any
 
 from .constantes import LIGA_COLA, SOLO_DUO
 from .tipos import Cancelada, Cfg, Json
+
+logger = logging.getLogger(__name__)
 
 # Sin User-Agent propio, Cloudflare rechaza el de urllib con "error code: 1010".
 USER_AGENT = "deep-prep/2.0"
@@ -148,8 +151,7 @@ class Cliente:
         clave = self._leer_clave()
         if not clave:
             raise ClaveInvalida(
-                "Falta tu clave de la API de Riot. Entra en developer.riotgames.com con tu cuenta del LoL, "
-                "copia la clave y pégala aquí."
+                "Falta tu clave de Riot. Es gratis: entra en su web con tu cuenta del LoL, copia la clave y pégala aquí."
             )
         url = f"https://{host}{ruta}"
         for intento in range(4):
@@ -171,7 +173,9 @@ class Cliente:
                 if e.code == 404:
                     return None
                 if e.code in (401, 403):
-                    raise ClaveInvalida(f"Riot rechaza la clave ({e.code}). Suele ser que ha caducado.") from e
+                    raise ClaveInvalida(
+                        "Riot no acepta tu clave. Las de desarrollo caducan a las 24 horas: copia una nueva y pégala aquí."
+                    ) from e
                 if e.code == 429:
                     self.limitador.penalizar(host, _segundos_de_espera(e.headers.get("Retry-After")) + 1)
                     continue
@@ -186,7 +190,8 @@ class Cliente:
                 if intento < 3:
                     time.sleep(1.5 * (intento + 1))
                     continue
-                raise ErrorRiot(f"Sin conexión con {host}: {e}") from e
+                logger.info("Sin conexión con %s: %r", host, e)  # el detalle, al registro: el texto sale en pantalla
+                raise ErrorRiot("Sin conexión con Riot. Revisa tu conexión a internet.") from e
         raise ErrorRiot(f"Demasiados reintentos en {ruta}")
 
     def poner_plataforma(self, plataforma: str, region: str) -> None:

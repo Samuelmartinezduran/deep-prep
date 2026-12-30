@@ -2,6 +2,7 @@ module DeepPrep
 singleton Tema 1.0 Tema.qml
 Ajustes 1.0 Ajustes.qml
 AreaTexto 1.0 AreaTexto.qml
+ArteCampeon 1.0 ArteCampeon.qml
 BandaClave 1.0 BandaClave.qml
 BarraDemo 1.0 BarraDemo.qml
 BarraLateral 1.0 BarraLateral.qml
@@ -39,15 +40,18 @@ Interruptor 1.0 Interruptor.qml
 Lista 1.0 Lista.qml
 Logo 1.0 Logo.qml
 Mapa 1.0 Mapa.qml
+Marcas 1.0 Marcas.qml
 MiniaturaMuerte 1.0 MiniaturaMuerte.qml
 Notas 1.0 Notas.qml
 Novedades 1.0 Novedades.qml
 Opciones 1.0 Opciones.qml
 Overlay 1.0 Overlay.qml
 Panel 1.0 Panel.qml
+Piezas 1.0 Piezas.qml
 Pista 1.0 Pista.qml
 Principal 1.0 Principal.qml
 Progreso 1.0 Progreso.qml
+Pulsable 1.0 Pulsable.qml
 Racha 1.0 Racha.qml
 Rango 1.0 Rango.qml
 Recorrido 1.0 Recorrido.qml
