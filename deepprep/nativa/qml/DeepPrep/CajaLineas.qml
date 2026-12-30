@@ -100,21 +100,4 @@ Caja {
             }
         }
     }
-    Column {
-        visible: !!lineas.datos && lineas.datos.pie !== ""
-        width: lineas.anchoDentro
-        spacing: 12
-
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: Tema.linea
-        }
-        Rico {
-            width: parent.width
-            text: lineas.datos ? lineas.datos.pie : ""
-            color: Tema.texto3
-            font.pixelSize: 13
-        }
-    }
 }

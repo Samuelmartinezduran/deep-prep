@@ -39,7 +39,7 @@ class Revisor(unittest.TestCase):
         self.carpeta.mkdir()
 
     def revisar(self, carpeta=None, panel=None, intentos=1):
-        return self.revisor.revisar(123, DIANA["puuid"], panel or {"gank": None, "lineas": []}, carpeta, intentos, pausa=0)
+        return self.revisor.revisar(123, DIANA["puuid"], panel or {"lineas": []}, carpeta, intentos, pausa=0)
 
     def test_con_grabacion_guarda_junto_al_video_y_hace_los_clips(self):
         inicio = PARTIDA["info"]["gameStartTimestamp"] / 1000
@@ -47,7 +47,7 @@ class Revisor(unittest.TestCase):
         (self.carpeta / "series.json").write_text(json.dumps({"1": inicio - 30}), encoding="utf-8")
         hechos = threading.Event()
         with mock.patch.object(revisiones.Revisor, "hacer_clips", side_effect=lambda *a: hechos.set()) as clips:
-            rev = self.revisar(self.carpeta, panel={"gank": None, "lineas": [], "equipos": {}})
+            rev = self.revisar(self.carpeta, panel={"lineas": [], "equipos": {}})
             self.assertTrue(hechos.wait(5))
         self.assertEqual(clips.call_args.args, (ID, {1: 30}))  # 30 s de pantalla de carga grabados
         self.assertEqual((rev["desfase"], rev["carpeta"]), ({"1": 30}, str(self.carpeta)))
@@ -81,7 +81,7 @@ class Revisor(unittest.TestCase):
     def pendiente(self, game_id=123):
         """Acaba una partida, pero su hilo no llega a correr (la app se cierra justo entonces)."""
         with mock.patch.object(revisiones.threading, "Thread"):
-            self.revisor.en_segundo_plano(game_id, DIANA["puuid"], {"gank": None, "lineas": []}, None)
+            self.revisor.en_segundo_plano(game_id, DIANA["puuid"], {"lineas": []}, None)
 
     def otra_copia(self):
         """La app que se abre después, con la misma cache.db."""
@@ -144,7 +144,7 @@ class Revisor(unittest.TestCase):
         self.app.cuentas.clear()
         self.app.cuentas["puuid-viejo"] = "Diana#EUW"
         with mock.patch.object(revisiones.threading, "Thread"):
-            self.revisor.en_segundo_plano(123, "puuid-viejo", {"gank": None, "lineas": []}, None)
+            self.revisor.en_segundo_plano(123, "puuid-viejo", {"lineas": []}, None)
         revisor, _ = self.otra_copia()
         revisor.cuentas.clear()
         revisor.cuentas[DIANA["puuid"]] = "Diana#EUW"
@@ -164,7 +164,7 @@ class Revisor(unittest.TestCase):
                 cuentas.clear()
                 cuentas["puuid-viejo"] = apuntada
                 with mock.patch.object(revisiones.threading, "Thread"):
-                    revisor.en_segundo_plano(123, "puuid-viejo", {"gank": None, "lineas": []}, None)
+                    revisor.en_segundo_plano(123, "puuid-viejo", {"lineas": []}, None)
                 revisor._en_marcha.clear()
                 cuentas.clear()
                 with registro_de("deepprep.revisiones"):
@@ -198,7 +198,7 @@ class Revisor(unittest.TestCase):
         self.pendiente()
         revisor, riot = self.otra_copia()
         original = riot.partida
-        segunda: dict[str, Any] = {"gank": None, "lineas": [], "equipos": {"aliado": []}}
+        segunda: dict[str, Any] = {"lineas": [], "equipos": {"aliado": []}}
 
         def partida(id_, **kw):
             revisor.en_segundo_plano(123, DIANA["puuid"], segunda, self.carpeta)

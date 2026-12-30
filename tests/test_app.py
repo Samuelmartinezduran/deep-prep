@@ -892,7 +892,7 @@ class RevisionYAjustes(unittest.TestCase):
         with gzip.open(DATOS / "linea.json.gz", "rt", encoding="utf-8") as f:
             riot.crudo_linea = json.load(f)
         diana = next(p for p in riot.crudo["info"]["participants"] if p["championId"] == 131)
-        rev = app.revisor.revisar(123, diana["puuid"], {"gank": None, "lineas": []}, None, intentos=1, pausa=0)
+        rev = app.revisor.revisar(123, diana["puuid"], {"lineas": []}, None, intentos=1, pausa=0)
         self.assertEqual(riot.pedida, "EUW1_123")
         self.assertTrue(app.duelos.vista(riot.crudo["metadata"]["matchId"]))  # la partida también entra en tus duelos
         # pero solo tu registro, con la fecha de la partida: los otros nueve no son de Master+
@@ -939,7 +939,7 @@ class RevisionYAjustes(unittest.TestCase):
         diana = next(p for p in riot.crudo["info"]["participants"] if p["championId"] == 131)
 
         def revisar(tabla):
-            panel = {"gank": None, "lineas": [], "lados": tabla}
+            panel = {"lineas": [], "lados": tabla}
             return app.revisor.revisar(123, diana["puuid"], panel, None, intentos=1, pausa=0)
 
         self.assertEqual(revisar(tabla)["lados"]["al_tres"], "bot")
@@ -1130,8 +1130,8 @@ class ModosDeJuego(unittest.TestCase):
         p = app.estado()["panel"]
         json.dumps(p)
         self.assertEqual((p["cola"], p["modo"], p["completo"], p["rol"]["elegible"]), ("ARAM", "aram", False, False))
-        vacio = (p["jungla"], p["rival_linea"], p["duelo"], p["historial"], p["gank"], p["lineas"], p["plan"])
-        self.assertEqual(vacio, (None, None, None, None, None, [], []))
+        vacio = (p["jungla"], p["rival_linea"], p["duelo"], p["historial"], p["lineas"], p["plan"])
+        self.assertEqual(vacio, (None, None, None, None, [], []))
         filas = p["equipos"]["aliado"] + p["equipos"]["rival"]
         self.assertEqual({f["rol"] for f in filas}, {""})  # en ARAM no hay posiciones
         self.assertFalse(any(f["cargando"] for f in filas))

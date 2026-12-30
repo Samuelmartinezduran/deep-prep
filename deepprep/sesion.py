@@ -385,7 +385,7 @@ class Sesion:
             "notas": self._notas(),
         }
         if not self.completo:
-            vacio: Panel = {"jungla": None, "rival_linea": None, "lineas": [], "gank": None, "historial": None, "plan": []}
+            vacio: Panel = {"jungla": None, "rival_linea": None, "lineas": [], "historial": None, "plan": []}
             return {**comun, **vacio, "duelo": None, "lados": None, "avisos": self._avisos_basicos(filas)}
         por_pos = self._por_posicion(filas)
         jr = por_pos["rival"].get("JUNGLE")
@@ -394,7 +394,6 @@ class Sesion:
         rl = por_pos["rival"].get(self.mi_rol) if self.mi_rol not in ("", "JUNGLE") else None
         rival_linea, perfil_linea = self._rival_de_linea(rl, muestras, lineas)
         lineas_juego = an.lineas_de_juego(por_pos["aliado"], por_pos["rival"])
-        gank = _gank(perfil)
         historial = self._historial(muestras, por_pos, ahora_ms)
         avisos = self._avisos(filas, perfil, jr, historial, grupos, perfil_linea, rl)
         duelo = self._duelo(yo, por_pos)
@@ -405,7 +404,6 @@ class Sesion:
             "jungla": jungla,
             "rival_linea": rival_linea,
             "lineas": lineas_juego,
-            "gank": gank,
             "historial": historial,
             "avisos": avisos,
             "plan": self._plan(lineas_juego, perfil, perfil_linea, rl),
@@ -744,17 +742,6 @@ def plan_de_linea(rival: str | None, al10: Json | None, inicio: Json | None) -> 
         lado = "arriba" if inicio["lado"] == "sup" else "abajo"
         plan.append(f"Su jungla suele empezar en {inicio['buff']}: hoy, {lado}.")
     return plan
-
-
-def _gank(perfil: Json | None) -> Json | None:
-    """Si su primer gank va casi siempre a la misma línea (4 o más partidas, la mitad o más): {línea, veces, n}."""
-    if not (perfil and perfil["ganks"]):
-        return None
-    total = sum(perfil["ganks"].values())
-    linea, veces = max(perfil["ganks"].items(), key=lambda x: x[1])
-    if total >= 4 and veces / total >= 0.5:
-        return {"linea": linea, "veces": veces, "n": total}
-    return None
 
 
 def _aviso_de_tu_duelo(historial: Json | None) -> list[AvisoConPeso]:

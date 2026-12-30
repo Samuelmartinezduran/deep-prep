@@ -576,7 +576,7 @@ def rival_linea(r: Mapping[str, Any] | None) -> Json | None:
     }
 
 
-def lineas(ls: Sequence[Mapping[str, Any]], gank: Mapping[str, Any] | None, modo: str | None) -> Json:
+def lineas(ls: Sequence[Mapping[str, Any]], modo: str | None) -> Json:
     return {
         "titulo": "Líneas" if modo == "juego" else "Dónde va a haber errores",
         "lineas": [
@@ -589,7 +589,6 @@ def lineas(ls: Sequence[Mapping[str, Any]], gank: Mapping[str, Any] | None, modo
             }
             for l in ls
         ],
-        "pie": f"Su primer gank fue a {b(gank['linea'])} en {gank['veces']} de {gank['n']} partidas." if gank else "",
     }
 
 
@@ -683,7 +682,7 @@ def panel(e: Mapping[str, Any]) -> Json:
         "rival": [fila(f, basico, neutro) for f in p["equipos"]["rival"]],
         "rival_linea": rival_linea(p.get("rival_linea")),
         "jungla": jungla(p.get("jungla")),
-        "lineas": lineas(p.get("lineas") or [], p.get("gank"), modo),
+        "lineas": lineas(p.get("lineas") or [], modo),
         "historial": historial(p.get("historial"), neutro),
         "lados": lados(p.get("lados"), caras_de(p)),
         "duelo": duelo(p.get("duelo")),

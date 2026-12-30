@@ -48,7 +48,6 @@ if p:
             "| aliado:",
             l["aliado"],
         )
-    print("GANK:", p["gank"])
     h = p["historial"]
     if h:
         print("HISTORIAL:", h["alcance"], h["n"], h["mi_campeon"], h["campeon"], "| duelo directo:", h["vs_directo"])

@@ -51,7 +51,7 @@ class Revision(unittest.TestCase):
         self.assertGreater(oro_suyo, 0)
 
     def test_prevision_contra_lo_que_paso(self):
-        panel = {"gank": {"linea": "top", "veces": 3, "n": 5}, "lineas": [{"linea": "bot", "veredicto": "Aquí se equivocan"}]}
+        panel = {"lineas": [{"linea": "bot", "veredicto": "Aquí se equivocan"}]}
         r = revisar(self.partida, self.linea, self.yo["puuid"], str, panel=panel)
         temas = [f["tema"] for f in r["prevision"]]
         self.assertEqual(temas, ["Rival de bot con más errores"])  # el primer gank no: no se puede predecir (PLAN-3.0)

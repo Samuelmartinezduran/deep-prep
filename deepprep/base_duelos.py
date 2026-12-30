@@ -54,6 +54,7 @@ class BaseDuelos(BaseSQLite):
     def __init__(self, ruta: str | Path = RUTA_DB) -> None:
         # El recolector y la app la usan a la vez desde dos procesos (con el recolector suelto): se espera más.
         super().__init__(ruta, espera=30)
+        self._db.execute("PRAGMA synchronous=NORMAL")  # como la caché: sin esperar al disco en cada partida
         with self._lock:
             # Una base de antes de la 2.1.2 (t) o de la 3.0 (lista). Añadir una columna no reescribe la tabla: es instantáneo.
             for tabla, columna in (("reg", "t REAL"), ("reg", "lista INTEGER"), ("rutas", "lista INTEGER")):
