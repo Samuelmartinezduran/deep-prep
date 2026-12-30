@@ -5,7 +5,8 @@
 - Actualizar: cada 6 horas mira la última versión publicada en GitHub. Si hay una nueva, la descarga,
   comprueba que la ha firmado el autor (firma.py) y que ha llegado entera (sha256), y la instala cuando no estorba:
   sin partida, sin selección, sin grabación y sin revisión pendiente. Sola espera a que la ventana esté cerrada; con
-  «Actualizar ahora», en el aviso de la versión nueva, se instala en el momento.
+  «Actualizar ahora», en el aviso de la versión nueva, se instala en el momento. La versión nueva se comprueba entera
+  antes de ponerla y, si no llega a arrancar, vuelve la de antes.
   Los datos del usuario están en otra carpeta y no se tocan.
 - De Porofesor a Deep Prep: hasta la 1.0.2 la app se llamaba Porofesor. Esas versiones se actualizan desde
   su repositorio de descargas, donde va también la 2.0.0 (zip puente, ver herramientas/publicar.py), y piden
@@ -15,7 +16,9 @@
 Desde el código (la copia de Samuel) no hace nada de esto.
 """
 
+import contextlib
 import ctypes
+import errno
 import hashlib
 import json
 import logging
@@ -28,7 +31,7 @@ import threading
 import time
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -65,11 +68,28 @@ OTRA_VEZ = " Vuelve a pulsar al acabar o se instalará sola."
 # para instalarla una y otra vez; así, sola no lo reintenta hasta pasado un día (el botón sí).
 FALLO = CARPETA_DESCARGA / "fallo.txt"
 TRAS_UN_FALLO_S = 24 * 3600
+# La lista de los archivos del paquete ({ruta: [tamaño, sha256]}), que escribe herramientas/publicar.py. Va dentro del zip,
+# así que la cubre la firma: con ella se sabe si a lo descomprimido o a la copia les falta algo.
+MANIFIESTO = "manifiesto.json"
+# Lo deja en su carpeta la versión instalada cuando ya ha cargado (Actualizador.ha_arrancado).
+ARRANCADA = "arrancada.txt"
+# Se le pasa a la recién instalada mientras quien la ha instalado espera a ver si arranca: si no puede, tiene que cerrarse
+# con un código de error, sin quedarse a medias ni enseñar nada.
+ESTRENO = "--estrenar"
+# Pasado esto sigue abierta sin haber cargado: es lenta, no está rota. Se la deja en paz y no se vuelve atrás.
+ESPERA_ARRANQUE_S = 10 * 60
+MARGEN_DISCO = 50 * 2**20
+# Lo que no se arregla reintentando: el disco lleno (39 y 112) y lo que el antivirus da por malo (225 y 226).
+ERRORES_FIJOS = (39, 112, 225, 226)
 # Notas de la versión que se acaba de descargar: la versión nueva las enseña una vez al abrirse.
 NOVEDADES = config.DATOS / "novedades.json"
 # Última versión cuyas novedades se han visto. Si no está, quien viene de una versión que no la guardaba.
 VISTA = config.DATOS / "version_vista.txt"
 DESLIGADO = SIN_VENTANA | getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+
+
+class PaqueteIncompleto(OSError):
+    """A la versión nueva le falta algo, o no es lo que se publicó: volver a copiarla no lo arregla."""
 
 
 def version(texto: object) -> tuple[int, ...]:
@@ -135,8 +155,10 @@ def _abrir_la_instalada() -> None:
     except (OSError, ValueError):
         pass
     exe = CARPETA_PROGRAMA / EXE
-    if exe.is_file():
-        subprocess.Popen([str(exe)], cwd=str(CARPETA_PROGRAMA), creationflags=DESLIGADO)
+    try:
+        _abrir(exe)
+    except OSError as e:
+        logger.error("No se pudo abrir %s: %r", exe, e)
 
 
 # --- de Porofesor a Deep Prep -------------------------------------------------------------------------------
@@ -206,7 +228,8 @@ def _al_lado(destino: Path) -> tuple[Path, Path]:
 
 
 def _reintentar(hacer: Callable[[], None]) -> OSError | None:
-    """Lo intenta durante medio minuto: el antivirus o Windows pueden tener algo abierto. Devuelve el último error."""
+    """Lo intenta durante medio minuto: el antivirus o Windows pueden tener algo abierto. Devuelve el último error.
+    Si es de los que no se pasan esperando, no insiste."""
     error: OSError | None = None
     for _intento in range(20):
         try:
@@ -214,8 +237,32 @@ def _reintentar(hacer: Callable[[], None]) -> OSError | None:
             return None
         except OSError as e:
             error = e
+            if isinstance(e, PaqueteIncompleto) or e.errno == errno.ENOSPC or getattr(e, "winerror", None) in ERRORES_FIJOS:
+                break
             time.sleep(1.5)
     return error
+
+
+@contextlib.contextmanager
+def _turno(espera_s: float = 1) -> Iterator[bool]:
+    """Un solo proceso instalando (o limpiando) a la vez en CARPETA_PROGRAMA. Da False si lo tiene otro. Se espera poco: el
+    que llega segundo no tiene que instalar otra vez lo que acaba de poner el primero."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
+    k32.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = (ctypes.c_void_p,)
+    carpeta = hashlib.sha256(os.path.normcase(CARPETA_PROGRAMA.absolute()).encode()).hexdigest()[:16]
+    h = k32.CreateMutexW(None, False, f"Local\\DeepPrep-instalar-{carpeta}")
+    # 0: es suyo; 0x80: también, el que lo tenía se cerró sin soltarlo. Sin cerrojo (h nulo), como si estuviera libre.
+    mio = not h or k32.WaitForSingleObject(h, int(espera_s * 1000)) in (0, 0x80)
+    try:
+        yield mio
+    finally:
+        if h:
+            if mio:
+                k32.ReleaseMutex(h)
+            k32.CloseHandle(h)
 
 
 def _copiar_al_disco(origen: str, destino: str) -> str:
@@ -231,36 +278,105 @@ def _tamanos(carpeta: Path) -> dict[Path, int]:
     return {f.relative_to(carpeta): f.stat().st_size for f in carpeta.rglob("*") if f.is_file()}
 
 
+def leer_manifiesto(carpeta: Path) -> dict[str, tuple[int, str]]:
+    """{ruta: (tamaño, sha256)} de los archivos del paquete. Todos lo llevan: sin él no se sabe si está entero, y no se
+    instala (tampoco uno hecho a mano con PyInstaller: para probar, herramientas/publicar.py --solo-construir)."""
+    try:
+        datos = json.loads((carpeta / MANIFIESTO).read_text(encoding="utf-8"))
+        return {str(ruta): (int(tamano), str(huella)) for ruta, (tamano, huella) in datos.items()}
+    except (FileNotFoundError, ValueError, TypeError, AttributeError) as e:
+        raise PaqueteIncompleto(f"{carpeta} no trae la lista de sus archivos: {e!r}") from e
+
+
+def comprobar_archivos(carpeta: Path, manifiesto: dict[str, tuple[int, str]]) -> None:
+    """Lanza PaqueteIncompleto si a carpeta le falta algo del manifiesto o no es lo que se publicó."""
+    for ruta, (_tamano, huella) in manifiesto.items():
+        try:
+            with open(carpeta / ruta, "rb") as f:
+                igual = hashlib.file_digest(f, "sha256").hexdigest() == huella
+        except FileNotFoundError as e:
+            raise PaqueteIncompleto(f"Falta {carpeta / ruta}") from e
+        if not igual:
+            raise PaqueteIncompleto(f"{carpeta / ruta} no es el que se publicó")
+
+
+def _comprobar_espacio(carpeta: Path, necesita: int) -> None:
+    libre = shutil.disk_usage(carpeta).free
+    if libre < necesita + MARGEN_DISCO:
+        raise OSError(errno.ENOSPC, f"Hacen falta {(necesita + MARGEN_DISCO) >> 20} MB libres y hay {libre >> 20}")
+
+
 def _preparar(origen: Path, instalada: Path, nueva: Path) -> None:
     """La versión nueva entera en su carpeta aparte, con lo que hubiera en la instalada que no es del programa."""
     if nueva.exists():
         shutil.rmtree(nueva)
-    shutil.copytree(origen, nueva, ignore=shutil.ignore_patterns(EXE_VIEJO), copy_function=_copiar_al_disco)
-    if _tamanos(nueva) != {f: t for f, t in _tamanos(origen).items() if f.name != EXE_VIEJO}:
-        raise OSError(f"La copia en {nueva} no ha quedado igual")
-    _marcar_version(nueva)
+    manifiesto = leer_manifiesto(origen)
     # _internal es del empaquetado: lo que la nueva ya no trae sobra. Fuera de ahí puede haber algo de la persona.
-    for archivo in _tamanos(instalada) if instalada.exists() else ():
-        if archivo.parts[0] != "_internal" and archivo.name != EXE_VIEJO and not (nueva / archivo).exists():
+    del_programa = {Path(ruta) for ruta in (*manifiesto, MANIFIESTO, ARRANCADA, "version.txt", EXE_VIEJO)}
+    suyos = {
+        archivo: tamano
+        for archivo, tamano in (_tamanos(instalada) if instalada.exists() else {}).items()
+        if archivo.parts[0] != "_internal" and archivo not in del_programa
+    }
+    nueva.mkdir(parents=True)
+    _comprobar_espacio(nueva, sum(t for t, _ in manifiesto.values()) + sum(suyos.values()))
+    # Del paquete, solo lo del manifiesto: ni Porofesor.exe ni lo que hubiera en la carpeta donde se descomprimió.
+    for de, archivos in ((origen, [*map(Path, manifiesto), Path(MANIFIESTO)]), (instalada, list(suyos))):
+        for archivo in archivos:
             (nueva / archivo).parent.mkdir(parents=True, exist_ok=True)
-            _copiar_al_disco(str(instalada / archivo), str(nueva / archivo))
+            try:
+                _copiar_al_disco(str(de / archivo), str(nueva / archivo))
+            except FileNotFoundError as e:
+                raise PaqueteIncompleto(f"Falta {de / archivo}") from e
+    comprobar_archivos(nueva, manifiesto)
+    _marcar_version(nueva)
+
+
+def _mover(origen: Path, destino: Path) -> None:
+    """Cambia el nombre de una carpeta. Si Windows no deja (basta con que un programa la tenga como carpeta actual), pasa
+    lo que hay dentro uno a uno; si algo no se puede mover, devuelve lo ya movido. El .exe va el último: si está, está todo.
+    """
+    try:
+        os.rename(origen, destino)
+        return
+    except OSError:
+        if not origen.is_dir():
+            raise
+    destino.mkdir(exist_ok=True)
+    movidas: list[Path] = []
+    try:
+        for cosa in sorted(origen.iterdir(), key=lambda c: c.name == EXE):
+            os.rename(cosa, destino / cosa.name)
+            movidas.append(cosa)
+    except OSError:
+        for cosa in reversed(movidas):
+            _reintentar(lambda cosa=cosa: os.rename(destino / cosa.name, cosa))  # type: ignore[misc]
+        with contextlib.suppress(OSError):
+            destino.rmdir()
+        raise
+    with contextlib.suppress(OSError):  # la que no se podía renombrar se queda, vacía
+        origen.rmdir()
 
 
 def _cambiar(origen: Path, destino: Path, nueva: Path, anterior: Path) -> None:
     """Aparta la instalada y pone la nueva en su sitio. Si lo segundo falla, la instalada vuelve."""
-    if destino.exists():
-        if anterior == origen:  # han abierto a mano la apartada: no puede borrarse a sí misma
+    if destino.exists() and any(destino.iterdir()):
+        entera = (destino / EXE).is_file()
+        if anterior == origen and entera:  # han abierto a mano la apartada: no puede borrarse a sí misma
             raise OSError(f"Ya hay una instalada en {destino}")
         if _en_uso(destino):  # Windows sí deja renombrar la carpeta de un programa abierto, y se quedaría sin sus archivos
             raise PermissionError(f"Aún corre algo desde {destino}")
-        if anterior.exists():
-            shutil.rmtree(anterior)
-        os.rename(destino, anterior)
+        if entera or not (anterior / EXE).is_file():
+            if anterior.exists():
+                shutil.rmtree(anterior)
+            _mover(destino, anterior)
+        else:  # un cambio que se quedó a medias: la buena es la apartada
+            shutil.rmtree(destino)
     try:
-        os.rename(nueva, destino)
+        _mover(nueva, destino)
     except OSError:
         if anterior.exists() and anterior != origen:
-            os.rename(anterior, destino)
+            _mover(anterior, destino)
         raise
 
 
@@ -268,18 +384,59 @@ def _poner(origen: Path, destino: Path) -> OSError | None:
     """Instala en destino la versión que hay en origen, o la deja como estaba y devuelve por qué.
 
     Primero se copia entera al lado y luego se cambian los nombres de las dos carpetas, que es un momento: en destino
-    nunca hay mezcla de versiones. La de antes se queda en «.anterior» hasta que la nueva arranca (_quitar_apartadas).
+    nunca hay mezcla de versiones. La de antes se queda en «.anterior» hasta que la nueva arranca (_limpiar).
     """
     nueva, anterior = _al_lado(destino)
-    instalada = destino if destino.exists() else anterior  # se quedó apartada si se fue la luz entre los dos cambios
+    # Se quedó apartada si se fue la luz entre los dos cambios.
+    instalada = destino if (destino / EXE).is_file() or not anterior.exists() else anterior
     error = _reintentar(lambda: _preparar(origen, instalada, nueva)) or _reintentar(
         lambda: _cambiar(origen, destino, nueva, anterior)
     )
     if error:
         shutil.rmtree(nueva, ignore_errors=True)
-        if not destino.exists() and anterior.exists() and anterior != origen:  # tampoco se pudo volver atrás
-            _reintentar(lambda: os.rename(anterior, destino))
+        # Tampoco se pudo volver atrás.
+        if not (destino / EXE).is_file() and (anterior / EXE).is_file() and anterior != origen:
+            _reintentar(lambda: _mover(anterior, destino))
     return error
+
+
+def _estrenar(origen: Path, destino: Path, *opciones: str) -> OSError | None:
+    """Abre la versión recién puesta en destino y, si hay una de antes, espera a que arranque: si se cierra con un error, la
+    de antes vuelve a su sitio. Devuelve por qué no ha arrancado (None: ha arrancado, o es lenta y sigue en ello)."""
+    nueva, anterior = _al_lado(destino)
+    hay_otra = anterior != origen and (anterior / EXE).is_file()
+    try:
+        p = _abrir(destino / EXE, *opciones, *([ESTRENO] if hay_otra else []))
+        if hay_otra:
+            _esperar_arranque(p, destino / ARRANCADA)
+        return None
+    except OSError as e:
+        if hay_otra:
+            otro = _reintentar(lambda: _cambiar(destino, destino, anterior, nueva))  # lo mismo, al revés
+            if otro:
+                logger.error("No se pudo volver a la versión de antes, que sigue en %s: %r", anterior, otro)
+            shutil.rmtree(nueva, ignore_errors=True)
+        return e
+
+
+def _abrir(exe: Path, *opciones: str) -> "subprocess.Popen[bytes]":
+    return subprocess.Popen([str(exe), *opciones], cwd=str(exe.parent), creationflags=DESLIGADO)
+
+
+def _esperar_arranque(p: "subprocess.Popen[bytes]", marca: Path) -> None:
+    """Hasta que la versión nueva dice que ha cargado. Lanza OSError si se cierra antes con un error.
+
+    Con código 0 se ha cerrado porque ha querido (alguien la ha cerrado, o ya había otra abierta): no está rota.
+    """
+    fin = time.monotonic() + ESPERA_ARRANQUE_S
+    while time.monotonic() < fin:
+        codigo = p.poll()  # antes de mirar la marca: puede dejarla y cerrarse entre una cosa y la otra
+        if marca.exists() or codigo == 0:
+            return
+        if codigo is not None:
+            raise OSError(f"La versión nueva se ha cerrado al arrancar (código {codigo})")
+        time.sleep(0.5)
+    logger.warning("La versión nueva sigue abierta pero no ha acabado de cargar; no se toca")
 
 
 def _apuntar_fallo(error: OSError) -> None:
@@ -297,10 +454,38 @@ def _fallo_hace_poco() -> bool:
         return False
 
 
-def _quitar_apartadas() -> None:
-    """Lo que deja _poner al lado, cuando ya ha arrancado la versión instalada."""
-    for carpeta in _al_lado(CARPETA_PROGRAMA):
-        shutil.rmtree(carpeta, ignore_errors=True)
+def _olvidar_fallo() -> None:
+    """Fuera el fallo apuntado si es de esta versión o de una anterior. El de una más nueva se queda: esta es la de antes,
+    que ha vuelto, y sin él la instalaría otra vez."""
+    try:
+        if version(FALLO.read_text(encoding="utf-8").partition(":")[0]) <= version(__version__):
+            FALLO.unlink()
+    except OSError:
+        pass
+
+
+def _es_la_instalada() -> bool:
+    return bool(config.CONGELADA) and Path(sys.executable).parent.resolve() == CARPETA_PROGRAMA.resolve()
+
+
+def _borrar(carpetas: Iterable[Path]) -> None:
+    for carpeta in carpetas:
+        for _intento in range(5):  # el que ha instalado esta puede estar aún cerrándose
+            shutil.rmtree(carpeta, ignore_errors=True)
+            if not carpeta.exists():
+                break
+            time.sleep(1)
+
+
+def _limpiar() -> None:
+    """Lo que deja una actualización, cuando ya ha arrancado la versión instalada: la descarga, la apartada y lo preparado.
+    Espera a que acabe quien la ha instalado, que corre desde la descarga."""
+    with _turno(60) as mio:
+        if mio:
+            if not Path(sys.executable).resolve().is_relative_to(CARPETA_DESCARGA.resolve()):
+                _borrar([CARPETA_DESCARGA / "nueva"])
+            if _es_la_instalada():
+                _borrar(_al_lado(CARPETA_PROGRAMA))
 
 
 def _pasar_de_porofesor(exe: Path, vieja: Path) -> None:
@@ -327,6 +512,14 @@ def instalar_si_hace_falta() -> bool:
     aqui = Path(sys.executable).parent.resolve()
     if aqui == CARPETA_PROGRAMA.resolve():
         return False
+    with _turno() as mio:
+        if not mio:
+            logger.info("Ya se está instalando una versión; no hago nada")
+            return True
+        return _instalar(aqui)
+
+
+def _instalar(aqui: Path) -> bool:
     # Abrir el .exe de un zip viejo no puede pisar una versión más nueva ya instalada (se actualizó sola).
     instalada = _version_instalada()
     if version(instalada) > version(__version__):
@@ -350,7 +543,11 @@ def instalar_si_hace_falta() -> bool:
     crear_acceso_directo(ESCRITORIO, exe)
     # Descargada a mano encima de una Porofesor (ya cerrada arriba): fuera sus accesos directos y su programa.
     quitar_restos_de_porofesor()
-    subprocess.Popen([str(exe)], cwd=str(CARPETA_PROGRAMA), creationflags=DESLIGADO)
+    error = _estrenar(aqui, CARPETA_PROGRAMA)
+    if error:
+        logger.error("La versión %s no arranca: %r. Se abre la que hay.", __version__, error)
+        _apuntar_fallo(error)
+        _abrir_la_instalada()
     return True
 
 
@@ -371,39 +568,52 @@ def _cerrar_la_instalada(puerto: int | None = None) -> None:
 
 def terminar_actualizacion(pid: str | int, destino: str | Path, modo: str | None = None) -> bool:
     """Lo hace la versión nueva ("--actualizar PID DESTINO [--oculta|--mostrar]"): espera a que la vieja se cierre,
-    se pone en su sitio (_poner) y se abre. Sin modo (lo piden la 1.0.0 y la 1.0.1), se decide por el arranque del PC.
+    se pone en su sitio (_poner), se abre y, si no arranca, deja otra vez la de antes (_estrenar). Sin modo (lo piden la
+    1.0.0 y la 1.0.1), se decide por el arranque del PC.
 
     Si la pide una Porofesor (1.0.x), DESTINO es su carpeta (...\\Programs\\Porofesor): la versión nueva se instala
     en la de Deep Prep, sin Porofesor.exe, pone los accesos directos nuevos y quita los viejos y el programa viejo."""
-    k32 = ctypes.windll.kernel32
-    h = k32.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
-    if h:
-        k32.WaitForSingleObject(h, 120_000)
-        k32.CloseHandle(h)
-    origen = Path(sys.executable).parent
-    destino = Path(destino)
+    with _turno() as mio:
+        if not mio:
+            logger.warning("Ya se está instalando otra versión; la %s no se instala", __version__)
+            return False
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
+        if h:
+            k32.WaitForSingleObject(h, 120_000)
+            k32.CloseHandle(h)
+        if modo not in ("--oculta", "--mostrar"):
+            modo = "--oculta" if _segundos_encendido() < ARRANQUE_RECIENTE_S else "--mostrar"
+        return _actualizar(Path(sys.executable).parent, Path(destino), modo == "--oculta")
+
+
+def _actualizar(origen: Path, destino: Path, oculta: bool) -> bool:
     vieja: Path | None = None
     if destino.name.lower() == "porofesor" and destino.resolve() != CARPETA_PROGRAMA.resolve():
         vieja, destino = destino, CARPETA_PROGRAMA
+    opciones = ["--oculta"] if oculta else []
     error = _poner(origen, destino)
     if not error:
         if vieja:
             _pasar_de_porofesor(destino / EXE, vieja)
-    else:
-        logger.error("No se pudo instalar la %s en %s: %r. Se abre la que había.", __version__, destino, error)
-        _apuntar_fallo(error)
-        if vieja:  # la Porofesor de antes sigue entera: se abre esa, que ya lo volverá a intentar
-            destino = vieja
-    if modo not in ("--oculta", "--mostrar"):
-        modo = "--oculta" if _segundos_encendido() < ARRANQUE_RECIENTE_S else "--mostrar"
-    exe = destino / (EXE_VIEJO if destino == vieja else EXE)
-    if not exe.is_file():
-        logger.error("No está %s: hay que volver a descargar la app", exe)
-        return False
-    subprocess.Popen([str(exe)] + (["--oculta"] if modo == "--oculta" else []), cwd=str(destino), creationflags=DESLIGADO)
+        error = _estrenar(origen, destino, *opciones)
     if not error:
-        logger.info("Versión %s instalada; se abre %s", __version__, "escondida" if modo == "--oculta" else "a la vista")
-    return not error
+        logger.info("Versión %s instalada; se abre %s", __version__, "escondida" if oculta else "a la vista")
+        return True
+    logger.error("No se pudo instalar la %s en %s: %r. Se abre la que había.", __version__, destino, error)
+    _apuntar_fallo(error)
+    exe = destino / EXE
+    if vieja and (vieja / EXE_VIEJO).is_file():  # la Porofesor de antes sigue entera: ya lo volverá a intentar
+        exe = vieja / EXE_VIEJO
+    # Hasta la 2.3.0 no miran FALLO: escondidas la bajarían (70 MB) y se cerrarían para instalarla una y otra vez. Con la
+    # ventana a la vista no se instala nada solo. Las que sí lo miran son las que traen manifiesto.
+    if not (exe.parent / MANIFIESTO).is_file():
+        opciones = []
+    try:
+        _abrir(exe, *opciones)
+    except OSError as e:
+        logger.error("No se pudo abrir %s: %r. Hay que volver a descargar la app", exe, e)
+    return False
 
 
 # --- actualizaciones ----------------------------------------------------------------------------------------
@@ -417,14 +627,24 @@ class Actualizador:
         self._carpeta_nueva: Path | None = None
         self._cerrojo = threading.Lock()
         self._aplicada = False
+        self.cargada = threading.Event()  # la app ya ha acabado de arrancar, bien o mal (ha_arrancado)
+        self._cargada_bien = False
+
+    def ha_arrancado(self, bien: bool = True) -> None:
+        """Lo llama __main__ cuando la ventana ya ha cargado (o, sin ventanas, el resto). Deja la marca que espera quien ha
+        instalado esta versión y, desde ese momento, sobra la de antes. bien=False: la ventana no ha cargado y la app sigue
+        sin ella; no se borra nada."""
+        if bien and _es_la_instalada():
+            try:
+                (CARPETA_PROGRAMA / ARRANCADA).write_text(__version__, encoding="utf-8")
+            except OSError as e:
+                logger.warning("No se pudo apuntar que la app ha arrancado: %r", e)
+            _olvidar_fallo()
+        self._cargada_bien = bien
+        self.cargada.set()
 
     def arrancar(self) -> None:
         if config.CONGELADA:
-            # Restos de una actualización ya instalada.
-            if not Path(sys.executable).resolve().is_relative_to(CARPETA_DESCARGA.resolve()):
-                shutil.rmtree(CARPETA_DESCARGA / "nueva", ignore_errors=True)
-            if Path(sys.executable).parent.resolve() == CARPETA_PROGRAMA.resolve():
-                threading.Thread(target=_quitar_apartadas, name="apartadas", daemon=True).start()
             # Lo de Porofesor que no se pudo quitar al pasar a Deep Prep (p. ej. aún corría algo desde ahí).
             if CARPETA_PROGRAMA_VIEJA.exists() or ESCRITORIO_VIEJO.exists() or inicio_windows.ACCESO_VIEJO.exists():
                 threading.Thread(target=quitar_restos_de_porofesor, name="restos", daemon=True).start()
@@ -450,6 +670,9 @@ class Actualizador:
             logger.warning("No se pudieron leer las novedades de %s: %s", __version__, e)
 
     def _bucle(self) -> None:
+        # Hasta que la app no carga no se borra lo de antes ni se busca otra versión (se descomprime donde limpia _limpiar).
+        if self.cargada.wait(ESPERA_ARRANQUE_S) and self._cargada_bien:
+            _limpiar()
         ultima = 0.0
         while True:
             try:

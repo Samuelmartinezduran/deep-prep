@@ -3,15 +3,20 @@
 PyInstaller, las comprobaciones y GitHub van de mentira: ninguna prueba construye la app ni sale a la red.
 """
 
+import base64
 import contextlib
 import io
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
+from deepprep import firma
+from herramientas import firmar
 from tests.test_mudanza import RAIZ, cargar_publicar
 
 
@@ -100,7 +105,19 @@ class Main(unittest.TestCase):
         self.llamadas.pasar_comprobaciones.return_value = []
         self.llamadas.empaquetar.side_effect = lambda salida: salida / "dist" / "DeepPrep"
         self.llamadas.comprimir.side_effect = lambda v, puente=False, dist=None, carpeta=None: carpeta / f"DeepPrep-{v}.zip"
-        for nombre in ("pasar_comprobaciones", "poner_version", "empaquetar", "comprimir", "publicar", "token", "firmar"):
+        self.llamadas.comprobar_que_se_puede.return_value = self.llamadas.sin_cambios.return_value = "c0317"
+        for nombre in (
+            "pasar_comprobaciones",
+            "comprobar_que_se_puede",
+            "sin_cambios",
+            "poner_version",
+            "empaquetar",
+            "comprimir",
+            "probar_arranque",
+            "publicar",
+            "token",
+            "firmar",
+        ):
             parche = mock.patch.object(self.publicar, nombre, getattr(self.llamadas, nombre))
             parche.start()
             self.addCleanup(parche.stop)
@@ -121,8 +138,8 @@ class Main(unittest.TestCase):
         self.llamadas.token.assert_not_called()
         self.llamadas.firmar.firmar_zip.assert_not_called()
 
-    def test_sin_la_clave_de_firma_no_se_empieza(self):
-        self.llamadas.firmar.comprobar_clave.side_effect = SystemExit("no está la clave")
+    def test_si_no_se_puede_publicar_no_se_empieza(self):
+        self.llamadas.comprobar_que_se_puede.side_effect = SystemExit("no está la clave")
         with self.assertRaises(SystemExit):
             self.main("2.0.1", "Notas")
         self.llamadas.pasar_comprobaciones.assert_not_called()
@@ -146,7 +163,6 @@ class Main(unittest.TestCase):
     def test_publicar_sigue_igual(self):
         emp = self.publicar.EMP
         self.main("2.0.1", "Notas", "--puente")
-        self.llamadas.poner_version.assert_called_once_with("2.0.1")
         self.llamadas.empaquetar.assert_called_once_with(emp)
         zip_ruta, zip_puente = emp / "DeepPrep-2.0.1.zip", emp / "puente" / "DeepPrep-2.0.1.zip"
         self.assertEqual(
@@ -154,14 +170,108 @@ class Main(unittest.TestCase):
         )
         self.assertEqual(
             self.llamadas.publicar.call_args_list,
-            [mock.call("2.0.1", "Notas", zip_ruta), mock.call("2.0.1", "Notas", zip_puente, self.publicar.REPO_PUENTE)],
+            [
+                mock.call("2.0.1", "Notas", zip_ruta, commit="c0317"),
+                mock.call("2.0.1", "Notas", zip_puente, self.publicar.REPO_PUENTE),
+            ],
         )
+
+    def test_si_el_paquete_no_arranca_no_se_firma(self):
+        self.llamadas.probar_arranque.side_effect = SystemExit("no arranca")
+        with self.assertRaises(SystemExit):
+            self.main("2.0.1", "Notas")
+        self.llamadas.firmar.firmar_zip.assert_not_called()
+        self.llamadas.publicar.assert_not_called()
+
+    def test_si_el_codigo_cambia_mientras_se_construye_no_se_publica(self):
+        self.llamadas.sin_cambios.return_value = "otro"
+        with self.assertRaisesRegex(SystemExit, "ha cambiado"):
+            self.main("2.0.1", "Notas")
+        self.llamadas.firmar.firmar_zip.assert_not_called()
 
     def test_sin_version_solo_empaqueta(self):
         self.main()
         self.llamadas.poner_version.assert_not_called()
         self.llamadas.empaquetar.assert_called_once_with(self.publicar.EMP)
         self.llamadas.publicar.assert_not_called()
+
+
+class SePuedePublicar(unittest.TestCase):
+    """Lo que se mira antes de construir nada, con GitHub, git y la clave de mentira."""
+
+    def setUp(self):
+        self.publicar = cargar_publicar()
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.semilla = bytes(range(32))
+        clave = firmar.publica(self.semilla).hex()
+        self.enterContext(mock.patch.object(firmar, "CLAVE", carpeta / "clave.dpapi"))
+        self.enterContext(mock.patch.object(firma, "CLAVES", (clave,)))
+        firmar.guardar(self.semilla)
+        self.firma_publicada: str | None = f'CLAVES: tuple[str, ...] = ("{clave}",)\n'
+        self.estado, self.subido, self.etiqueta = "", True, None
+        self.poner = mock.Mock()
+        self.enterContext(
+            mock.patch.multiple(
+                self.publicar,
+                github=self.github,
+                git=lambda *args: self.estado if args[0] == "status" else "c0317",
+                leer_version=lambda: "3.0.0",
+                poner_version=self.poner,
+            )
+        )
+
+    def github(self, metodo, url, datos=None, tipo="", tok=None):
+        self.assertEqual(metodo, "GET")
+        hay: dict[str, object] = {"/releases/latest": {"tag_name": "v2.3.0"}}
+        if self.firma_publicada is not None:
+            hay["/firma.py?ref=v2.3.0"] = {"content": base64.encodebytes(self.firma_publicada.encode()).decode()}
+        if self.subido:
+            hay["/commits/c0317"] = {"sha": "c0317"}
+        if self.etiqueta:
+            hay["/commits/v3.0.0"] = {"sha": self.etiqueta}
+        for fin, respuesta in hay.items():
+            if url.endswith(fin):
+                return respuesta
+        raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
+
+    def se_puede(self, v="3.0.0"):
+        return self.publicar.comprobar_que_se_puede(v, "de mentira")
+
+    def test_con_todo_en_orden(self):
+        self.assertEqual(self.se_puede(), "c0317")
+        self.etiqueta = "c0317"
+        self.assertEqual(self.se_puede(), "c0317")
+
+    def test_la_version(self):
+        for v in ("3.0", "v3.0.0", "3.0.0-beta", "3.0.0.1", "03.0.0", "Notas"):
+            with self.subTest(v), self.assertRaisesRegex(SystemExit, "X.Y.Z"):
+                self.se_puede(v)
+        for v in ("2.3.0", "2.2.9"):
+            with self.subTest(v), self.assertRaisesRegex(SystemExit, "última publicada"):
+                self.se_puede(v)
+
+    def test_la_clave_la_tiene_que_aceptar_la_ultima_publicada(self):
+        self.firma_publicada = f'CLAVES = ("{"ab" * 32}",)\n'
+        with self.assertRaisesRegex(SystemExit, "no acepta la clave"):
+            self.se_puede()
+        self.firma_publicada = None  # la 2.3.0 no miraba firmas
+        self.assertEqual(self.se_puede(), "c0317")
+
+    def test_lo_que_se_publica_esta_en_un_commit_subido(self):
+        self.estado = " M deepprep/app.py"
+        with self.assertRaisesRegex(SystemExit, "sin guardar"):
+            self.se_puede()
+        self.estado, self.subido = "", False
+        with self.assertRaisesRegex(SystemExit, "haz push"):
+            self.se_puede()
+        self.subido, self.etiqueta = True, "otro"
+        with self.assertRaisesRegex(SystemExit, "Ya hay una etiqueta"):
+            self.se_puede()
+
+    def test_si_la_version_no_esta_puesta_la_pone_y_se_para(self):
+        with self.assertRaisesRegex(SystemExit, "Haz commit"):
+            self.se_puede("3.0.1")
+        self.poner.assert_called_once_with("3.0.1")
 
 
 class Subir(unittest.TestCase):
@@ -178,8 +288,9 @@ class Subir(unittest.TestCase):
             for sufijo in ("", ".sha256", ".firma"):
                 Path(f"{zip_ruta}{sufijo}").write_bytes(b"x")
             with mock.patch.multiple(publicar, github=github, token=lambda: "de mentira"), sin_salida():
-                publicar.publicar("2.0.1", "Notas", zip_ruta)
+                publicar.publicar("2.0.1", "Notas", zip_ruta, commit="c0317")
         self.assertTrue(pedidos[0][2]["draft"])
+        self.assertEqual(pedidos[0][2]["target_commitish"], "c0317")  # si no, la etiqueta iría a lo último de main
         self.assertEqual([p[1] for p in pedidos[1:4]], ["a.zip", "a.zip.sha256", "a.zip.firma"])
         self.assertEqual(pedidos[4], ("PATCH", "https://version", {"draft": False, "make_latest": "true"}))
 

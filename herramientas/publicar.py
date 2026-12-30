@@ -3,29 +3,41 @@
 Uso: py herramientas/publicar.py 2.0.1 "Qué cambia" [--puente]   (sin versión: solo empaqueta, para probar)
      py herramientas/publicar.py [2.0.1] [--puente] --solo-construir CARPETA
 
-1. Pasa lo mismo que la CI: ruff format --check, ruff check, mypy y las pruebas con cobertura (y su mínimo). Si
+1. Antes de nada comprueba que se puede publicar (comprobar_que_se_puede): la versión es X.Y.Z y mayor que la última
+   publicada, está puesta en deepprep/__init__.py, no hay cambios sin guardar, el commit está en GitHub y la clave de firma
+   de este PC (ver firmar.py) la acepta también la última versión publicada, que es la que tienen instalada los amigos.
+   Si la versión no está puesta, la pone y se para, para que se suba con su commit.
+2. Pasa lo mismo que la CI: ruff format --check, ruff check, mypy y las pruebas con cobertura (y su mínimo). Si
    algo falla, no publica. ruff, mypy y coverage salen del entorno de desarrollo si lo hay
    (.venv en el proyecto o ~/.venvs/deep-prep); si no, de este mismo python.
-2. Pone la versión en deepprep/__init__.py y empaqueta con PyInstaller + ffmpeg, sin lo que no se usa de Qt.
-3. Comprime en empaquetado/DeepPrep-X.Y.Z.zip con su huella (.sha256) y lo firma (.firma) con la clave de este PC (ver
-   firmar.py). Si no está la clave, se para antes de empezar: la app no instala nada sin firmar.
-4. Crea la versión en borrador en el repositorio público de Deep Prep (código y descargas), sube los tres archivos y la
-   publica al final: nadie la ve a medio subir.
-5. Con --puente, publica también la misma versión en el repositorio de descargas de Porofesor, del que se
+3. Empaqueta con PyInstaller + ffmpeg, sin lo que no se usa de Qt, y con la lista de sus archivos (manifiesto.json).
+4. Comprime en empaquetado/DeepPrep-X.Y.Z.zip con su huella (.sha256), abre la app de ese zip escondida y en carpetas aparte
+   para ver que arranca, y lo firma (.firma).
+5. Crea la versión en borrador en el repositorio público de Deep Prep (código y descargas), con la etiqueta en el commit
+   que se ha construido, sube los tres archivos y la publica al final: nadie la ve a medio subir.
+6. Con --puente, publica también la misma versión en el repositorio de descargas de Porofesor, del que se
    actualizan las 1.0.x, con el zip puente (empaquetado/puente/, ver comprimir): así les llega sola.
 La clave de GitHub sale del administrador de credenciales de git; no se guarda en ningún sitio.
 
-Con --solo-construir CARPETA hace lo mismo hasta el paso 3, pero todo dentro de CARPETA (lo de PyInstaller, el zip
+Con --solo-construir CARPETA hace los pasos 2 a 4, pero todo dentro de CARPETA (lo de PyInstaller, el zip
 con su huella y, con --puente, el zip puente en CARPETA/puente), sin firmar y sin subir nada. Tampoco cambia la versión: si se
 le da una, tiene que ser la de deepprep/__init__.py.
 """
 
+import ast
+import base64
+import contextlib
 import hashlib
 import json
+import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -33,7 +45,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from herramientas import firmar  # noqa: E402  hace falta la ruta de arriba
+from deepprep import actualizador, sistema  # noqa: E402  hace falta la ruta de arriba
+from herramientas import firmar  # noqa: E402
 
 EMP = RAIZ / "empaquetado"
 DIST = EMP / "dist" / "DeepPrep"
@@ -111,6 +124,61 @@ def poner_version(v):
     t = p.read_text(encoding="utf-8")
     # Con LF, como el resto del código: con el CRLF que pone Windows, ruff format --check fallaría la próxima vez.
     p.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{v}"', t), encoding="utf-8", newline="\n")
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+
+
+def si_esta(url, tok):
+    """Lo que hay en esa dirección de GitHub, o None si no existe (422: un commit que no está)."""
+    try:
+        return github("GET", url, tok=tok)
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code in (404, 422):
+            return None
+        raise
+
+
+def claves_de(tag, tok, repo=REPO):
+    """Las claves de firma que acepta esa versión publicada, o None si es anterior a las firmas (no las mira)."""
+    archivo = si_esta(f"https://api.github.com/repos/{repo}/contents/deepprep/firma.py?ref={tag}", tok)
+    if archivo is None:
+        return None
+    for nodo in ast.parse(base64.b64decode(archivo["content"])).body:
+        destinos = nodo.targets if isinstance(nodo, ast.Assign) else [getattr(nodo, "target", None)]
+        if any(isinstance(d, ast.Name) and d.id == "CLAVES" for d in destinos):
+            return ast.literal_eval(nodo.value)
+    sys.exit(f"No encuentro CLAVES en el firma.py de la {tag}: no se sabe si aceptaría esta versión")
+
+
+def sin_cambios():
+    """El commit en el que está el código, si no hay nada sin guardar; si lo hay, se para: no se sabría qué se publica."""
+    if git("status", "--porcelain"):
+        sys.exit("Hay cambios sin guardar en git: lo que se publica tiene que ser justo lo que está en un commit")
+    return git("rev-parse", "HEAD")
+
+
+def comprobar_que_se_puede(v, tok, repo=REPO):
+    """Todo lo que tiene que cumplirse para publicar la v, antes de tardar en construirla. Devuelve su commit."""
+    if not re.fullmatch(r"(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}", v):
+        sys.exit(f"La versión tiene que ser X.Y.Z, no {v!r}")
+    api = f"https://api.github.com/repos/{repo}"
+    ultima = si_esta(f"{api}/releases/latest", tok)
+    if ultima and actualizador.version(v) <= actualizador.version(ultima["tag_name"]):
+        sys.exit(f"La última publicada es la {ultima['tag_name']}: nadie se actualizaría a la {v}")
+    firmar.comprobar_clave(instaladas=claves_de(ultima["tag_name"], tok, repo) if ultima else None)
+    commit = sin_cambios()
+    if leer_version() != v:
+        poner_version(v)
+        sys.exit(f"He puesto la {v} en deepprep/__init__.py. Haz commit y push, y vuelve a lanzarlo")
+    if not si_esta(f"{api}/commits/{commit}", tok):
+        sys.exit(f"El commit {commit[:7]} no está en GitHub: haz push antes")
+    etiqueta = si_esta(f"{api}/commits/v{v}", tok)  # si ya existe, GitHub no la mueve al commit que se le diga
+    if etiqueta and etiqueta["sha"] != commit:
+        sys.exit(f"Ya hay una etiqueta v{v} en otro commit ({etiqueta['sha'][:7]})")
+    return commit
 
 
 def leer_version():
@@ -291,7 +359,68 @@ def empaquetar(salida=EMP):
                 (destino / Path(nombre).name).write_bytes(z.read(nombre))
     shutil.copy(EMP / "LEEME.md", dist / "LEEME.txt")
     shutil.copy(RAIZ / "LICENSE", dist / "LICENSE.txt")
+    escribir_manifiesto(dist)
     return dist
+
+
+def escribir_manifiesto(dist):
+    """La lista de los archivos del paquete, con su tamaño y su huella: con ella el actualizador sabe si está entero."""
+    ruta = dist / actualizador.MANIFIESTO
+    ruta.unlink(missing_ok=True)
+    lista = {
+        f.relative_to(dist).as_posix(): [f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest()]
+        for f in sorted(dist.rglob("*"))
+        if f.is_file()
+    }
+    ruta.write_text(json.dumps(lista, ensure_ascii=False, indent=0), encoding="utf-8")
+
+
+def probar_arranque(zip_ruta, espera=180):
+    """Abre la app de ese zip, escondida y con todo en carpetas y puerto aparte, y se para si no llega a cargar: lo que
+    falte en el paquete no lo ven las pruebas, que corren desde el código."""
+    paso("Arranque de la app empaquetada")
+    with tempfile.TemporaryDirectory(prefix="deepprep-arranque-", ignore_cleanup_errors=True) as d:
+        base = Path(d).resolve()
+        with zipfile.ZipFile(zip_ruta) as z:
+            z.extractall(base)
+        programa, datos = base / "DeepPrep", base / "datos"
+        actualizador.comprobar_archivos(programa, actualizador.leer_manifiesto(programa))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            puerto = s.getsockname()[1]
+        # Que no grabe, ni recoja partidas, ni salga encima del juego si justo hay una partida en marcha.
+        apagado = dict.fromkeys(("grabar", "overlay", "recolectar", "revisar", "siempre_en_marcha"), False)
+        datos.mkdir()
+        (datos / "config.json").write_text(json.dumps({"puerto": puerto, **apagado}), encoding="utf-8")
+        aparte = {
+            "DEEPPREP_PROGRAMA": programa,
+            "DEEPPREP_DATOS": datos,
+            "DEEPPREP_ESCRITORIO": base / "escritorio" / "Deep Prep.lnk",
+            "DEEPPREP_INICIO": base / "inicio" / "Deep Prep.lnk",
+        }
+        p = subprocess.Popen(
+            [str(programa / actualizador.EXE), "--oculta", actualizador.ESTRENO],
+            cwd=base,
+            env={**os.environ, **{k: str(r) for k, r in aparte.items()}},
+        )
+        marca, fin = programa / actualizador.ARRANCADA, time.monotonic() + espera
+        try:
+            while not marca.exists() and p.poll() is None and time.monotonic() < fin:
+                time.sleep(0.5)
+            if not marca.exists():
+                registro = datos / "deepprep.log"
+                if registro.is_file():
+                    print(registro.read_text(encoding="utf-8", errors="replace")[-4000:])
+                sys.exit(f"La app empaquetada no arranca (código {p.poll()}); no se firma ni se publica")
+            with contextlib.suppress(OSError):
+                sistema.pedir_a_la_copia_en_marcha(f"http://127.0.0.1:{puerto}/", "api/salir")
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(30)
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+    print("Arranca")
 
 
 def comprimir(v, puente=False, dist=DIST, carpeta=None):
@@ -343,13 +472,15 @@ def github(metodo, url, datos=None, tipo="application/json", tok=None):
         return json.loads(r.read() or b"null")
 
 
-def publicar(v, notas, zip_ruta, repo=REPO):
+def publicar(v, notas, zip_ruta, repo=REPO, commit=None):
+    """commit: dónde poner la etiqueta. Sin él (el repositorio puente no tiene el código), donde diga GitHub."""
     paso(f"GitHub ({repo})")
     tok = token()
     rel = github(
         "POST",
         f"https://api.github.com/repos/{repo}/releases",
-        {"tag_name": f"v{v}", "name": f"Deep Prep {v}", "body": notas, "draft": True},
+        {"tag_name": f"v{v}", "name": f"Deep Prep {v}", "body": notas, "draft": True}
+        | ({"target_commitish": commit} if commit else {}),
         tok=tok,
     )
     subida = rel["upload_url"].split("{")[0]
@@ -368,26 +499,26 @@ def main(argv=None):
     v, notas, puente, solo = leer_argumentos(sys.argv[1:] if argv is None else argv)
     if solo and v and v != leer_version():
         sys.exit(f"Con --solo-construir no se cambia la versión: deepprep/__init__.py tiene la {leer_version()}, no la {v}")
-    if v and not solo:
-        firmar.comprobar_clave()
+    commit = comprobar_que_se_puede(v, token()) if v and not solo else None
     fallan = pasar_comprobaciones(comprobaciones(python_de_herramientas()))
     if fallan:
         sys.exit(f"Falla: {', '.join(fallan)}. No se {'construye' if solo else 'publica'}")
-    if v and not solo:
-        poner_version(v)
     salida, carpeta_zip, carpeta_puente = carpetas(solo)
     dist = empaquetar(salida)
     zip_ruta = comprimir(v or leer_version(), dist=dist, carpeta=carpeta_zip)
     zip_puente = comprimir(v or leer_version(), puente=True, dist=dist, carpeta=carpeta_puente) if puente else None
+    probar_arranque(zip_ruta)
     if solo:
         paso(f"Construido en {solo}; no se ha subido nada")
         return
     if v:
+        if sin_cambios() != commit:
+            sys.exit("El código ha cambiado mientras se construía; vuelve a lanzarlo")
         notas = f"Deep Prep {v}" if notas is None else notas
         for z in (zip_ruta, zip_puente):
             if z:
                 firmar.firmar_zip(v, z)
-        publicar(v, notas, zip_ruta)
+        publicar(v, notas, zip_ruta, commit=commit)
         if zip_puente:
             # Las 1.0.x leen releases/latest de su repositorio: esta tiene que quedar como la última de ahí.
             publicar(v, notas, zip_puente, REPO_PUENTE)
