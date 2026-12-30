@@ -147,8 +147,36 @@ class Calculo(unittest.TestCase):
         self.assertIsNone(modelo.tabla(AZUL, ROJO).top.rival_alli)
         self.assertIsNone(modelo.tabla(AZUL, ROJO, "bot").top.rival_alli)
 
+    def test_al_tres_manda_la_costumbre_de_tu_region(self) -> None:
+        cruza, se_queda = [JUNGLA_ARRIBA, *[JUNGLA_ABAJO] * 5], [JUNGLA_ARRIBA] * 6
+        europa = [ruta(pos=[cruza, cruza], plataforma="EUW1")] * 600
+        corea = [ruta(pos=[cruza, se_queda], plataforma="KR")] * 600
+        pocas = [ruta(pos=[se_queda, se_queda], plataforma="TR1")] * 3
+        modelo = lados.ajustar(europa + corea + pocas)
+
+        def abajo(plataforma: str) -> int:
+            dato = modelo.tabla(AZUL, ROJO, "top", plataforma).bot.rival_alli
+            assert dato
+            return dato.pct
+
+        # Entre todas, el 75 %. Con 1200 junglas suyos manda la región; con seis, ninguna o sin saberla, casi la de todas.
+        self.assertEqual([abajo(p) for p in ("", "EUW1", "KR", "TR1", "NA1")], [75, 95, 55, 73, 75])
+        self.assertEqual(modelo.partidas_de, {"EUW1": 600, "KR": 600, "TR1": 3})
+        # El oro y el nivel 4 no cambian con la región: con los suyos solos aciertan menos (PLAN-3.0).
+        en_corea, en_europa = modelo.tabla(AZUL, ROJO, None, "KR"), modelo.tabla(AZUL, ROJO, None, "EUW1")
+        self.assertEqual(en_corea, en_europa)
+
 
 class Lectura(unittest.TestCase):
+    def test_cada_partida_dice_su_plataforma_y_se_cuentan_por_ella(self) -> None:
+        base = base_duelos.BaseDuelos(":memory:")
+        self.addCleanup(base.cerrar)
+        for id_ in ("EUW1_1", "EUW1_2", "EUN1_1", "EUW10_1", "KR_1"):
+            base.guardar(id_, [], ruta={"n": 1})
+        self.assertEqual([r["plataforma"] for r in base.rutas()], ["EUW1", "EUW1", "EUN1", "EUW10", "KR"])
+        self.assertEqual([base.cuantas_rutas(p) for p in ("EUW1", "KR", "NA1")], [2, 1, 0])
+        self.assertEqual(base.resumen(), {"partidas": 0, "miradas": 5})  # sin registros no son partidas con duelos
+
     def test_la_base_las_da_todas_aunque_se_lean_por_trozos(self) -> None:
         base = base_duelos.BaseDuelos(":memory:")
         self.addCleanup(base.cerrar)

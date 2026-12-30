@@ -73,6 +73,20 @@ Las del recolector, que son de las que sale la tabla. 11 571 partidas, en cinco 
 - **El nivel 4 era tímido.** El ritmo se ajustaba solo con las partidas sin peleas de los junglas antes del 3:30 (3 240 de 11 571), pero la tabla habla de todas. Ahora se ajusta con todas en las que los dos llegan a nivel 4, y la dispersión sale de la mediana (÷ 0,6745), para que las muertes tempranas no la inflen. Ajustando con el 60 % más antiguo y prediciendo el resto, la pendiente pasa de 1,44 (±0,17) a 1,11 (±0,12); 1 es que los porcentajes dicen justo lo que pasa. La revisión enseña también quién llegó antes en las partidas con pelea, porque ya es lo que predice la cifra.
 - **Sin color con menos de 30 partidas** del campeón menos visto (`MIN_CLARO`): esa cifra no salía de él, sino de los demás de su línea.
 
+### Cada región, a su manera
+
+De 14 395 partidas (30/12/2026), solo el 10 % son de EUW. Al 3:00 el jungla ha cambiado de lado más veces allí y en Norteamérica que en Corea y Vietnam:
+
+| Empieza | EUW | NA | Corea | Vietnam | Todas |
+|---|---|---|---|---|---|
+| Arriba | 91,2 % | 91,4 % | 83,9 % | 84,8 % | 88 % |
+| Abajo | 88,2 % | 87,3 % | 78,8 % | 82,5 % | 83 % |
+
+- **La fila del 3:00 usa la costumbre de tu región**, como si llevara además 300 veces con la media de todas (`ENCOGER_REGION`): con pocas partidas manda la media, con miles la región. Ajustando con el 60 % más antiguo y prediciendo el resto, la pérdida logarítmica baja 0,0047 (de 0,0029 a 0,0066) entre todas y 0,0063 (de 0,0003 a 0,0120) en EUW. Con cinco grupos al azar, 0,0052 y 0,0069. En Vietnam casi no cambia. Entre 100 y 500 da casi lo mismo.
+- **El oro al 10 y el nivel 4 siguen saliendo de todas las regiones.** Con las partidas de cada región solas aciertan peor (en EUW, la pérdida sube 0,008 (±0,006) en top y 0,008 (±0,005) en bot); contar las suyas el triple no cambia nada, y darle a cada una su dispersión tampoco.
+- **La tabla dice qué parte es de tu región** mientras no llegue a la mitad. En el overlay no cabe.
+- **Por qué hay tan pocas de la tuya.** No son las ligas (las cuatro regiones tienen la lista igual de larga) ni tu pool (en EUW sirve el 46 % de lo que se mira, más que fuera): es la cuota. Con el cliente cerrado, tu región gasta como mucho 40 peticiones cada 2 minutos y las demás, 96. Son unas 750 partidas miradas por hora frente a casi 2 000. Mientras no haya 20 000 de tu región (`RUTAS_PROPIAS`), de ella se guardan los primeros minutos de todas las que se miran, salga o no tu pool: una petición más por partida, en vez de las tres y pico que cuesta encontrar otra que sirva. Deberían entrar en torno a un 60 % más con la misma cuota, a cambio de una cuarta parte menos de duelos de tu región hasta entonces.
+
 Límites de los datos: Riot da la posición una vez por minuto, y de una pelea solo se sabe quién mata, asiste o muere. Un gank que solo quita un flash no se ve.
 
 ## Qué se sostiene en el progreso
@@ -87,7 +101,7 @@ El bloque 5 (`deepprep/progreso.py`) se midió antes de escribirlo, con unas 650
 ## Para después
 
 - **El lado azul.** Llega antes a nivel 4 en el 52,9 % de las partidas de Master+; la tabla no lo tiene en cuenta.
-- **Cada región por separado.** Al 3:00 el jungla ha cruzado de lado el 90 % de las veces en Norteamérica y Europa, y el 83 % en Corea y Vietnam. Con más partidas, la fila del 3:00 podría usar las de tu región.
+- **El oro y el nivel 4 de cada región.** Hoy no compensa separarlos; con muchas más partidas de la tuya, habría que volver a medirlo.
 - **¿El cambio de dragón sale a cuenta?** En jungla, el primer dragón propio puede llegar tarde porque a cambio se gana una torre o un dive arriba. Falta medir qué se lleva tu equipo mientras el rival hace el dragón y si esas partidas se ganan más. Con eso, el progreso podría decir si es un cambio o un regalo.
 
 ## Bloques

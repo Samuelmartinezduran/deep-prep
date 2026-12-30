@@ -449,8 +449,11 @@ def lados(l: Mapping[str, Any] | None, retratos: Mapping[str, str] | None = None
             v, n = peleas[f"{cual}_v"], peleas[f"{cual}_n"]
             c = {"txt": f"{peleas[cual]}% de {separar_miles(n)}", "tono": "" if claro(n, v) else "suave"}
             comunes.append({"que": f"{peleas['que']} {cuando}", "celdas": [c]})
+    # Las de tu región son las menos: su cuota la comparte el panel. Si no llegan a la mitad, se dice.
+    tuyas, total = l.get("de_tu_region"), l["partidas"]
+    region = f" ({round(100 * tuyas / total)}% de tu región)" if tuyas is not None and 2 * tuyas < total else ""
     return {
-        "sub": f"{separar_miles(l['partidas'])} partidas de Master+ · en gris, sin diferencia clara",
+        "sub": f"{separar_miles(total)} partidas de Master+{region} · en gris, sin diferencia clara",
         "falta": "",
         "cabeceras": [
             {

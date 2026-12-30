@@ -228,7 +228,7 @@ class Base(unittest.TestCase):
             b.guardar(id_, [dict(registro(True), puuid="otro")], cuando=ahora - dias * DIA, ruta={"v": id_})
         b.guardar("SIN", [dict(registro(True), puuid="otro")])
         self.assertEqual(b.podar(ahora - 45 * DIA, {"yo"}, ahora - 20 * DIA), (0, 0))
-        self.assertEqual(list(b.rutas()), [{"v": "B"}])
+        self.assertEqual(list(b.rutas()), [{"v": "B", "plataforma": "B"}])
         self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 3)  # los duelos siguen
 
     def test_reducir_una_base_de_antes_de_la_fecha(self):

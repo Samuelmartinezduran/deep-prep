@@ -18,7 +18,7 @@ Caja {
 
     cerrada: compacto
     titulo: "¿Top o bot?"
-    sub: datos ? (compacto ? datos.sub.replace(/^.* de Master/, "Master") : datos.sub) : "" // compacta, sin cuántas: no cabe
+    sub: datos ? (compacto ? datos.sub.replace(/^.* de Master\+( \(.*?\))?/, "Master+") : datos.sub) : "" // compacta, sin cuántas: no cabe
 
     Text {
         visible: !!lados.datos && lados.datos.falta !== ""

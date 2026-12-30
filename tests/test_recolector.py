@@ -102,6 +102,36 @@ class Recogida(unittest.TestCase):
         self.r._vuelta(self.cliente, propia=False)
         self.assertEqual([r["c"][6] for r in self.base.rutas()], [131])  # una fila por partida; Diana, jungla del rojo
 
+    def test_de_tu_region_los_primeros_minutos_de_todas_hasta_tener_de_sobra(self):
+        """Sale una partida sin nadie de tu pool: en tu región se guarda (sin duelos) hasta RUTAS_PROPIAS; fuera, nunca."""
+        self.riot.lineas["OTRA"] = LINEA
+        for propia, tope, guardadas in ((False, 10, 0), (True, 0, 0), (True, 10, 1)):
+            with self.subTest(propia=propia, tope=tope), mock.patch.object(rec, "RUTAS_PROPIAS", tope):
+                self.base._db.executescript("DELETE FROM vista; DELETE FROM rutas; DELETE FROM reg;")
+                self.riot.pedidas.clear()
+                self.r.estado["nuevas"] = 0
+                self.riot.ligas = {"challengerleagues": [], "grandmasterleagues": [], "masterleagues": ["puuid-master"]}
+                self.base._db.execute("DELETE FROM kv")
+                self.r._vuelta(self.cliente, propia=propia)
+                self.assertEqual((len(list(self.base.rutas())), self.riot.pedidas.count("OTRA/linea")), (guardadas,) * 2)
+                self.assertTrue(self.base.vista("OTRA"))
+                self.assertEqual((self.r.estado["nuevas"], self.base.resumen()["partidas"]), (0, 0))
+
+    def test_una_a_medias_por_la_cuota_no_cuenta_como_vista(self):
+        """También la de tu región que solo se baja por sus primeros minutos: si el panel necesita la cuota, se deja."""
+        libre = [True]
+        self.r.cuota_libre = lambda: libre[0]
+        self.riot.ligas = {"challengerleagues": [], "grandmasterleagues": [], "masterleagues": ["puuid-master"]}
+
+        def linea(id_, fondo=False, cancelada=None):
+            libre[0] = False
+            self.assertTrue(fondo and cancelada())
+
+        with mock.patch.object(self.riot, "linea", side_effect=linea) as pedida:
+            self.r._vuelta(self.cliente, propia=True)
+        pedida.assert_called_once()
+        self.assertFalse(self.base.vista("OTRA"))
+
     def test_sin_los_primeros_minutos_el_duelo_se_guarda_igual(self):
         with (
             mock.patch.object(rec.rutas, "extraer", side_effect=KeyError("position")),

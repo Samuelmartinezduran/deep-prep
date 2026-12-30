@@ -69,7 +69,8 @@ class BaseDuelos(BaseSQLite):
             self._db.commit()
 
     def guardar(self, id_: str, registros: list[Registro], cuando: float | None = None, ruta: Json | None = None) -> None:
-        """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora). ruta: sus primeros minutos."""
+        """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora). ruta: sus primeros minutos.
+        Sin registros (solo la ruta) no cuenta como partida con duelos (resumen)."""
         t = time.time() if cuando is None else cuando
         with self._lock:
             self._db.executemany(
@@ -78,7 +79,7 @@ class BaseDuelos(BaseSQLite):
             )
             if ruta:
                 self._db.execute("INSERT OR REPLACE INTO rutas (id, datos, t) VALUES (?,?,?)", (id_, empaquetar(ruta), t))
-            self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, 1, time.time()))
+            self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, int(bool(registros)), time.time()))
             self._db.commit()
 
     # --- lo que ocupa ---------------------------------------------------------------------------
@@ -217,18 +218,27 @@ class BaseDuelos(BaseSQLite):
 
     def rutas(self) -> Iterator[Json]:
         """Los primeros minutos de todas las partidas de Master+ guardadas (rutas.extraer), de RUTAS_POR_LECTURA en
-        RUTAS_POR_LECTURA: son cientos de miles, y ni caben sueltas en memoria ni se puede tener la base cogida."""
+        RUTAS_POR_LECTURA: son cientos de miles, y ni caben sueltas en memoria ni se puede tener la base cogida.
+        A cada una se le añade su plataforma ('EUW1', 'KR'...), que es como empieza el id de la partida."""
         ultima = 0
         while True:
             with self._lock:
                 filas = self._db.execute(
-                    "SELECT rowid, datos FROM rutas WHERE rowid > ? ORDER BY rowid LIMIT ?", (ultima, RUTAS_POR_LECTURA)
+                    "SELECT rowid, id, datos FROM rutas WHERE rowid > ? ORDER BY rowid LIMIT ?", (ultima, RUTAS_POR_LECTURA)
                 ).fetchall()
             if not filas:
                 return
             ultima = filas[-1][0]
-            for _, datos in filas:
-                yield desempaquetar(datos)
+            for _, id_, datos in filas:
+                yield dict(desempaquetar(datos), plataforma=id_.split("_")[0])
+
+    def cuantas_rutas(self, plataforma: str) -> int:
+        """Las partidas de esa plataforma ('EUW1') con sus primeros minutos guardados. Sale del índice."""
+        with self._lock:
+            n: int = self._db.execute(
+                "SELECT COUNT(*) FROM rutas WHERE id >= ? AND id < ?", (f"{plataforma}_", f"{plataforma}`")
+            ).fetchone()[0]  # el ` es el carácter que va detrás del _
+        return n
 
     def resumen(self) -> dict[str, int]:
         with self._lock:

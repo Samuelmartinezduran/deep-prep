@@ -153,7 +153,7 @@ class App:
         self.mis_cuentas = Cuentas(configuracion, cache, cliente, al_recuperar_clave=self._clave_recuperada)
         self.partidas = Partidas(cache, cliente, self.cuentas, self.cfg["inicio_temporada"])
         self.comparador = Comparador(self.cfg, duelos, cliente, datos, self.cuentas, self.partidas)
-        self.calculadora = calculadora.Calculadora(duelos)
+        self.calculadora = calculadora.Calculadora(duelos, plataforma=lambda: self.cfg["plataforma"])
         self.pool = Campeones(duelos, datos, self.cuentas, self.partidas)
         self._ajustes = Ajustes(
             configuracion, datos, self.comparador, self.actualizador, arranque_windows, self._ajustes_guardados

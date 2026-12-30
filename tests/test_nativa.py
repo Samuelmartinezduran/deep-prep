@@ -450,6 +450,18 @@ class VistasDeLaDemo(unittest.TestCase):
         )
         self.assertEqual(ov["atajo"], "Suelta")
 
+    def test_top_o_bot_dice_cuantas_partidas_son_de_tu_region_si_son_las_menos(self):
+        t = dict(self.estado("carga")["panel"]["lados"], partidas=14395)
+
+        def sub(**region):
+            v = vistas.lados(dict(t, **region))
+            assert v is not None
+            return v["sub"].split(" · ")[0]
+
+        self.assertEqual(sub(de_tu_region=1453), "14\u202f395 partidas de Master+ (10% de tu región)")
+        for region in ({}, {"de_tu_region": None}, {"de_tu_region": 9000}):  # sin saberlo, o si son las más, nada
+            self.assertEqual(sub(**region), "14\u202f395 partidas de Master+")
+
     def test_las_peleas_dicen_cuantas_son_y_las_dudosas_van_en_gris(self):
         t = self.estado("carga")["panel"]["lados"]
 

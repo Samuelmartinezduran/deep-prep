@@ -15,7 +15,7 @@ herramientas/validar_lados.py mide cuánto acierta cada una con partidas que el 
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import NamedTuple
 
 from . import analisis as an
@@ -35,6 +35,7 @@ MINUTO_CRUCE = 3  # con la primera vuelta acabándose, el jungla está en el lad
 LIMPIA_HASTA = 210  # una kill de un jungla antes de este segundo: a nivel 4 no se llega solo limpiando
 CHOQUE = (150, 420)  # segundos entre los que se busca la primera pelea con los dos junglas
 ENCOGER = 30  # como si cada campeón llevara además 30 partidas en las que no destaca
+ENCOGER_REGION = 300  # lo mismo para el 3:00 de cada región: como si llevara 300 veces más con la media de todas
 VUELTAS = 25
 CLARO = 5  # puntos por encima o por debajo del 50 % para decir que hay diferencia...
 MIN_CLARO = 30  # ...y partidas del campeón menos visto: con menos, la cifra sale de los demás
@@ -138,23 +139,27 @@ class Modelo:
     pendiente: float  # del oro que se espera a ganar el choque
     cruce: dict[str, tuple[int, int]]  # por lado en que empieza: (veces en el contrario al 3:00, partidas)
     partidas: int
+    # Lo mismo que cruce, por plataforma ('EUW1', 'KR'...), y las partidas de cada una. Un modelo de antes no los tiene.
+    cruce_de: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
+    partidas_de: dict[str, int] = field(default_factory=dict)
 
-    def tabla(self, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None = None) -> Tabla:
+    def tabla(self, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None = None, plataforma: str = "") -> Tabla:
         """Las cifras de una partida. mios y suyos: los cinco campeones de cada equipo, en el orden de POSICIONES.
-        inicio_rival: el lado ('top' o 'bot') por el que suele empezar su jungla."""
+        inicio_rival: el lado ('top' o 'bot') por el que suele empezar su jungla. plataforma: dónde se juega ('EUW1');
+        solo cambia dónde está al 3:00 (sin ella, la media de todas)."""
         yo, el = mios[JUNGLA], suyos[JUNGLA]
         ventaja = self.ritmo.get(yo, 0.0) - self.ritmo.get(el, 0.0)
         ritmo = _dato(_normal(ventaja / self.dispersion["ritmo"]), (self.partidas_ritmo.get(c, 0) for c in (yo, el)))
-        top, bot = (self._lado(lado, mios, suyos, inicio_rival) for lado in LADOS)
+        top, bot = (self._lado(lado, mios, suyos, inicio_rival, plataforma) for lado in LADOS)
         return Tabla(ritmo, top, bot)
 
-    def _lado(self, lado: str, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None) -> Lado:
+    def _lado(self, lado: str, mios: Sequence[int], suyos: Sequence[int], inicio_rival: str | None, plataforma: str) -> Lado:
         linea = LADOS[lado]
         pelea = (*linea, JUNGLA)
         return Lado(
             _dato(_normal(self._oro(linea, mios, suyos) / self.dispersion[lado]), self._vistos(linea, mios, suyos)),
             _dato(_logistica(self.pendiente * self._oro(pelea, mios, suyos)), self._vistos(pelea, mios, suyos)),
-            self._rival_alli(lado, inicio_rival),
+            self._rival_alli(lado, inicio_rival, plataforma),
         )
 
     def _oro(self, posiciones: Iterable[int], mios: Sequence[int], suyos: Sequence[int]) -> float:
@@ -163,15 +168,19 @@ class Modelo:
     def _vistos(self, posiciones: Iterable[int], mios: Sequence[int], suyos: Sequence[int]) -> list[int]:
         return [self.partidas_oro[i].get(equipo[i], 0) for i in posiciones for equipo in (mios, suyos)]
 
-    def _rival_alli(self, lado: str, inicio: str | None) -> Dato | None:
+    def _rival_alli(self, lado: str, inicio: str | None, plataforma: str) -> Dato | None:
         cruza, n = self.cruce.get(inicio or "", (0, 0))
         if not n:
             return None
-        return Dato(round(100 * (cruza if inicio != lado else n - cruza) / n), n)
+        # La costumbre de la región, tirando a la de todas mientras tenga pocas partidas.
+        suyas, de_ella = self.cruce_de.get(plataforma, {}).get(inicio or "", (0, 0))
+        p = (suyas + ENCOGER_REGION * cruza / n) / (de_ella + ENCOGER_REGION)
+        return Dato(round(100 * (p if inicio != lado else 1 - p)), n)
 
 
 def ajustar(registros: Iterable[Json]) -> Modelo:
-    """El modelo que sale de los registros de rutas.extraer. Los lee una vez y de uno en uno: pueden ser un generador."""
+    """El modelo que sale de los registros de rutas.extraer, con su plataforma si se sabe (BaseDuelos.rutas). Los lee una
+    vez y de uno en uno: pueden ser un generador."""
     # En dos mitades: la pendiente del choque se ajusta en cada una con las fuerzas de la otra. Con las suyas saldría
     # demasiado alta, porque la pelea ya cuenta en el oro de esa misma partida.
     mitades = [[_Pares() for _ in range(N)] for _ in range(2)]
@@ -180,9 +189,13 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
     dispersion_ritmo = _DispersionDeRitmo()
     choques: list[list[tuple[str, list[int], int]]] = [[], []]
     cruce = {lado: [0, 0] for lado in LADOS}
+    cruce_de: dict[str, dict[str, list[int]]] = defaultdict(lambda: {lado: [0, 0] for lado in LADOS})
+    partidas_de: Counter[str] = Counter()
     total = 0
     for total, r in enumerate(registros, 1):
         mitad = total % 2
+        plataforma = r.get("plataforma", "")
+        partidas_de[plataforma] += 1
         campeones, oro = r["c"], [linea[ORO_10] for linea in r["oro"]]
         for i, dif in enumerate(oro):
             mitades[mitad][i].anotar(campeones[i], campeones[i + N], dif)
@@ -195,8 +208,9 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
             choques[mitad].append((pelea[0], campeones, pelea[1]))
         for posiciones_jungla in r["pos"]:
             if ruta := inicio_y_cruce(posiciones_jungla):
-                cruce[ruta[0]][0] += ruta[0] != ruta[1]
-                cruce[ruta[0]][1] += 1
+                for cuenta in (cruce, cruce_de[plataforma]):
+                    cuenta[ruta[0]][0] += ruta[0] != ruta[1]
+                    cuenta[ruta[0]][1] += 1
     puntos: list[tuple[float, int]] = []
     for mitad in (0, 1):
         fuerzas = [p.fuerzas()[0] for p in mitades[1 - mitad]]
@@ -211,8 +225,10 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
         partidas_ritmo=de_ritmo[1],
         dispersion={**{lado: d.valor() for lado, d in dispersion.items()}, "ritmo": dispersion_ritmo.valor()},
         pendiente=_pendiente(puntos),
-        cruce={lado: (veces, n) for lado, (veces, n) in cruce.items()},
+        cruce=_parejas(cruce),
         partidas=total,
+        cruce_de={plataforma: _parejas(suyo) for plataforma, suyo in cruce_de.items()},
+        partidas_de=dict(partidas_de),
     )
 
 
@@ -232,7 +248,8 @@ def de_json(j: Json) -> Modelo:
             partidas_oro=[por_campeon(d) for d in j["partidas_oro"]],
             ritmo=por_campeon(j["ritmo"]),
             partidas_ritmo=por_campeon(j["partidas_ritmo"]),
-            cruce={lado: tuple(v) for lado, v in j["cruce"].items()},
+            cruce=_parejas(j["cruce"]),
+            cruce_de={plataforma: _parejas(suyo) for plataforma, suyo in j.get("cruce_de", {}).items()},
         )
     )
 
@@ -279,6 +296,10 @@ def _zona(posiciones: Sequence[Sequence[int]], minuto: int) -> tuple[str, str, i
 
 
 # --- cuentas -------------------------------------------------------------------------------
+def _parejas(cruce: Mapping[str, Sequence[int]]) -> dict[str, tuple[int, int]]:
+    return {lado: (veces, n) for lado, (veces, n) in cruce.items()}
+
+
 def _juntar(a: _Pares, b: _Pares) -> _Pares:
     junto = _Pares()
     for pares in (a, b):

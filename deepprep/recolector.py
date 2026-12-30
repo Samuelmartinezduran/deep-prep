@@ -36,6 +36,9 @@ TODAS = [("euw1", "europe"), ("kr", "asia"), ("na1", "americas"), ("vn2", "sea")
 LIGAS = ("challengerleagues", "grandmasterleagues", "masterleagues")
 DIAS = 45  # solo partidas recientes: el juego cambia con los parches
 DIAS_RUTAS = 20  # los primeros minutos se guardan de todas las partidas: con 20 días hay de sobra (unos 240 MB)
+# De tu región, que comparte cuota con el panel y da menos, los primeros minutos de cualquier partida de Master+, salga o
+# no tu pool, hasta tener estas: con ellas ya se sabe de sobra cómo se juega en ella, y la cuota vuelve a los duelos.
+RUTAS_PROPIAS = 20_000
 PARTIDAS_SEMILLA = 4  # de cada jugador cualquiera se miran pocas; de uno que juega tu campeón, todas
 CADA_LIMPIEZA_S = 6 * 3600  # se quitan los duelos de más de DIAS días
 SIN_LIGAS_S = 300  # Riot da las tres ligas vacías (pasa al empezar la temporada): lo que se espera para volver a pedirlas
@@ -273,7 +276,8 @@ class Recolector:
                     self.base.marcar(id_, False)
                     continue
                 aciertos = [p for p in m["info"]["participants"] if (p["championId"], p.get("teamPosition")) in pool]
-                if not aciertos or m["info"].get("gameDuration", 0) < DURACION_MINIMA_S:
+                sirve = aciertos or (propia and self._faltan_rutas(cliente))
+                if not sirve or m["info"].get("gameDuration", 0) < DURACION_MINIMA_S:
                     self.base.marcar(id_, False)
                     continue
                 self._bajar(cliente, id_, False, propia, partida=m)
@@ -281,6 +285,10 @@ class Recolector:
                     if p["puuid"] not in seguidos:
                         seguidos.add(p["puuid"])
                         seguir.append(p["puuid"])
+
+    def _faltan_rutas(self, cliente: Cliente) -> bool:
+        """Si de esa plataforma aún hay menos de RUTAS_PROPIAS partidas con sus primeros minutos."""
+        return self.base.cuantas_rutas(cliente.plataforma.split(".")[0].upper()) < RUTAS_PROPIAS
 
     def _bajar(self, cliente: Cliente, id_: str, mia: bool, propia: bool, partida: Json | None = None) -> None:
         corte = self._corte(propia)
@@ -295,11 +303,11 @@ class Recolector:
         except (KeyError, TypeError, IndexError) as e:
             logger.warning("Partida %s con formato inesperado: %r", id_, e)
             registros = []
-        if registros:
-            # De las tuyas no: no son de Master+, y sus líneas de tiempo ya están en cache.db.
-            ruta = None if mia else self._ruta(id_, partida, linea)
+        # De las tuyas no: no son de Master+, y sus líneas de tiempo ya están en cache.db.
+        ruta = None if mia else self._ruta(id_, partida, linea)
+        if registros or ruta:  # sin registros: una de tu región sin nadie de tu pool (_faltan_rutas)
             self.base.guardar(id_, registros, du.fecha(partida), ruta)
-            self.estado["nuevas"] += 1
+            self.estado["nuevas"] += bool(registros)
         else:
             self.base.marcar(id_, False)
 
