@@ -127,11 +127,18 @@ class ResumenDeLaPartida(unittest.TestCase):
         self.assertEqual(oro.resumen(dif, "7:00"), "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k.")
         self.assertEqual(oro.desde(dif, "7:00"), 5)  # el mismo minuto que se marca en el gráfico
 
-    def test_nunca_un_minuto_que_no_se_jugo(self):
-        # El último valor es del 32:48, no del minuto 33.
-        dif = [0, *[-500] * 32, 1500]
+    def test_si_cambia_en_el_ultimo_minuto_no_dice_que_ya_mandaba(self):
+        # El último valor es del 32:48, no del minuto 33; y en el 32 aún mandaba el otro.
+        for dif, lado, final in (([0, *[-500] * 32, 1500], "delante", "+1,5k"), ([0, *[1500] * 32, -2200], "detrás", "−2,2k")):
+            for dur in ("32:48", "33:00"):
+                self.assertEqual(
+                    oro.resumen(dif, dur), f"En el último minuto, tu equipo se puso por {lado} en oro y acabó a {final}."
+                )
+                self.assertEqual(oro.desde(dif, dur), 32)  # la marca, donde empieza ese último tramo
+        # Desde el 32 en punto sí que mandaba.
+        dif = [0, *[-500] * 31, 1200, 1500]
         self.assertTrue(oro.resumen(dif, "32:48").startswith("Desde el minuto 32, tu equipo fue siempre por delante"))
-        self.assertLessEqual(oro.desde(dif, "32:48"), oro.grafico(dif, "32:48", [], [])["fin"])
+        self.assertEqual(oro.desde(dif, "32:48"), 32)
 
     def test_de_principio_a_fin_igualada_y_sin_datos(self):
         self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000], "2:30"))

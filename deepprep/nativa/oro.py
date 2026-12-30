@@ -91,16 +91,25 @@ def k(v: float, signo: bool = True) -> str:
     return ("+" if v > 0 else "−") + txt
 
 
-def desde(dif: Sequence[int], duracion: str) -> int:
-    """El minuto desde el que mandó en oro, sin que el otro volviera, el equipo que acabó por delante. 0 si fue desde el
-    principio o si la partida acabó casi igualada. Es el que se marca en el gráfico: nunca pasa del último minuto jugado
-    (duracion, 'm:ss'), porque el último valor es del final de la partida y no de un minuto entero."""
+def _cambio(dif: Sequence[int], duracion: str) -> tuple[int, bool]:
+    """(el minuto que se marca, si el cambio fue ya en el último). El último valor es del final de la partida y no de un
+    minuto entero: si solo él es del que acabó por delante, el cambio fue entre el minuto anterior y el final."""
     if len(dif) < 2 or abs(dif[-1]) < IGUALADO:
-        return 0
+        return 0, False
     signo = 1 if dif[-1] > 0 else -1
     minuto = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
     # Al empezar van a 0: «desde el principio» solo si ya en el minuto 1 mandaba el mismo que al final.
-    return min(minuto, int(minutos(duracion)) or minuto) if minuto > 1 else 0
+    if minuto <= 1:
+        return 0, False
+    ultimo = min(len(dif) - 2, int(minutos(duracion)) or minuto)  # el último minuto entero antes del final
+    return (ultimo, True) if minuto > ultimo else (minuto, False)
+
+
+def desde(dif: Sequence[int], duracion: str) -> int:
+    """El minuto desde el que mandó en oro, sin que el otro volviera, el equipo que acabó por delante. 0 si fue desde el
+    principio o si la partida acabó casi igualada. Es el que se marca en el gráfico: nunca pasa del último minuto jugado
+    (duracion, 'm:ss'), y si el cambio fue después de él, es ese, el último antes del cambio."""
+    return _cambio(dif, duracion)[0]
 
 
 def resumen(dif: Sequence[int], duracion: str) -> str:
@@ -110,9 +119,12 @@ def resumen(dif: Sequence[int], duracion: str) -> str:
     final = dif[-1]
     if abs(final) < IGUALADO:
         return f"La partida acabó casi igualada en oro ({k(final)})."
-    minuto = desde(dif, duracion)
+    minuto, al_final = _cambio(dif, duracion)
+    lado = "por delante" if final > 0 else "por detrás"
+    if al_final:
+        return f"En el último minuto, tu equipo se puso {lado} en oro y acabó a {k(final)}."
     cuando = f"Desde el minuto {minuto}" if minuto else "Desde el principio"
-    return f"{cuando}, tu equipo fue siempre {'por delante' if final > 0 else 'por detrás'} en oro y acabó a {k(final)}."
+    return f"{cuando}, tu equipo fue siempre {lado} en oro y acabó a {k(final)}."
 
 
 def antes_de_objetivo(muertes: Sequence[Mapping[str, Any]], objetivos: Sequence[Mapping[str, Any]]) -> str:
