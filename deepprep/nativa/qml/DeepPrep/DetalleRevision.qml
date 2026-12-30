@@ -533,7 +533,7 @@ Rectangle {
                 }
                 Text {
                     visible: !!detalle.r && detalle.r.prevision.length === 0
-                    text: "Sin datos del panel de esa partida."
+                    text: "El panel no destacó nada que se pueda comprobar."
                     color: Tema.texto3
                     font.family: Tema.sans
                     font.pixelSize: 14

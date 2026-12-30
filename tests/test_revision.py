@@ -54,7 +54,7 @@ class Revision(unittest.TestCase):
         panel = {"gank": {"linea": "top", "veces": 3, "n": 5}, "lineas": [{"linea": "bot", "veredicto": "Aquí se equivocan"}]}
         r = revisar(self.partida, self.linea, self.yo["puuid"], str, panel=panel)
         temas = [f["tema"] for f in r["prevision"]]
-        self.assertEqual(temas, ["Primer gank del jungla rival", "Rival de bot con más errores"])
+        self.assertEqual(temas, ["Rival de bot con más errores"])  # el primer gank no: no se puede predecir (PLAN-3.0)
         self.assertTrue(all(isinstance(f["acierto"], bool) for f in r["prevision"]))
 
     def test_prevision_de_tu_rival_de_linea_al_10(self):

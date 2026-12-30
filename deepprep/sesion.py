@@ -408,7 +408,7 @@ class Sesion:
             "gank": gank,
             "historial": historial,
             "avisos": avisos,
-            "plan": self._plan(lineas_juego, perfil, gank, perfil_linea, rl),
+            "plan": self._plan(lineas_juego, perfil, perfil_linea, rl),
         }
 
     def _lineas_cargadas(self) -> dict[str, Linea]:
@@ -706,16 +706,17 @@ class Sesion:
         self,
         lineas_juego: list[Json],
         perfil: Json | None,
-        gank: Json | None,
         perfil_linea: Json | None = None,
         rl: Json | None = None,
     ) -> list[str]:
         """Dos o tres frases para leer en la pantalla de carga. De jungla: qué línea rival falla más, dónde sufre tu
-        equipo y por dónde empieza y adónde va el jungla rival. De línea: cómo llega tu rival al 10 y adónde van su
-        primer gank y su jungla."""
+        equipo y por dónde empieza el jungla rival. De línea: cómo llega tu rival al 10 y por dónde empieza su jungla.
+
+        Adónde va su primer gank no: la línea de costumbre no se repite más de lo que tocaría por azar (PLAN-3.0). Lo que
+        hizo en sus partidas sigue en su tarjeta."""
         if self.mi_rol not in ("", "JUNGLE"):
             rival = rl["campeon"] if rl else None
-            return plan_de_linea(self.mi_rol, rival, (perfil_linea or {}).get("al10"), gank, (perfil or {}).get("inicio"))
+            return plan_de_linea(rival, (perfil_linea or {}).get("al10"), (perfil or {}).get("inicio"))
         plan: list[str] = []
         if lineas_juego:
             mejor = lineas_juego[0]
@@ -728,26 +729,21 @@ class Sesion:
         if inicio and inicio["marcado"]:
             lado = "arriba" if inicio["lado"] == "sup" else "abajo"
             plan.append(f"Su jungla suele empezar en {inicio['buff']}: hoy, {lado}.")
-        if gank:
-            plan.append(f"Su primer gank va a {gank['linea']} en {gank['veces']} de {gank['n']}.")
-        return plan[:3]
+        return plan
 
 
-def plan_de_linea(mi_rol: str, rival: str | None, al10: Json | None, gank: Json | None, inicio: Json | None) -> list[str]:
-    """El plan cuando no juegas jungla: cómo llega tu rival (su campeón) al 10 y adónde van el primer gank y el inicio
-    del jungla rival. También lo usa la demo."""
+def plan_de_linea(rival: str | None, al10: Json | None, inicio: Json | None) -> list[str]:
+    """El plan cuando no juegas jungla: cómo llega tu rival (su campeón) al 10 y por dónde empieza el jungla rival. También
+    lo usa la demo."""
     plan: list[str] = []
     if rival and al10 and al10["n"] >= 3 and abs(al10["oro"]) >= 300:
         plan.append(
             f"{rival} suele llegar al 10 con {an.con_signo(al10['oro'])} de oro frente a su rival ({al10['n']} partidas)."
         )
-    if gank:
-        a_donde = "a tu línea" if gank["linea"] == an.LINEA_DE.get(mi_rol) else f"a {gank['linea']}"
-        plan.append(f"Su primer gank va {a_donde} en {gank['veces']} de {gank['n']}.")
     if inicio and inicio["marcado"]:
         lado = "arriba" if inicio["lado"] == "sup" else "abajo"
         plan.append(f"Su jungla suele empezar en {inicio['buff']}: hoy, {lado}.")
-    return plan[:3]
+    return plan
 
 
 def _gank(perfil: Json | None) -> Json | None:

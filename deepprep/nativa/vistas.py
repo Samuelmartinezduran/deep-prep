@@ -971,7 +971,7 @@ def overlay(e: Mapping[str, Any]) -> Json:
         return {"esperando": True}
     modo = e.get("modo")
     basico = not p.get("completo", True)
-    # Si no juegas jungla, tu rival de línea ocupa el sitio del jungla rival (su gank va en el plan).
+    # Si no juegas jungla, tu rival de línea ocupa el sitio del jungla rival (por dónde empieza el jungla va en el plan).
     rl = p.get("rival_linea")
     j = p.get("jungla")
     ns = notas(p.get("notas"))
@@ -1375,6 +1375,7 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
         "prevision": [
             {"tema": f["tema"], "dijo": f["dijo"], "paso": f["paso"], "acierto": bool(f["acierto"])}
             for f in r.get("prevision") or []
+            if f["tema"] != "Primer gank del jungla rival"  # quitada en la 3.0: puede seguir en revisiones guardadas
         ],
         "referencia": tabla_comparacion(ref, "Tú: esta partida.") if ref else None,
         "ref_titulo": f"Comparado con {ref['ref']}" if ref else "",

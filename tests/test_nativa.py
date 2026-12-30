@@ -450,6 +450,20 @@ class VistasDeLaDemo(unittest.TestCase):
         )
         self.assertEqual(ov["atajo"], "Suelta")
 
+    def test_el_primer_gank_no_se_pronostica_ni_se_juzga(self):
+        """No se repite más que por azar (PLAN-3.0): ni en el plan de ninguna posición ni en revisiones guardadas antes."""
+        app = demo(self)
+        for rol in ("JUNGLE", "TOP", "MIDDLE", "BOTTOM", "UTILITY"):
+            app.elegir_rol(rol)
+            e = app.estado()
+            self.assertNotIn("gank", " ".join(vistas.partida(e)["datos"]["plan"] + vistas.overlay(e)["destacado"]["plan"]))
+        rev = copy.deepcopy(app.revision(app.revisiones()["lista"][0]["id"]))
+        assert rev is not None
+        antes = vistas.detalle(rev, None)["prevision"]
+        gank = {"tema": "Primer gank del jungla rival", "dijo": "top (4 de 7)", "paso": "bot al 3:10", "acierto": False}
+        rev["prevision"].append(gank)
+        self.assertEqual(vistas.detalle(rev, None)["prevision"], antes)
+
     def test_top_o_bot_dice_cuantas_partidas_son_de_tu_region_si_son_las_menos(self):
         t = dict(self.estado("carga")["panel"]["lados"], partidas=14395)
 

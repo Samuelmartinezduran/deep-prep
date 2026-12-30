@@ -322,7 +322,7 @@ class AppDemo:
             equipos=dict(panel["equipos"], aliado=aliados),
             rival_linea=caja,
             avisos=datos["avisos"],
-            plan=plan_de_linea(self.rol, rival["campeon"], datos["al10"], panel.get("gank"), None),
+            plan=plan_de_linea(rival["campeon"], datos["al10"], None),
             duelo=None,
             lados=None,
         )
