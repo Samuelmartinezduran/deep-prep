@@ -69,6 +69,9 @@ class Cache(BaseSQLite):
 
     def __init__(self, ruta: str | Path) -> None:
         super().__init__(ruta)
+        # Sin esperar al disco en cada partida que se guarda: la carga de una trae unas 250 seguidas, ya con el juego abierto.
+        # Si se va la luz se pueden perder las últimas, nunca romperse la base, y Riot las vuelve a dar (kv_set, aparte).
+        self._db.execute("PRAGMA synchronous=NORMAL")
         self._partidas = _Recientes(MAX_PARTIDAS)
         self._lineas = _Recientes(MAX_LINEAS)
 
@@ -128,6 +131,19 @@ class Cache(BaseSQLite):
             self._lineas.poner(red["id"], red)
             self._db.execute("INSERT OR REPLACE INTO lineas (id, datos) VALUES (?,?)", (red["id"], empaquetar(red)))
             self._db.commit()
+
+    def kv_set(self, clave: str, valor: Any) -> None:
+        """Lo que Riot no puede volver a dar (tus revisiones, las que faltan, tu objetivo) sí espera a estar en el disco."""
+        if clave.startswith(CADUCAN):
+            super().kv_set(clave, valor)
+            return
+        with self._lock:
+            self._db.commit()  # con algo a medias (una escritura que falló) no se puede cambiar
+            self._db.execute("PRAGMA synchronous=FULL")
+            try:
+                super().kv_set(clave, valor)
+            finally:
+                self._db.execute("PRAGMA synchronous=NORMAL")
 
     # --- lo que ocupa -------------------------------------------------------------------
     def podar(self, mias: Collection[str], antes_de_ms: int, kv_antes_de: float) -> tuple[int, int]:
