@@ -407,7 +407,8 @@ def probar_arranque(zip_ruta, espera=180):
         try:
             while not marca.exists() and p.poll() is None and time.monotonic() < fin:
                 time.sleep(0.5)
-            if not marca.exists():
+            # Sin una versión de antes que tuviera ventana, la app sigue aunque no se la cargue: aquí no vale.
+            if not (marca.exists() and marca.read_text(encoding="utf-8").endswith(actualizador.CON_VENTANA)):
                 registro = datos / "deepprep.log"
                 if registro.is_file():
                     print(registro.read_text(encoding="utf-8", errors="replace")[-4000:])

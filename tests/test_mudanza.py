@@ -224,7 +224,8 @@ class ConInstalaciones(ConCarpetaTemporal):
         self.parches: list[Any] = [
             mock.patch.object(act, "CARPETA_PROGRAMA", self.nueva),
             mock.patch.object(act, "CARPETA_PROGRAMA_VIEJA", self.vieja),
-            mock.patch.object(act, "FALLO", self.tmp / "fallo.txt"),
+            mock.patch.object(act, "FALLO", self.tmp / "datos" / "actualizacion" / "fallo.txt"),
+            mock.patch.object(act, "CARPETA_DESCARGA", self.tmp / "datos" / "actualizacion"),
             mock.patch.object(act, "ESCRITORIO", self.escritorio / "Deep Prep.lnk"),
             mock.patch.object(act, "ESCRITORIO_VIEJO", self.escritorio / "Porofesor.lnk"),
             mock.patch.object(inicio_windows, "ACCESO", self.inicio / "Deep Prep.lnk"),
@@ -530,6 +531,49 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         (self.nueva / act.MANIFIESTO).unlink()
         self.salida = 1
         self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe")])
+        # Sin ventana (o al cerrarla) lo vuelve a intentar. A la segunda ya no puede ni guardar ese zip, y se la deja escondida.
+        self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe"), "--oculta"])
+        with self.assertRaises(OSError):  # lo que hace la 2.3.0 antes de descomprimir y cerrarse
+            (act.CARPETA_DESCARGA / f"DeepPrep-{__version__}.zip").write_bytes(b"zip")
+        (act.CARPETA_DESCARGA / "DeepPrep-99.0.0.zip").write_bytes(b"zip")  # la siguiente versión sí pasa
+
+    def test_a_la_que_sabe_que_ha_fallado_no_se_le_tapa_la_descarga(self):
+        self.instalada()
+        self.salida = 1
+        for _ in range(2):
+            self.no_arranca()
+        self.assertEqual(list(act.CARPETA_DESCARGA.glob("*.zip")), [])
+
+    def test_si_se_va_la_luz_moviendo_uno_a_uno_no_se_pierde_nada(self):
+        """Lo de la persona queda repartido entre las dos carpetas, y ninguna de las dos arranca."""
+        cosas = ("1.txt", "notas.txt", "zeta.txt")
+        cortes: list[int] = []
+        for hechas in range(1, 15):  # en el primer cambio y en el segundo
+            with self.subTest(hechas=hechas):
+                shutil.rmtree(self.nueva.parent)
+                self.instalada()
+                for cosa in cosas:
+                    (self.nueva / cosa).write_text(cosa, encoding="utf-8")
+                renombrar = os.rename
+                movidas: list[str] = []
+
+                def cortar(origen, destino, renombrar=renombrar, movidas=movidas, hechas=hechas):
+                    if self.nueva in (Path(origen), Path(destino)):
+                        raise PermissionError("en uso")
+                    if len(movidas) == hechas:
+                        cortes.append(hechas)
+                        raise KeyboardInterrupt  # la luz: ni deshace ni reintenta
+                    renombrar(origen, destino)
+                    movidas.append(Path(origen).name)
+
+                with mock.patch.object(act.os, "rename", cortar), contextlib.suppress(KeyboardInterrupt):
+                    act._poner(self.descarga, self.nueva)
+                self.assertEqual(movidas[0], "_internal")
+                self.assertIsNone(act._poner(self.descarga, self.nueva))
+                for cosa in cosas:
+                    self.assertTrue((self.nueva / cosa).is_file(), cosa)
+                self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+        self.assertEqual(cortes, [*range(1, 15)])
 
     def test_la_lenta_no_se_toca(self):
         self.instalada()
@@ -608,7 +652,7 @@ class CarpetaActualDeOtro(ConInstalaciones):
         super().setUp()
         self.carpeta_de_mentira(self.nueva)
         (self.nueva / "DeepPrep.exe").write_bytes(b"MZ la de antes")
-        self.popen_de_verdad = self.parches[9].temp_original
+        self.popen_de_verdad = self.parches[10].temp_original
         self.otro = self.popen_de_verdad(
             [os.path.join(os.environ["SYSTEMROOT"], "System32", "PING.EXE"), "-n", "60", "127.0.0.1"],
             cwd=self.nueva,

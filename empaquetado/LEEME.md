@@ -35,7 +35,7 @@ En **Ajustes → Modos de juego** eliges en qué modos sale el panel. En ARAM, A
 
 ## ¿Top o bot?
 
-Si juegas jungla, en la pantalla de carga sale una tabla con los dos lados del mapa: qué línea suele ir por delante, quién gana si chocáis los dos junglas y dónde suele estar el rival al 3:00. Son estadísticas de Master+ calculadas antes de empezar: da las cifras de los dos lados y decides tú. En gris, las que no son una diferencia clara. La app necesita reunir antes 2 000 partidas, así que al principio te dirá cuántas lleva; las recoge sola mientras está abierta.
+Si juegas jungla, en la pantalla de carga sale una tabla con los dos lados del mapa: qué línea suele ir por delante y dónde suele estar el rival al 3:00. Son estadísticas de Master+ calculadas antes de empezar: da las cifras de los dos lados y decides tú. En gris, las que no son una diferencia clara. La app necesita reunir antes 2 000 partidas, así que al principio te dirá cuántas lleva; las recoge sola mientras está abierta.
 
 ## Tus campeones y tu progreso
 

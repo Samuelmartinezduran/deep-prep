@@ -71,8 +71,9 @@ TRAS_UN_FALLO_S = 24 * 3600
 # La lista de los archivos del paquete ({ruta: [tamaño, sha256]}), que escribe herramientas/publicar.py. Va dentro del zip,
 # así que la cubre la firma: con ella se sabe si a lo descomprimido o a la copia les falta algo.
 MANIFIESTO = "manifiesto.json"
-# Lo deja en su carpeta la versión instalada cuando ya ha cargado (Actualizador.ha_arrancado).
+# Lo deja en su carpeta la versión instalada cuando ya ha arrancado, y dice si con la ventana o sin ella (ha_arrancado).
 ARRANCADA = "arrancada.txt"
+CON_VENTANA, SIN_ELLA = "con ventana", "sin ventana"
 # Se le pasa a la recién instalada mientras quien la ha instalado espera a ver si arranca: si no puede, tiene que cerrarse
 # con un código de error, sin quedarse a medias ni enseñar nada.
 ESTRENO = "--estrenar"
@@ -306,35 +307,39 @@ def _comprobar_espacio(carpeta: Path, necesita: int) -> None:
         raise OSError(errno.ENOSPC, f"Hacen falta {(necesita + MARGEN_DISCO) >> 20} MB libres y hay {libre >> 20}")
 
 
-def _preparar(origen: Path, instalada: Path, nueva: Path) -> None:
-    """La versión nueva entera en su carpeta aparte, con lo que hubiera en la instalada que no es del programa."""
+def _preparar(origen: Path, instaladas: Iterable[Path], nueva: Path) -> None:
+    """La versión nueva entera en su carpeta aparte, con lo que hubiera en las instaladas que no es del programa. Son la
+    instalada y la apartada: si se fue la luz mientras se movían las cosas una a una, lo de la persona está repartido."""
     if nueva.exists():
         shutil.rmtree(nueva)
     manifiesto = leer_manifiesto(origen)
     # _internal es del empaquetado: lo que la nueva ya no trae sobra. Fuera de ahí puede haber algo de la persona.
     del_programa = {Path(ruta) for ruta in (*manifiesto, MANIFIESTO, ARRANCADA, "version.txt", EXE_VIEJO)}
-    suyos = {
-        archivo: tamano
-        for archivo, tamano in (_tamanos(instalada) if instalada.exists() else {}).items()
-        if archivo.parts[0] != "_internal" and archivo not in del_programa
-    }
+    suyos: dict[Path, tuple[Path, int]] = {}  # {archivo: (en qué carpeta está, tamaño)}; si está en las dos, la primera
+    for carpeta in instaladas:
+        for archivo, tamano in _tamanos(carpeta).items() if carpeta.exists() else ():
+            if archivo.parts[0] != "_internal" and archivo not in del_programa:
+                suyos.setdefault(archivo, (carpeta, tamano))
     nueva.mkdir(parents=True)
-    _comprobar_espacio(nueva, sum(t for t, _ in manifiesto.values()) + sum(suyos.values()))
+    _comprobar_espacio(nueva, sum(t for t, _ in manifiesto.values()) + sum(t for _, t in suyos.values()))
     # Del paquete, solo lo del manifiesto: ni Porofesor.exe ni lo que hubiera en la carpeta donde se descomprimió.
-    for de, archivos in ((origen, [*map(Path, manifiesto), Path(MANIFIESTO)]), (instalada, list(suyos))):
-        for archivo in archivos:
-            (nueva / archivo).parent.mkdir(parents=True, exist_ok=True)
-            try:
-                _copiar_al_disco(str(de / archivo), str(nueva / archivo))
-            except FileNotFoundError as e:
-                raise PaqueteIncompleto(f"Falta {de / archivo}") from e
+    copiar = [(origen, Path(ruta)) for ruta in (*manifiesto, MANIFIESTO)] + [(de, archivo) for archivo, (de, _) in suyos.items()]
+    for de, archivo in copiar:
+        (nueva / archivo).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            _copiar_al_disco(str(de / archivo), str(nueva / archivo))
+        except FileNotFoundError as e:
+            raise PaqueteIncompleto(f"Falta {de / archivo}") from e
     comprobar_archivos(nueva, manifiesto)
     _marcar_version(nueva)
 
 
 def _mover(origen: Path, destino: Path) -> None:
     """Cambia el nombre de una carpeta. Si Windows no deja (basta con que un programa la tenga como carpeta actual), pasa
-    lo que hay dentro uno a uno; si algo no se puede mover, devuelve lo ya movido. El .exe va el último: si está, está todo.
+    lo que hay dentro uno a uno; si algo no se puede mover, devuelve lo ya movido.
+
+    _internal va lo primero y el .exe, lo último: si se va la luz a medias, lo que queda no arranca, y así no da por buena
+    esa carpeta ni borra la otra, donde puede haber algo de la persona (lo recoge _preparar en la siguiente instalación).
     """
     try:
         os.rename(origen, destino)
@@ -345,7 +350,7 @@ def _mover(origen: Path, destino: Path) -> None:
     destino.mkdir(exist_ok=True)
     movidas: list[Path] = []
     try:
-        for cosa in sorted(origen.iterdir(), key=lambda c: c.name == EXE):
+        for cosa in sorted(origen.iterdir(), key=lambda c: (c.name != "_internal", c.name == EXE)):
             os.rename(cosa, destino / cosa.name)
             movidas.append(cosa)
     except OSError:
@@ -387,9 +392,7 @@ def _poner(origen: Path, destino: Path) -> OSError | None:
     nunca hay mezcla de versiones. La de antes se queda en «.anterior» hasta que la nueva arranca (_limpiar).
     """
     nueva, anterior = _al_lado(destino)
-    # Se quedó apartada si se fue la luz entre los dos cambios.
-    instalada = destino if (destino / EXE).is_file() or not anterior.exists() else anterior
-    error = _reintentar(lambda: _preparar(origen, instalada, nueva)) or _reintentar(
+    error = _reintentar(lambda: _preparar(origen, (destino, anterior), nueva)) or _reintentar(
         lambda: _cambiar(origen, destino, nueva, anterior)
     )
     if error:
@@ -439,12 +442,35 @@ def _esperar_arranque(p: "subprocess.Popen[bytes]", marca: Path) -> None:
     logger.warning("La versión nueva sigue abierta pero no ha acabado de cargar; no se toca")
 
 
-def _apuntar_fallo(error: OSError) -> None:
+def _apuntar_fallo(error: OSError, carpeta: Path | None = None) -> bool:
+    """Apunta que esta versión no se ha podido instalar. Devuelve si la que se va a abrir (la de carpeta; si no se dice, la
+    instalada) se estará quieta aunque nadie la mire, o la volvería a instalar enseguida.
+
+    Las que traen manifiesto miran FALLO y esperan un día. Hasta la 2.3.0 no lo miran: bajarían los 70 MB y se cerrarían
+    para instalarla una y otra vez. Tienen una segunda oportunidad, por si era algo pasajero; al segundo fallo seguido de la
+    misma versión se les pone una carpeta con el nombre de su zip, y no pueden guardarlo. La siguiente se llama de otra forma.
+    """
+    repetido = False
     try:
         FALLO.parent.mkdir(parents=True, exist_ok=True)
+        repetido = FALLO.is_file() and FALLO.read_text(encoding="utf-8").partition(":")[0] == __version__
         FALLO.write_text(f"{__version__}: {error!r}", encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
         pass
+    if ((carpeta or CARPETA_PROGRAMA) / MANIFIESTO).is_file():
+        return True
+    if not repetido:
+        return False
+    tapon = CARPETA_DESCARGA / f"DeepPrep-{__version__}.zip"
+    try:
+        if tapon.is_file():
+            tapon.unlink()
+        tapon.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        logger.warning("No se pudo evitar que se vuelva a bajar la %s: %r", __version__, e)
+        return False
+    logger.info("La %s ya ha fallado dos veces: la de antes no volverá a instalarla sola", __version__)
+    return True
 
 
 def _fallo_hace_poco() -> bool:
@@ -468,6 +494,18 @@ def _es_la_instalada() -> bool:
     return bool(config.CONGELADA) and Path(sys.executable).parent.resolve() == CARPETA_PROGRAMA.resolve()
 
 
+def _la_de_antes_tenia_ventana() -> bool:
+    """¿Hay una versión apartada a la que se le cargaba la ventana? Las que no lo apuntaban (hasta la 2.3.0) cuentan como que
+    sí: es lo normal, y quedarse sin ventana al actualizar es peor que seguir en una versión vieja."""
+    anterior = _al_lado(CARPETA_PROGRAMA)[1]
+    if not (anterior / EXE).is_file():
+        return False
+    try:
+        return not (anterior / ARRANCADA).read_text(encoding="utf-8").endswith(SIN_ELLA)
+    except (OSError, ValueError):
+        return True
+
+
 def _borrar(carpetas: Iterable[Path]) -> None:
     for carpeta in carpetas:
         for _intento in range(5):  # el que ha instalado esta puede estar aún cerrándose
@@ -483,7 +521,8 @@ def _limpiar() -> None:
     with _turno(60) as mio:
         if mio:
             if not Path(sys.executable).resolve().is_relative_to(CARPETA_DESCARGA.resolve()):
-                _borrar([CARPETA_DESCARGA / "nueva"])
+                tapones = [t for t in CARPETA_DESCARGA.glob("*.zip") if t.is_dir()]  # ver _apuntar_fallo
+                _borrar([CARPETA_DESCARGA / "nueva", *tapones])
             if _es_la_instalada():
                 _borrar(_al_lado(CARPETA_PROGRAMA))
 
@@ -601,14 +640,11 @@ def _actualizar(origen: Path, destino: Path, oculta: bool) -> bool:
         logger.info("Versión %s instalada; se abre %s", __version__, "escondida" if oculta else "a la vista")
         return True
     logger.error("No se pudo instalar la %s en %s: %r. Se abre la que había.", __version__, destino, error)
-    _apuntar_fallo(error)
     exe = destino / EXE
     if vieja and (vieja / EXE_VIEJO).is_file():  # la Porofesor de antes sigue entera: ya lo volverá a intentar
         exe = vieja / EXE_VIEJO
-    # Hasta la 2.3.0 no miran FALLO: escondidas la bajarían (70 MB) y se cerrarían para instalarla una y otra vez. Con la
-    # ventana a la vista no se instala nada solo. Las que sí lo miran son las que traen manifiesto.
-    if not (exe.parent / MANIFIESTO).is_file():
-        opciones = []
+    if not _apuntar_fallo(error, exe.parent):
+        opciones = []  # con la ventana a la vista no se instala nada solo
     try:
         _abrir(exe, *opciones)
     except OSError as e:
@@ -630,18 +666,29 @@ class Actualizador:
         self.cargada = threading.Event()  # la app ya ha acabado de arrancar, bien o mal (ha_arrancado)
         self._cargada_bien = False
 
-    def ha_arrancado(self, bien: bool = True) -> None:
-        """Lo llama __main__ cuando la ventana ya ha cargado (o, sin ventanas, el resto). Deja la marca que espera quien ha
-        instalado esta versión y, desde ese momento, sobra la de antes. bien=False: la ventana no ha cargado y la app sigue
-        sin ella; no se borra nada."""
-        if bien and _es_la_instalada():
+    def ha_arrancado(self, ventana: bool = True, bien: bool = True) -> None:
+        """Lo llama __main__ cuando la ventana ya ha cargado (sin ella, arranca_sin_ventana). Deja la marca que espera quien
+        ha instalado esta versión y, desde ese momento, sobra la de antes (bien=False: no sobra)."""
+        if _es_la_instalada():
             try:
-                (CARPETA_PROGRAMA / ARRANCADA).write_text(__version__, encoding="utf-8")
+                config.escribir_atomico(CARPETA_PROGRAMA / ARRANCADA, f"{__version__} {CON_VENTANA if ventana else SIN_ELLA}")
             except OSError as e:
                 logger.warning("No se pudo apuntar que la app ha arrancado: %r", e)
             _olvidar_fallo()
         self._cargada_bien = bien
         self.cargada.set()
+
+    def arranca_sin_ventana(self, ha_fallado: bool) -> bool:
+        """La app va a seguir sin ventana, porque así se le ha pedido o porque no ha cargado (ha_fallado). Devuelve False si
+        tiene que cerrarse con error, para que vuelva la de antes: recién instalada y con una de antes que sí la cargaba.
+
+        Si la de antes tampoco la cargaba, volver a ella no arregla nada y la dejaría sin actualizarse nunca.
+        """
+        peor = ha_fallado and _la_de_antes_tenia_ventana()
+        if peor and ESTRENO in sys.argv:
+            return False
+        self.ha_arrancado(ventana=False, bien=not peor)
+        return True
 
     def arrancar(self) -> None:
         if config.CONGELADA:

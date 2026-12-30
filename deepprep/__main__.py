@@ -86,15 +86,11 @@ def main() -> None:
     app.arrancar()
     threading.Thread(target=srv.serve_forever, name="servidor", daemon=True).start()
     logger.info("Deep Prep en %s", url)
-    ha_arrancado = app.actualizador.ha_arrancado
-    if con_ventana:
-        if _ventanas(app, al_cargar=ha_arrancado):
-            return
-        if (
-            actualizador.ESTRENO in sys.argv and not app.actualizador.cargada.is_set()
-        ):  # recién instalada: que quien espera vuelva a poner la de antes
-            sys.exit(1)
-    ha_arrancado(bien=not con_ventana)
+    act = app.actualizador
+    if con_ventana and _ventanas(app, al_cargar=act.ha_arrancado):
+        return
+    if not act.cargada.is_set() and not act.arranca_sin_ventana(ha_fallado=con_ventana):
+        sys.exit(1)  # quien la ha instalado vuelve a poner la de antes
     _seguir_mientras_haga_falta(app)
 
 
