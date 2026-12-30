@@ -12,7 +12,7 @@ from typing import Any
 from unittest import mock
 
 from deepprep import revisiones
-from deepprep.riot import ErrorRiot
+from deepprep.riot import ClaveInvalida, ErrorRiot
 from tests import registro_de
 from tests.test_app import DATOS, RiotFalso, montar
 
@@ -76,6 +76,86 @@ class Revisor(unittest.TestCase):
         self.assertEqual((rev["id"], len(llamadas)), (ID, 2))
         self.assertIn("503", log.getvalue())
         self.assertEqual(self.revisor.revisando, 0)
+
+    def pendiente(self, game_id=123):
+        """Acaba una partida, pero su hilo no llega a correr (la app se cierra justo entonces)."""
+        with mock.patch.object(revisiones.threading, "Thread"):
+            self.revisor.en_segundo_plano(game_id, DIANA["puuid"], {"gank": None, "lineas": []}, None)
+
+    def otra_copia(self):
+        """La app que se abre después, con la misma cache.db."""
+        app, riot, _ = montar(cache=self.app.cache)
+        riot.crudo, riot.crudo_linea = copy.deepcopy(PARTIDA), copy.deepcopy(LINEA)
+        riot.crudo["metadata"]["matchId"] = "EUW1_123"
+        return app.revisor, riot
+
+    def reanudar(self, revisor):
+        """reanudar() con sus hilos hechos aquí mismo. Devuelve las esperas entre intentos."""
+
+        def hilo(target, args, **kw):
+            return mock.Mock(start=lambda: target(*args))
+
+        with (
+            mock.patch.object(revisiones.threading, "Thread", side_effect=hilo),
+            mock.patch.object(revisiones.time, "sleep") as dormir,
+        ):
+            revisor.reanudar()
+        return dormir.call_count
+
+    def test_la_revision_que_falta_sigue_al_volver_a_abrir_la_app(self):
+        self.pendiente()
+        revisor, _ = self.otra_copia()
+        self.reanudar(revisor)
+        self.assertEqual(revisor.una("EUW1_123")["campeon"], "Campeón 131")
+        self.assertEqual((revisor._pendientes(), revisor.revisando), ({}, 0))
+
+    def test_la_pendiente_se_reintenta_de_tanto_en_tanto_y_caduca(self):
+        self.pendiente()
+        revisor, riot = self.otra_copia()
+        riot.crudo = None  # Riot no la publica
+        self.assertEqual(self.reanudar(revisor), revisiones.INTENTOS - 1)
+        self.assertIn("EUW1_123", revisor._pendientes())
+        self.assertEqual(self.reanudar(revisor), 0)
+        with mock.patch.object(revisor, "_lanzar") as lanzar:
+            revisor.reanudar()
+            lanzar.assert_not_called()  # acaba de intentarse
+            ahora = revisiones.time.time()
+            with mock.patch.object(revisiones.time, "time", return_value=ahora + revisiones.CADA_REINTENTO_S + 5):
+                revisor.reanudar()
+            lanzar.assert_called_once_with("EUW1_123", 1)
+            with mock.patch.object(revisiones.time, "time", return_value=ahora + revisiones.CADUCA_PENDIENTE_S + 5):
+                revisor.reanudar()
+        self.assertEqual(revisor._pendientes(), {})
+
+    def test_con_la_clave_caducada_se_reintenta(self):
+        original, fallos = RiotFalso.partida, [ClaveInvalida("403"), None]
+
+        def partida(riot, id_, **kw):
+            fallo = fallos.pop(0)
+            if fallo:
+                raise fallo
+            return original(riot, id_, **kw)
+
+        with mock.patch.object(RiotFalso, "partida", partida), registro_de("deepprep.revisiones"):
+            self.assertEqual(self.revisar(intentos=2)["id"], ID)
+
+    def test_con_una_clave_de_otra_aplicacion_vale_tu_puuid_de_ahora(self):
+        self.app.cuentas.clear()
+        self.app.cuentas["puuid-viejo"] = "Diana#EUW"
+        with mock.patch.object(revisiones.threading, "Thread"):
+            self.revisor.en_segundo_plano(123, "puuid-viejo", {"gank": None, "lineas": []}, None)
+        revisor, _ = self.otra_copia()
+        revisor.cuentas.clear()
+        revisor.cuentas[DIANA["puuid"]] = "Diana#EUW"
+        self.reanudar(revisor)
+        self.assertIsNotNone(revisor.una("EUW1_123"))
+
+    def test_el_mismo_fin_visto_dos_veces_no_la_revisa_dos_veces(self):
+        with mock.patch.object(revisiones.threading, "Thread") as hilo:
+            for _ in range(2):
+                self.revisor.en_segundo_plano(123, DIANA["puuid"], {}, None)
+        hilo.assert_called_once()
+        self.assertEqual(len(self.revisor._pendientes()), 1)
 
     def test_un_remake_no_se_revisa(self):
         for p in self.riot.crudo["info"]["participants"]:
