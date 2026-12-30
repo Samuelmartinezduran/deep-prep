@@ -32,11 +32,17 @@ class VentanaFalsa:
         self.visible, self.cambios = False, self.cambios + 1
 
 
-def montar(pulsadas=(), juego=True):
+def montar(pulsadas=(), juego=True, modo_juego=overlay.MODO_SIN_BORDES):
     app, ventana = AppFalsa(), VentanaFalsa()
     teclas = set(pulsadas)
-    ctl = overlay.Controlador(app, ventana, tecla_pulsada=lambda vk: vk in teclas, juego_delante=lambda: juego, reloj=lambda: 0.0)
-    ctl._modo_juego = overlay.MODO_SIN_BORDES
+    ctl = overlay.Controlador(
+        app,
+        ventana,
+        tecla_pulsada=lambda vk: vk in teclas,
+        juego_delante=lambda: juego,
+        reloj=lambda: 0.0,
+        leer_ventana=lambda: modo_juego,
+    )
     return app, ventana, ctl, teclas
 
 
@@ -84,8 +90,7 @@ class Visibilidad(unittest.TestCase):
         _, ventana, ctl, _ = montar(juego=False)
         ctl.paso()
         self.assertFalse(ventana.visible)
-        _, ventana, ctl, _ = montar()
-        ctl._modo_juego = "0"
+        _, ventana, ctl, _ = montar(modo_juego="0")
         ctl.paso()
         self.assertFalse(ventana.visible)
 
@@ -93,9 +98,13 @@ class Visibilidad(unittest.TestCase):
         # Visto en la prueba de la 2.0.0: la vista de carga se quedaba encima de lo que abrías con Alt+Tab.
         app, ventana, delante, teclas = AppFalsa(), VentanaFalsa(), [True], set()
         ctl = overlay.Controlador(
-            app, ventana, tecla_pulsada=lambda vk: vk in teclas, juego_delante=lambda: delante[0], reloj=lambda: 0.0
+            app,
+            ventana,
+            tecla_pulsada=lambda vk: vk in teclas,
+            juego_delante=lambda: delante[0],
+            reloj=lambda: 0.0,
+            leer_ventana=lambda: overlay.MODO_SIN_BORDES,
         )
-        ctl._modo_juego = overlay.MODO_SIN_BORDES
         ctl.paso()
         self.assertTrue(ventana.visible)
         delante[0] = False
@@ -113,7 +122,12 @@ class Visibilidad(unittest.TestCase):
         # Para que la vista de carga se quite en cuanto se puede jugar: antes tardaba 1-1,25 s (grabaciones del 07/11).
         app, ventana, ahora = AppFalsa(), VentanaFalsa(), [10.0]
         ctl = overlay.Controlador(
-            app, ventana, tecla_pulsada=lambda vk: False, juego_delante=lambda: True, reloj=lambda: ahora[0]
+            app,
+            ventana,
+            tecla_pulsada=lambda vk: False,
+            juego_delante=lambda: True,
+            reloj=lambda: ahora[0],
+            leer_ventana=lambda: None,
         )
         for _ in range(5):
             ctl.paso()
@@ -124,6 +138,36 @@ class Visibilidad(unittest.TestCase):
             ctl.paso()
             ahora[0] += overlay.MODO_EN_CARGA_S + 0.001
         self.assertEqual(app.miradas, 1)
+
+    def test_en_partida_se_vuelve_a_mirar_si_va_en_ventana_sin_bordes(self):
+        """El modo lo cambia casi siempre el vigía, entre dos pasos del overlay: aun así se lee game.cfg al entrar, y otra
+        vez de cuando en cuando (se puede cambiar jugando)."""
+        app, ventana, ahora, modo, leidos = AppFalsa(), VentanaFalsa(), [100.0], ["0"], []
+
+        def leer():
+            leidos.append(ahora[0])
+            return modo[0]
+
+        ctl = overlay.Controlador(
+            app,
+            ventana,
+            tecla_pulsada=lambda vk: False,
+            juego_delante=lambda: True,
+            reloj=lambda: ahora[0],
+            leer_ventana=leer,
+        )
+        app.modo = "previa"
+        ctl.paso()
+        self.assertEqual(leidos, [])
+        app.modo = "carga"  # lo ha puesto el vigía
+        ctl.paso()
+        self.assertFalse(ventana.visible)
+        modo[0] = overlay.MODO_SIN_BORDES
+        ahora[0] += overlay.VENTANA_CADA_S
+        ctl.paso()
+        self.assertTrue(ventana.visible)
+        ctl.paso()
+        self.assertEqual(len(leidos), 2)
 
     def test_apagado_en_la_configuracion(self):
         app, ventana, ctl, _ = montar()

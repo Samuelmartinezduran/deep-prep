@@ -946,7 +946,7 @@ def overlay(e: Mapping[str, Any]) -> Json:
     """La ventana encima del juego: lo justo para leerlo en dos segundos. En partida, la app ya ha quitado lo que Riot
     no deja enseñar (plan, veredictos, duelo, mapa del jungla): aquí además no se piden."""
     p = e.get("panel")
-    if not p:
+    if not p or p.get("terminada"):  # en la carga de la siguiente, hasta que Riot la da, el panel aún es el de la anterior
         return {"esperando": True}
     modo = e.get("modo")
     basico = not p.get("completo", True)

@@ -9,7 +9,10 @@ import copy
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime
@@ -556,6 +559,11 @@ class VistasDeLaDemo(unittest.TestCase):
         self.assertTrue(ov["destacado"]["plan"])
         self.assertEqual(vistas.overlay({"panel": None}), {"esperando": True})
 
+    def test_overlay_en_la_carga_no_ensena_la_partida_anterior(self):
+        e = demo(self, escena="carga").estado()
+        self.assertFalse(vistas.overlay(e)["esperando"])
+        self.assertEqual(vistas.overlay(dict(e, panel=dict(e["panel"], terminada=True))), {"esperando": True})
+
     def test_espera_y_lo_comun(self):
         e = self.estado("carga")
         c = vistas.comun(e)
@@ -1005,6 +1013,52 @@ class PuenteConLaApp(unittest.TestCase):
 
 
 @unittest.skipUnless(HAY_QT, "sin PySide6")
+class CerrarConAlgoAMedias(unittest.TestCase):
+    def test_lo_que_se_esta_pidiendo_no_deja_la_app_viva(self):
+        """Buscar a un jugador sin red tarda más de un minuto: al cerrar la app, el proceso se tiene que ir."""
+        programa = (
+            "import threading\n"
+            "from deepprep.nativa.puente import Trabajo\n"
+            "dentro, nunca = threading.Event(), threading.Event()\n"
+            "t = Trabajo(4)\n"
+            "t.poner(lambda: (dentro.set(), nunca.wait()))\n"
+            "dentro.wait()\n"
+            "t.parar(0.05)\n"
+            "print('cerrada')\n"
+        )
+        r = subprocess.run(
+            [sys.executable, "-X", "utf8", "-c", programa],
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "cerrada"), r.stderr)
+
+    def test_lo_que_esta_en_marcha_acaba_y_lo_de_la_cola_no_empieza(self):
+        from deepprep.nativa.puente import Trabajo
+
+        dentro, seguir, hechas = threading.Event(), threading.Event(), []
+
+        def guardar():
+            dentro.set()
+            seguir.wait(5)
+            hechas.append("guardada")
+
+        t = Trabajo(1)
+        t.poner(guardar)
+        t.poner(hechas.append, "de la cola")
+        self.assertTrue(dentro.wait(5))
+        cierre = threading.Thread(target=t.parar, args=(5,))
+        cierre.start()
+        self.assertTrue(t._parado.wait(5))
+        seguir.set()
+        cierre.join(5)
+        self.assertEqual(hechas, ["guardada"])
+
+
+@unittest.skipUnless(HAY_QT, "PySide6 no está instalado")
 class VentanasConQt(unittest.TestCase):
     """La interfaz de verdad, sin pantalla (Qt en «offscreen»): que todo el QML cargue y funcione sin un solo aviso, y
     lo que hacen las ventanas al cerrar, enseñar y salir."""
@@ -1330,6 +1384,11 @@ class VentanasConQt(unittest.TestCase):
         v.preparar()
         self.assertTrue(v.cerrar())
         self.assertTrue(v.saliendo)
+
+    def test_el_overlay_se_puede_encender_despues(self):
+        self.app.cfg["overlay"] = False
+        self.v.preparar()
+        self.assertIsNotNone(self.v.flotante)  # escondida: la enseña overlay.Controlador si se enciende en Ajustes
 
     def test_la_ventana_del_overlay(self):
         from deepprep.nativa.ventanas import ALTO_OVERLAY, ANCHO_OVERLAY, VentanaQt

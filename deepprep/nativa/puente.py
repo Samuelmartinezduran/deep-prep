@@ -10,10 +10,10 @@
 
 import json
 import logging
+import queue
 import threading
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, QRunnable, QSize, Qt, QThreadPool, Signal, Slot
@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 # Cada cuánto se pregunta el estado a la app.
 CADA_S = 1.0
+# Al cerrar, lo que se espera a que acabe lo que se estuviera haciendo (guardar unos ajustes, por ejemplo).
+ESPERA_AL_CERRAR_S = 3.0
+EN_PARTIDA_NO = "Durante la partida no se enseñan los duelos de tus campeones. Vuelve al acabar."
 # Quien llama a la función de QML con su respuesta es el propio motor, al llegarle la señal. Con QJSValue.call desde
 # Python, el hilo de la interfaz se queda el GIL mientras el QML crea sus imágenes, el hilo que las pide
 # (ImagenesDdragon, ImagenesClip) lo espera, y la ventana se cuelga para siempre. Emitir una señal sí suelta el GIL.
@@ -41,6 +44,46 @@ ENTREGAR = """(function (puente, funciones, respuestas) {
             f(r);
     });
 })"""
+
+
+class Trabajo:
+    """Hasta `hilos` peticiones de la interfaz a la vez, en hilos que no impiden cerrar la app.
+
+    Con ThreadPoolExecutor, Python espera al salir a que acaben las que están en marcha: sin red o sin cuota de Riot son
+    minutos con la app cerrada a la vista pero viva, y no se podía volver a abrir ni actualizar. Una escritura a medias en
+    la base no se nota: SQLite la guarda entera o la deshace.
+    """
+
+    def __init__(self, hilos: int) -> None:
+        self._maximo = hilos
+        self._cola: queue.SimpleQueue[tuple[Callable[..., None], tuple[Any, ...]] | None] = queue.SimpleQueue()
+        self._hilos: list[threading.Thread] = []
+        self._parado = threading.Event()
+
+    def poner(self, fn: Callable[..., None], *args: Any) -> None:
+        """Siempre desde el hilo de la interfaz."""
+        if self._parado.is_set():
+            return
+        self._cola.put((fn, args))
+        if len(self._hilos) < self._maximo:
+            hilo = threading.Thread(target=self._bucle, name=f"puente-{len(self._hilos)}", daemon=True)
+            self._hilos.append(hilo)
+            hilo.start()
+
+    def _bucle(self) -> None:
+        while (tarea := self._cola.get()) is not None:
+            if not self._parado.is_set():
+                fn, args = tarea
+                fn(*args)
+
+    def parar(self, espera: float) -> None:
+        """Lo que está en la cola no se hace, y a lo que está en marcha se le espera, como mucho, `espera` segundos."""
+        self._parado.set()
+        for _ in self._hilos:
+            self._cola.put(None)
+        fin = time.monotonic() + espera
+        for hilo in self._hilos:
+            hilo.join(max(0.0, fin - time.monotonic()))
 
 
 class Puente(QObject):
@@ -68,7 +111,7 @@ class Puente(QObject):
         self._turno = 0
         self._funciones = QJSValue()  # {turno: la función de QML que espera} y {turno: su respuesta}, en el motor
         self._respuestas = QJSValue()
-        self._trabajo = ThreadPoolExecutor(max_workers=4, thread_name_prefix="puente")
+        self._trabajo = Trabajo(4)
         self._despertar = threading.Event()
         self._parar = threading.Event()
         self._hilo: threading.Thread | None = None
@@ -91,7 +134,7 @@ class Puente(QObject):
         self._parar.set()
         self._motor = None  # lo que aún llegue no se entrega: el motor se destruye
         self._despertar.set()
-        self._trabajo.shutdown(wait=False, cancel_futures=True)
+        self._trabajo.parar(ESPERA_AL_CERRAR_S)
         if self._hilo and self._hilo is not threading.current_thread():
             self._hilo.join(timeout=3)
 
@@ -168,7 +211,7 @@ class Puente(QObject):
             "revision": self._revision,
             "inicio": lambda: vistas.inicio(a.revisiones(), a.campeones()),
             "campeones": lambda: vistas.campeones(a.campeones()),
-            "campeon": lambda c, pos: vistas.campeon(a.campeon(int(c), str(pos))),
+            "campeon": self._campeon,
             "duelo": lambda c, pos, rival: vistas.duelo_de(a.duelo_de(int(c), str(pos), int(rival))),
             "objetivo": lambda pos, id_: a.poner_objetivo(str(pos), str(id_)),
             "ajustes": self._ajustes,
@@ -207,7 +250,7 @@ class Puente(QObject):
         turno = self._turno
         if respuesta.isCallable():
             self._funciones.setProperty(str(turno), respuesta)
-        self._trabajo.submit(self._hacer, turno, nombre, accion, list(args or []))
+        self._trabajo.poner(self._hacer, turno, nombre, accion, list(args or []))
 
     def _hacer(self, turno: int, nombre: str, accion: Callable[..., Any], args: list[Any]) -> None:
         try:
@@ -215,7 +258,8 @@ class Puente(QObject):
         except Exception as e:
             logger.exception("Falló %s", nombre)
             r = {"ok": False, "error": f"No se ha podido: {e}"}
-        self._hecho.emit(turno, r)
+        if not self._parar.is_set():  # cerrando, puede que el puente ya no exista
+            self._hecho.emit(turno, r)
 
     @Slot(int, object)
     def _entregar(self, turno: int, r: Any) -> None:
@@ -230,6 +274,14 @@ class Puente(QObject):
     def _revision(self, id_: str) -> Json | None:
         r = self._app.revision(str(id_))
         return vistas.detalle(r, self._oro_de(r)) if r else None
+
+    def _campeon(self, c: Any, pos: Any) -> Json:
+        """La ficha de un campeón. oculto: en partida la app no da sus duelos, y sale el aviso en su lugar."""
+        ficha = self._app.campeon(int(c), str(pos))
+        v = vistas.campeon(ficha)
+        if ficha.get("oculto"):
+            return {**v, "sub": "", "pie": "", "filas": [], "aviso": EN_PARTIDA_NO, "oculto": True}
+        return {**v, "oculto": False}
 
     def _ajustes(self) -> Json:
         a = self._app.ajustes()

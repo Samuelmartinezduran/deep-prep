@@ -202,16 +202,16 @@ class VentanasQt(QObject):
         assert isinstance(principal, QQuickWindow)
         self.principal = principal
         cache_de_pipelines(principal, "principal")
-        if self.demo or self.app.cfg.get("overlay", True):
-            c = QQmlComponent(motor)
-            c.loadFromModule("DeepPrep", "Overlay")
-            flotante = c.create(ctx)
-            if isinstance(flotante, QQuickWindow):
-                self._componentes.append(c)
-                self.flotante = flotante
-                cache_de_pipelines(flotante, "overlay")
-            else:
-                logger.warning("No se pudo crear la ventana del overlay: %s", c.errorString())
+        # También con el overlay apagado en Ajustes (overlay.Controlador no lo enseña): así se puede encender sin reiniciar.
+        c = QQmlComponent(motor)
+        c.loadFromModule("DeepPrep", "Overlay")
+        flotante = c.create(ctx)
+        if isinstance(flotante, QQuickWindow):
+            self._componentes.append(c)
+            self.flotante = flotante
+            cache_de_pipelines(flotante, "overlay")
+        else:
+            logger.warning("No se pudo crear la ventana del overlay: %s", c.errorString())
         return principal
 
     def arrancar(self, oculta: bool = False) -> int:
