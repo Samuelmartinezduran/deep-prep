@@ -19,6 +19,7 @@
     "lados": {
      "poco": false,
      "partidas": 68412,
+     "yo": "Diana",
      "rival": "Maestro Yi",
      "top": {
       "mios": [
@@ -50,19 +51,6 @@
        "bot": {
         "pct": 53,
         "tono": "suave"
-       }
-      },
-      {
-       "id": "choque",
-       "que": "Si chocáis los dos junglas, ganáis",
-       "nota": "",
-       "top": {
-        "pct": 51,
-        "tono": "suave"
-       },
-       "bot": {
-        "pct": 57,
-        "tono": "bien"
        }
       },
       {
@@ -158,6 +146,7 @@
     "lados": {
      "poco": false,
      "partidas": 68412,
+     "yo": "Maestro Yi",
      "rival": "Diana",
      "top": {
       "mios": [
@@ -189,19 +178,6 @@
        "bot": {
         "pct": 47,
         "tono": "suave"
-       }
-      },
-      {
-       "id": "choque",
-       "que": "Si chocáis los dos junglas, ganáis",
-       "nota": "",
-       "top": {
-        "pct": 49,
-        "tono": "suave"
-       },
-       "bot": {
-        "pct": 43,
-        "tono": "mal"
        }
       },
       {

@@ -1267,6 +1267,7 @@
  "lados": {
   "poco": false,
   "partidas": 68412,
+  "yo": "Diana",
   "rival": "Talon",
   "top": {
    "mios": [
@@ -1298,19 +1299,6 @@
     "bot": {
      "pct": 43,
      "tono": "mal"
-    }
-   },
-   {
-    "id": "choque",
-    "que": "Si chocáis los dos junglas, ganáis",
-    "nota": "",
-    "top": {
-     "pct": 56,
-     "tono": "bien"
-    },
-    "bot": {
-     "pct": 46,
-     "tono": "suave"
     }
    },
    {
@@ -1348,7 +1336,11 @@
   "peleas": {
    "que": "Ganas las peleas",
    "antes": 38,
-   "despues": 57
+   "antes_v": 36,
+   "antes_n": 96,
+   "despues": 57,
+   "despues_v": 80,
+   "despues_n": 141
   }
  }
 }

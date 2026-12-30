@@ -615,6 +615,15 @@ class TopOBotEnLaRevision(unittest.TestCase):
         self.assertEqual([c["paso"] for c in d["filas"][0]["celdas"]], ["−337 de oro", "+530 de oro"])
         self.assertIn("A nivel 4 llegaste 3 s después", d["tu"])
 
+    def test_en_las_guardadas_con_el_choque_no_sale_esa_fila(self):
+        app = demo(self)
+        rev = app.revision(app.revisiones()["lista"][0]["id"])
+        assert rev is not None
+        filas = rev["lados"]["filas"]
+        guardada = dict(rev["lados"], filas=[filas[0], dict(filas[0], que="Si chocáis los dos junglas, ganáis"), *filas[1:]])
+        d = vistas.detalle(dict(rev, lados=guardada), None)["lados"]
+        self.assertEqual([f["que"] for f in d["filas"]], [f["que"] for f in filas])
+
     def test_las_revisiones_de_antes_no_la_tienen(self):
         app = demo(self)
         rev = app.revision(app.revisiones()["lista"][0]["id"])

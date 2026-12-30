@@ -4,15 +4,16 @@ De los primeros minutos de las partidas de Master+ (rutas.py) sale un Modelo, y 
 partida, las cifras de cada lado. Funciones puras: ni red, ni base de datos, ni interfaz.
 
 Cada campeón tiene una fuerza por posición (el oro que saca de más al 10) y un ritmo (los segundos de más o de menos
-que tarda en llegar a nivel 4). Las dos salen de comparar a cada campeón con los rivales que ha tenido, y se acercan a
-cero cuando hay pocas partidas: de un campeón que casi no se ha visto se dice «sin diferencia clara», no un disparate.
+que tarda en llegar a nivel 4, con sus peleas y todo). Las dos salen de comparar a cada campeón con los rivales que ha
+tenido, y se acercan a cero cuando hay pocas partidas: de un campeón que casi no se ha visto se dice «sin diferencia
+clara», no un disparate.
 
 Las cifras hablan de la línea, de la pelea y de quién llega antes. Nunca de ganar la partida: se comprobó y no se ve.
 herramientas/validar_lados.py mide cuánto acierta cada una con partidas que el modelo no ha visto.
 """
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
@@ -31,11 +32,12 @@ LADO_DE_ZONA = {"sup": "top", "inf": "bot"}
 ORO_10 = MINUTOS_ORO.index(10)
 NIVEL_4 = NIVELES.index(4)
 MINUTO_CRUCE = 3  # con la primera vuelta acabándose, el jungla está en el lado contrario al que empezó
-LIMPIA_HASTA = 210  # una kill del jungla antes de este segundo estropea la medida de su ritmo
+LIMPIA_HASTA = 210  # una kill de un jungla antes de este segundo: a nivel 4 no se llega solo limpiando
 CHOQUE = (150, 420)  # segundos entre los que se busca la primera pelea con los dos junglas
 ENCOGER = 30  # como si cada campeón llevara además 30 partidas en las que no destaca
 VUELTAS = 25
-CLARO = 5  # puntos por encima o por debajo del 50 % para decir que hay diferencia
+CLARO = 5  # puntos por encima o por debajo del 50 % para decir que hay diferencia...
+MIN_CLARO = 30  # ...y partidas del campeón menos visto: con menos, la cifra sale de los demás
 
 
 class Dato(NamedTuple):
@@ -46,12 +48,12 @@ class Dato(NamedTuple):
 
     @property
     def claro(self) -> bool:
-        return abs(self.pct - 50) >= CLARO
+        return self.partidas >= MIN_CLARO and abs(self.pct - 50) >= CLARO
 
 
 class Lado(NamedTuple):
     linea: Dato  # tu línea va por delante en oro al 10
-    choque: Dato  # si os peleáis ahí con los dos junglas, mata primero tu equipo
+    choque: Dato  # si os peleáis ahí con los dos junglas, mata primero tu equipo. No se enseña: no acierta (PLAN-3.0)
     rival_alli: Dato | None  # su jungla está en ese lado al 3:00. None si no se sabe por dónde empieza
 
 
@@ -107,6 +109,25 @@ class _Dispersion:
         return self.absolutos / self.n * math.sqrt(math.pi / 2) if self.absolutos else 1.0
 
 
+class _DispersionDeRitmo:
+    """La del ritmo sale de la mediana de los valores absolutos: quien muere pronto llega un minuto tarde a nivel 4, y son
+    tantas partidas que también inflarían la media. Son segundos enteros: basta con contar cuántas veces sale cada uno."""
+
+    def __init__(self) -> None:
+        self.veces: Counter[int] = Counter()
+
+    def anotar(self, dif: int) -> None:
+        self.veces[abs(dif)] += 1
+
+    def valor(self) -> float:
+        faltan = self.veces.total() / 2
+        for segundos in sorted(self.veces):
+            faltan -= self.veces[segundos]
+            if faltan <= 0:
+                return max(segundos, 1) / 0.6745  # en una normal, la mediana queda a 0,6745 desviaciones típicas
+        return 1.0
+
+
 @dataclass
 class Modelo:
     oro: list[dict[int, float]]  # por posición, la fuerza de cada campeón
@@ -155,7 +176,8 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
     # demasiado alta, porque la pelea ya cuenta en el oro de esa misma partida.
     mitades = [[_Pares() for _ in range(N)] for _ in range(2)]
     ritmo = _Pares()
-    dispersion = {nombre: _Dispersion() for nombre in (*LADOS, "ritmo")}
+    dispersion = {lado: _Dispersion() for lado in LADOS}
+    dispersion_ritmo = _DispersionDeRitmo()
     choques: list[list[tuple[str, list[int], int]]] = [[], []]
     cruce = {lado: [0, 0] for lado in LADOS}
     total = 0
@@ -168,7 +190,7 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
             dispersion[lado].anotar(sum(oro[i] for i in posiciones))
         if (segundos := ventaja_de_ritmo(r)) is not None:
             ritmo.anotar(campeones[JUNGLA], campeones[JUNGLA + N], segundos)
-            dispersion["ritmo"].anotar(segundos)
+            dispersion_ritmo.anotar(segundos)
         if pelea := primer_choque(r):
             choques[mitad].append((pelea[0], campeones, pelea[1]))
         for posiciones_jungla in r["pos"]:
@@ -187,7 +209,7 @@ def ajustar(registros: Iterable[Json]) -> Modelo:
         ritmo=de_ritmo[0],
         partidas_oro=[n for _, n in de_oro],
         partidas_ritmo=de_ritmo[1],
-        dispersion={nombre: d.valor() for nombre, d in dispersion.items()},
+        dispersion={**{lado: d.valor() for lado, d in dispersion.items()}, "ritmo": dispersion_ritmo.valor()},
         pendiente=_pendiente(puntos),
         cruce={lado: (veces, n) for lado, (veces, n) in cruce.items()},
         partidas=total,
@@ -217,12 +239,16 @@ def de_json(j: Json) -> Modelo:
 
 # --- lo que pasó en una partida ------------------------------------------------------------
 def ventaja_de_ritmo(r: Json) -> int | None:
-    """Los segundos que el jungla azul llega antes a nivel 4 (negativo si llega después). None si alguno no llega o
-    pelea antes de LIMPIA_HASTA: entonces no mide lo rápido que limpia su campeón."""
-    if any(k[0] < LIMPIA_HASTA and k[4] & JUNGLAS for k in r["kills"]):
-        return None
+    """Los segundos que el jungla azul llega antes a nivel 4 (negativo si llega después). None si alguno no llega.
+
+    Cuentan también las partidas con una pelea temprana: la tabla dice quién llega antes, no quién llegaría sin pelear."""
     azul, rojo = (niveles[NIVEL_4] for niveles in r["niveles"])
     return None if azul is None or rojo is None else rojo - azul
+
+
+def sin_pelear(r: Json) -> bool:
+    """Si ningún jungla estuvo en una kill antes de LIMPIA_HASTA: su nivel 4 mide solo lo rápido que limpia."""
+    return not any(k[0] < LIMPIA_HASTA and k[4] & JUNGLAS for k in r["kills"])
 
 
 def primer_choque(r: Json) -> tuple[str, int] | None:

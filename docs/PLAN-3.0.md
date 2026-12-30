@@ -10,7 +10,7 @@ En la pantalla de carga y en el overlay, con las dos opciones siempre a la vista
 |---|---|
 | Tu línea va por delante al 10 | Los campeones de cada línea |
 | Quién llega antes | El ritmo de limpieza de los dos campeones y por qué lado empieza el jungla rival |
-| Si chocáis, quién gana la pelea | Los campeones de la línea y los dos junglas: 2 contra 2 arriba, 3 contra 3 abajo |
+| ~~Si chocáis, quién gana la pelea~~ | Los campeones de la línea y los dos junglas. **Quitada el 30/12/2026**: con Master+ no acierta más que una moneda ([abajo](#con-partidas-de-master)) |
 | Tú contra su jungla | Las peleas de Master+ entre los dos, antes y después de tu 6. Son de 2 a 4 jugadores, no solo 1 contra 1 |
 
 Las [normas de Riot](https://developer.riotgames.com/docs/lol) dejan enseñar en un overlay datos estáticos de antes de la partida y destacar decisiones con varias opciones, pero no dictarlas. Por eso la tabla:
@@ -39,9 +39,9 @@ El bloque 3 la enseña en la pantalla de carga y en el overlay (`deepprep/calcul
 
 En la revisión (bloque 4, `deepprep/contraste.py`) cada cifra lleva debajo lo que pasó. No dice si la tabla acertó: un 55 % que no sale es lo normal en una partida suelta. Si en la carga se supusieron mal las posiciones, no sale, porque hablaba de otros emparejamientos.
 
-### Lo que acierta el cálculo
+### Lo que acierta el cálculo, a nivel del panel
 
-El bloque 2 ya está escrito (`deepprep/lados.py`) y se mide con `herramientas/validar_lados.py`. Con 3 580 clasificatorias del panel, prediciendo partidas no vistas (29/12/2026):
+El bloque 2 (`deepprep/lados.py`) se mide con `herramientas/validar_lados.py`. Esta fue la primera medida, con 3 580 clasificatorias del panel, prediciendo partidas no vistas (29/12/2026):
 
 | Fila | Acierta | Cuando dice que hay diferencia (5 puntos o más) |
 |---|---|---|
@@ -51,11 +51,27 @@ El bloque 2 ya está escrito (`deepprep/lados.py`) y se mide con `herramientas/v
 | Quién gana el choque de junglas en una línea | 56,3 % (±3,7) | 60,4 % (±4,9) |
 | En qué lado está su jungla al 3:00, **sabiendo por dónde empezó** | 92,1 % (±1,2) | — |
 
-Las de línea y la del choque son algo más bajas que las del estudio de arriba, que dejaba fuera las partidas igualadas; aquí cuentan todas las que dan un favorito. Todas pasan el corte.
+Las de línea y la del choque son algo más bajas que las del estudio de arriba, que dejaba fuera las partidas igualadas; aquí cuentan todas las que dan un favorito. Todas pasaban el corte.
 
 La última es la que más dice, pero depende de acertar por dónde empieza el rival. Eso sale de su perfil y se sabe antes de la partida solo como costumbre: el bloque 3 tiene que enseñarlo como «si empieza por…» y no como un hecho.
 
-Queda por medir con partidas de Master+: estas son del nivel del panel, y el segundo en que se llega a nivel 4 está estimado con la experiencia de cada minuto.
+Son partidas del nivel del panel, y el segundo en que se llega a nivel 4 está estimado con la experiencia de cada minuto. Lo que manda es lo siguiente.
+
+### Con partidas de Master+
+
+Las del recolector, que son de las que sale la tabla. 11 571 partidas, en cinco grupos y prediciendo siempre las no vistas (30/12/2026):
+
+| Fila | Acierta | Cuando dice que hay diferencia |
+|---|---|---|
+| La línea de top va por delante al 10 | 58,5 % (±0,9) | 60,4 % (±1,2) |
+| La línea de bot va por delante al 10 | 57,3 % (±0,9) | 61,2 % (±1,3) |
+| Quién llega antes a nivel 4 | 61,3 % (±0,9) | 64,1 % (±1,1) |
+| En qué lado está su jungla al 3:00, sabiendo por dónde empezó | 86,0 % (±0,7) | — |
+| Quién gana el choque de junglas en una línea | **50,6 % (de 48,6 a 52,5)** | — |
+
+- **El choque sale de la tabla.** De 2 503 choques, el favorito ganó 1 266: lo mismo que una moneda. Las primeras medidas (59 % y 56 %) eran de menos partidas y de otro nivel. También se quita de la revisión, incluidas las guardadas; allí, además, «no chocasteis» no siempre era verdad, porque solo miraba el primer choque entre el 2:30 y el 7:00. Las kills se siguen guardando y `validar_lados.py` lo sigue midiendo: si con más partidas acierta más que una moneda contando el margen, vuelve.
+- **El nivel 4 era tímido.** El ritmo se ajustaba solo con las partidas sin peleas de los junglas antes del 3:30 (3 240 de 11 571), pero la tabla habla de todas. Ahora se ajusta con todas en las que los dos llegan a nivel 4, y la dispersión sale de la mediana (÷ 0,6745), para que las muertes tempranas no la inflen. Ajustando con el 60 % más antiguo y prediciendo el resto, la pendiente pasa de 1,44 (±0,17) a 1,11 (±0,12); 1 es que los porcentajes dicen justo lo que pasa. La revisión enseña también quién llegó antes en las partidas con pelea, porque ya es lo que predice la cifra.
+- **Sin color con menos de 30 partidas** del campeón menos visto (`MIN_CLARO`): esa cifra no salía de él, sino de los demás de su línea.
 
 Límites de los datos: Riot da la posición una vez por minuto, y de una pelea solo se sabe quién mata, asiste o muere. Un gank que solo quita un flash no se ve.
 
@@ -70,6 +86,8 @@ El bloque 5 (`deepprep/progreso.py`) se midió antes de escribirlo, con unas 650
 
 ## Para después
 
+- **El lado azul.** Llega antes a nivel 4 en el 52,9 % de las partidas de Master+; la tabla no lo tiene en cuenta.
+- **Cada región por separado.** Al 3:00 el jungla ha cruzado de lado el 90 % de las veces en Norteamérica y Europa, y el 83 % en Corea y Vietnam. Con más partidas, la fila del 3:00 podría usar las de tu región.
 - **¿El cambio de dragón sale a cuenta?** En jungla, el primer dragón propio puede llegar tarde porque a cambio se gana una torre o un dive arriba. Falta medir qué se lleva tu equipo mientras el rival hace el dragón y si esas partidas se ganan más. Con eso, el progreso podría decir si es un cambio o un regalo.
 
 ## Bloques

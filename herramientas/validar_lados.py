@@ -4,8 +4,9 @@
     python herramientas/validar_lados.py --cache    con las clasificatorias del panel (cache.db)
 
 Parte las partidas en cinco grupos y predice cada uno con los otros cuatro. Una fila entra en la tabla solo si
-acierta más que una moneda contando el margen. Solo lee las bases, las de la carpeta de datos (desde el código, la del
-proyecto; para las de la app instalada, DEEPPREP_DATOS=%LOCALAPPDATA%\\DeepPrep).
+acierta más que una moneda contando el margen: el choque de junglas se quedó fuera, pero se sigue midiendo por si vuelve.
+Solo lee las bases, las de la carpeta de datos (desde el código, la del proyecto; para las de la app instalada,
+DEEPPREP_DATOS=%LOCALAPPDATA%\\DeepPrep).
 
 En cache.db no está el segundo en que se sube de nivel, así que se estima con la experiencia de cada minuto.
 """
@@ -82,29 +83,31 @@ def _segundo(est: list[list[int]], experiencia: int) -> int | None:
     return None
 
 
-def comprobar(r: Json, modelo: lados.Modelo) -> Iterator[tuple[str, int, bool]]:
-    """(fila, % que dice la tabla para el azul, si pasó) de cada cosa que se puede comprobar en una partida."""
+def comprobar(r: Json, modelo: lados.Modelo) -> Iterator[tuple[str, lados.Dato, bool]]:
+    """(fila, lo que dice la tabla para el azul, si pasó) de cada cosa que se puede comprobar en una partida."""
     c, n = r["c"], lados.N
     t = modelo.tabla(c[:n], c[n:])
     for nombre, lado in (("top", t.top), ("bot", t.bot)):
         if oro := sum(r["oro"][i][lados.ORO_10] for i in lados.LADOS[nombre]):
-            yield f"Línea de {nombre} por delante al 10", lado.linea.pct, oro > 0
+            yield f"Línea de {nombre} por delante al 10", lado.linea, oro > 0
     if segundos := lados.ventaja_de_ritmo(r):
-        yield "Llega antes a nivel 4", t.ritmo.pct, segundos > 0
+        yield "Llega antes a nivel 4", t.ritmo, segundos > 0
+        if lados.sin_pelear(r):
+            yield "Nivel 4, sin peleas de junglas antes", t.ritmo, segundos > 0
     if pelea := lados.primer_choque(r):
-        yield "Gana el choque de junglas en línea", (t.top if pelea[0] == "top" else t.bot).choque.pct, bool(pelea[1])
+        yield "Gana el choque de junglas (no sale)", (t.top if pelea[0] == "top" else t.bot).choque, bool(pelea[1])
     for i, posiciones in enumerate(r["pos"]):
         if ruta := lados.inicio_y_cruce(posiciones):
             # La tabla, vista por el equipo contrario al de este jungla.
             suyos, mios = (c[:n], c[n:]) if i == 0 else (c[n:], c[:n])
             alli = modelo.tabla(mios, suyos, ruta[0]).top.rival_alli
             if alli:
-                yield "Su jungla está arriba al 3:00", alli.pct, ruta[1] == "top"
+                yield "Su jungla está arriba al 3:00", alli, ruta[1] == "top"
 
 
-def informe(titulo: str, casos: list[tuple[int, bool]]) -> str:
+def informe(titulo: str, casos: list[tuple[lados.Dato, bool]]) -> str:
     """Acierto (a quién da favorito) y lo que la tabla decía que iba a acertar: si se parecen, los % son de fiar."""
-    con_favorito = [(pct, paso) for pct, paso in casos if pct != 50]
+    con_favorito = [(dato.pct, paso) for dato, paso in casos if dato.pct != 50]
     if not con_favorito:
         return f"{titulo:<38} sin datos"
     n = len(con_favorito)
@@ -120,17 +123,17 @@ def main() -> None:
     registros = list(de_cache() if p.parse_args().cache else de_master())
     if len(registros) < GRUPOS * 20:
         sys.exit(f"Solo hay {len(registros)} partidas: no llega para comprobar nada.")
-    filas: dict[str, list[tuple[int, bool]]] = {}
+    filas: dict[str, list[tuple[lados.Dato, bool]]] = {}
     inicio = time.perf_counter()
     for grupo in range(GRUPOS):
         modelo = lados.ajustar(r for i, r in enumerate(registros) if i % GRUPOS != grupo)
         for r in registros[grupo::GRUPOS]:
-            for nombre, pct, paso in comprobar(r, modelo):
-                filas.setdefault(nombre, []).append((pct, paso))
+            for nombre, dato, paso in comprobar(r, modelo):
+                filas.setdefault(nombre, []).append((dato, paso))
     print(f"{len(registros)} partidas, {time.perf_counter() - inicio:.0f} s\n")
     for nombre, casos in filas.items():
         print(informe(nombre, casos))
-        print(informe("   si dice que hay diferencia", [x for x in casos if lados.Dato(x[0], 0).claro]))
+        print(informe("   si dice que hay diferencia", [x for x in casos if x[0].claro]))
 
 
 if __name__ == "__main__":

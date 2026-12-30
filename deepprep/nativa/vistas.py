@@ -1264,7 +1264,8 @@ def recorrido(r: Mapping[str, Any] | None) -> Json | None:
 
 
 def contraste(c: Mapping[str, Any] | None) -> Json | None:
-    """La tabla de top o bot de esa partida con lo que pasó debajo de cada cifra. None si la revisión no la tiene."""
+    """La tabla de top o bot de esa partida con lo que pasó debajo de cada cifra. None si la revisión no la tiene.
+    La fila del choque de junglas, que se quitó, puede seguir en revisiones guardadas: no se enseña."""
     if not c:
         return None
 
@@ -1281,7 +1282,11 @@ def contraste(c: Mapping[str, Any] | None) -> Json | None:
             }
             for lado in ("top", "bot")
         ],
-        "filas": [{"que": f["que"], "celdas": [celda(f["top"]), celda(f["bot"])]} for f in c["filas"]],
+        "filas": [
+            {"que": f["que"], "celdas": [celda(f["top"]), celda(f["bot"])]}
+            for f in c["filas"]
+            if not f["que"].startswith("Si chocáis")
+        ],
     }
 
 

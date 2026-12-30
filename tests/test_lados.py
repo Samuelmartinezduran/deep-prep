@@ -34,12 +34,16 @@ class LoQuePaso(unittest.TestCase):
         niveles = [[90, 120, 180, 240, 300], [90, 120, 195, 240, 300]]
         self.assertEqual(lados.ventaja_de_ritmo(ruta(niveles=niveles)), 15)
 
-    def test_sin_ritmo_si_un_jungla_pelea_pronto_o_no_llega(self) -> None:
-        self.assertIsNone(lados.ventaja_de_ritmo(ruta(kills=[[200, *LINEA_TOP, 0, 1 << 0 | 1 << 6]])))
+    def test_el_ritmo_cuenta_aunque_un_jungla_pelee_pronto_pero_no_si_no_llega(self) -> None:
+        niveles = [[90, 120, 180, 240, 300], [90, 120, 240, 300, 360]]
+        self.assertEqual(lados.ventaja_de_ritmo(ruta(niveles=niveles, kills=[[200, *LINEA_TOP, 6, 1 << 0 | 1 << 6]])), 60)
         self.assertIsNone(lados.ventaja_de_ritmo(ruta(niveles=[[90, 120, None, None, None], [90, 120, 180, 240, 300]])))
+
+    def test_sin_pelear(self) -> None:
+        self.assertFalse(lados.sin_pelear(ruta(kills=[[200, *LINEA_TOP, 0, 1 << 0 | 1 << 6]])))
         # Una kill sin junglas, o ya con la vuelta hecha, no la estropea.
-        self.assertEqual(lados.ventaja_de_ritmo(ruta(kills=[[100, *LINEA_TOP, 0, 1 << 0 | 1 << 5]])), 0)
-        self.assertEqual(lados.ventaja_de_ritmo(ruta(kills=[[210, *LINEA_TOP, 0, 1 << 0 | 1 << 6]])), 0)
+        self.assertTrue(lados.sin_pelear(ruta(kills=[[100, *LINEA_TOP, 0, 1 << 0 | 1 << 5]])))
+        self.assertTrue(lados.sin_pelear(ruta(kills=[[210, *LINEA_TOP, 0, 1 << 0 | 1 << 6]])))
 
     def test_el_choque_es_la_primera_kill_con_los_dos_junglas(self) -> None:
         solo_uno = [170, *LINEA_BOT, 9, 1 << 1 | 1 << 9]
@@ -105,6 +109,25 @@ class Calculo(unittest.TestCase):
         t = lados.ajustar(partidas).tabla(AZUL, ROJO)
         self.assertGreater(t.ritmo.pct, 65)
         self.assertTrue(t.ritmo.claro)
+
+    def test_unas_pocas_muertes_tempranas_no_hacen_timido_el_ritmo(self) -> None:
+        def dispersion(tarde: int) -> float:
+            # 16 s de diferencia, a un lado y a otro; en una de cada cinco, uno muere y llega tarde.
+            difs = [16, -16] * 40 + [tarde, -tarde] * 10
+            return lados.ajustar(ruta(niveles=[[0, 0, 200, 0, 0], [0, 0, 200 + d, 0, 0]]) for d in difs).dispersion["ritmo"]
+
+        self.assertAlmostEqual(dispersion(20), 16 / 0.6745)
+        self.assertEqual(dispersion(90), dispersion(20))
+
+    def test_un_campeon_casi_sin_ver_no_da_diferencia_clara(self) -> None:
+        # El 1 le gana siempre al 6; el 11 solo ha salido en 29 partidas y no ha hecho nada.
+        def tabla(n: int) -> lados.Tabla:
+            partidas = [ruta(oro=(600, 0, 0, 0, 0))] * 300 + [ruta(c=[6, *AZUL[1:], 11, *ROJO[1:]])] * n
+            return lados.ajustar(partidas).tabla(AZUL, [11, *ROJO[1:]])
+
+        pocas, bastantes = tabla(lados.MIN_CLARO - 1).top.linea, tabla(lados.MIN_CLARO).top.linea
+        self.assertGreater(pocas.pct, 50 + lados.CLARO)
+        self.assertEqual((pocas.partidas, pocas.claro, bastantes.claro), (29, False, True))
 
     def test_el_choque_sigue_al_oro_solo_si_los_datos_lo_dicen(self) -> None:
         def partidas(gana_el_fuerte: bool) -> list[dict[str, Any]]:
