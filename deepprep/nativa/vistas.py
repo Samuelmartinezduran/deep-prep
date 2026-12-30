@@ -1312,9 +1312,9 @@ def detalle(r: Mapping[str, Any], dif_oro: Sequence[int] | None) -> Json:
             {"que": "Daño del equipo", "v": f"{r['dano_pct']}%"},
             {"que": "Visión", "v": str(r["vision"]), "sub": f"{r['wards']} wards · {r['control']} de control"},
         ],
-        "resumen": oro.resumen(dif_oro) if dif_oro else "",
-        "costaron": oro.costaron(r["muertes"]) if dif_oro else "",
-        "corte": oro.desde(dif_oro) if dif_oro else 0,
+        "resumen": oro.resumen(dif_oro, r["duracion"]) if dif_oro else "",
+        "costaron": oro.antes_de_objetivo(r["muertes"], r["objetivos"]) if dif_oro else "",
+        "corte": oro.desde(dif_oro, r["duracion"]) if dif_oro else 0,
         "grafico": oro.grafico(dif_oro, r["duracion"], r["objetivos"], r["muertes"]) if dif_oro else None,
         "muertes": [
             {

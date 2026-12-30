@@ -121,26 +121,50 @@ class OroDeLaPartida(unittest.TestCase):
 class ResumenDeLaPartida(unittest.TestCase):
     def test_desde_cuando_mando_un_equipo(self):
         dif = [0, 100, 200, 300, 400, -500, -1500, -4000]
-        self.assertEqual(oro.resumen(dif), "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k.")
-        self.assertEqual(oro.desde(dif), 5)  # el mismo minuto que se marca en el gráfico
+        self.assertEqual(oro.resumen(dif, "7:00"), "Desde el minuto 5, tu equipo fue siempre por detrás en oro y acabó a −4k.")
+        self.assertEqual(oro.desde(dif, "7:00"), 5)  # el mismo minuto que se marca en el gráfico
+
+    def test_nunca_un_minuto_que_no_se_jugo(self):
+        # El último valor es del 32:48, no del minuto 33.
+        dif = [0, *[-500] * 32, 1500]
+        self.assertTrue(oro.resumen(dif, "32:48").startswith("Desde el minuto 32, tu equipo fue siempre por delante"))
+        self.assertLessEqual(oro.desde(dif, "32:48"), oro.grafico(dif, "32:48", [], [])["fin"])
 
     def test_de_principio_a_fin_igualada_y_sin_datos(self):
-        self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000]))
-        self.assertIn("casi igualada", oro.resumen([0, 2000, -400]))
-        self.assertEqual(oro.resumen([0]), "")
+        self.assertIn("Desde el principio, tu equipo fue siempre por delante", oro.resumen([0, 200, 900, 3000], "2:30"))
+        self.assertIn("casi igualada", oro.resumen([0, 2000, -400], "2:00"))
+        self.assertEqual(oro.resumen([0], "0:30"), "")
         for sin_corte in ([0, 200, 900, 3000], [0, 2000, -400], [0], []):
-            self.assertEqual(oro.desde(sin_corte), 0, sin_corte)
+            self.assertEqual(oro.desde(sin_corte, "3:00"), 0, sin_corte)
 
     def test_desde_el_principio_solo_si_nunca_mando_el_otro(self):
-        self.assertTrue(oro.resumen([0, 100, -500, -4000]).startswith("Desde el minuto 2, tu equipo fue siempre por detrás"))
-        self.assertTrue(oro.resumen([0, -100, -500, -4000]).startswith("Desde el principio, tu equipo"))
+        hasta_el_final = oro.resumen([0, 100, -500, -4000], "3:00")
+        self.assertTrue(hasta_el_final.startswith("Desde el minuto 2, tu equipo fue siempre por detrás"))
+        self.assertTrue(oro.resumen([0, -100, -500, -4000], "3:00").startswith("Desde el principio, tu equipo"))
 
-    def test_que_costaron_tus_muertes(self):
-        cara, normal = {"perdido": "Dragón"}, {"perdido": ""}
-        self.assertEqual(oro.costaron([cara, normal]), "1 de tus 2 muertes costó un objetivo.")
-        self.assertEqual(oro.costaron([cara, cara, normal]), "2 de tus 3 muertes costaron un objetivo.")
-        self.assertEqual(oro.costaron([cara]), "Tu única muerte costó un objetivo.")  # y no «1 de tus 1»
-        self.assertEqual((oro.costaron([normal]), oro.costaron([])), ("", ""))
+    def test_las_muertes_de_antes_de_un_objetivo(self):
+        def muerte(t, perdido="Dragón"):
+            return {"t": t, "perdido": perdido}
+
+        objetivos = [
+            {"t": t, "nombre": n, "tuyo": tuyo}
+            for t, n, tuyo in (("8:00", "Larvas", False), ("8:04", "Larvas", False), ("9:50", "Dragón", True))
+        ]
+        objetivos += [{"t": t, "nombre": "Dragón", "tuyo": False} for t in ("10:00", "20:00")]
+        normal = muerte("15:00", "")
+
+        def frase(*muertes):
+            return oro.antes_de_objetivo(muertes, objetivos)
+
+        self.assertEqual(frase(muerte("9:40"), normal), "1 de tus 2 muertes fue justo antes de un objetivo rival.")
+        dos = "2 de tus 3 muertes fueron justo antes de un objetivo rival"
+        self.assertEqual(frase(muerte("9:40"), normal, muerte("19:00")), f"{dos}.")
+        self.assertEqual(frase(muerte("9:10"), muerte("9:40"), normal), f"{dos}, el mismo.")
+        self.assertEqual(frase(muerte("7:10"), muerte("8:02"), normal), f"{dos}, el mismo.")  # las larvas son uno
+        tres = frase(muerte("9:10"), muerte("9:40"), muerte("19:00"))
+        self.assertEqual(tres, "3 de tus 3 muertes fueron justo antes de un objetivo rival (2 objetivos en total).")
+        self.assertEqual(frase(muerte("9:40")), "Tu única muerte fue justo antes de un objetivo rival.")  # y no «1 de tus 1»
+        self.assertEqual((frase(normal), frase()), ("", ""))
 
 
 class PuntosDelRecorrido(unittest.TestCase):

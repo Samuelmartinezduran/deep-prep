@@ -91,37 +91,48 @@ def k(v: float, signo: bool = True) -> str:
     return ("+" if v > 0 else "−") + txt
 
 
-def desde(dif: Sequence[int]) -> int:
+def desde(dif: Sequence[int], duracion: str) -> int:
     """El minuto desde el que mandó en oro, sin que el otro volviera, el equipo que acabó por delante. 0 si fue desde el
-    principio o si la partida acabó casi igualada. Es el que se marca en el gráfico."""
+    principio o si la partida acabó casi igualada. Es el que se marca en el gráfico: nunca pasa del último minuto jugado
+    (duracion, 'm:ss'), porque el último valor es del final de la partida y no de un minuto entero."""
     if len(dif) < 2 or abs(dif[-1]) < IGUALADO:
         return 0
     signo = 1 if dif[-1] > 0 else -1
     minuto = next((i + 1 for i in range(len(dif) - 1, -1, -1) if dif[i] * signo <= 0), 0)
     # Al empezar van a 0: «desde el principio» solo si ya en el minuto 1 mandaba el mismo que al final.
-    return minuto if minuto > 1 else 0
+    return min(minuto, int(minutos(duracion)) or minuto) if minuto > 1 else 0
 
 
-def resumen(dif: Sequence[int]) -> str:
+def resumen(dif: Sequence[int], duracion: str) -> str:
     """La partida en una frase: desde cuándo mandó un equipo en oro. Solo lo que dicen las cifras, no por qué."""
     if len(dif) < 2:
         return ""
     final = dif[-1]
     if abs(final) < IGUALADO:
         return f"La partida acabó casi igualada en oro ({k(final)})."
-    minuto = desde(dif)
+    minuto = desde(dif, duracion)
     cuando = f"Desde el minuto {minuto}" if minuto else "Desde el principio"
     return f"{cuando}, tu equipo fue siempre {'por delante' if final > 0 else 'por detrás'} en oro y acabó a {k(final)}."
 
 
-def costaron(muertes: Sequence[Mapping[str, Any]]) -> str:
-    """Cuántas de tus muertes costaron un objetivo; nada si no fue ninguna."""
-    caras = sum(1 for m in muertes if m.get("perdido"))
+def antes_de_objetivo(muertes: Sequence[Mapping[str, Any]], objetivos: Sequence[Mapping[str, Any]]) -> str:
+    """Cuántas de tus muertes fueron justo antes de un objetivo rival (no que lo costaran: eso no se sabe); nada si no fue
+    ninguna. Si varias fueron antes del mismo, lo dice: dos muertes no son dos objetivos."""
+    caras = [m for m in muertes if m.get("perdido")]
     if not caras:
         return ""
     if len(muertes) == 1:
-        return "Tu única muerte costó un objetivo."
-    return f"{caras} de tus {len(muertes)} muertes {'costó' if caras == 1 else 'costaron'} un objetivo."
+        return "Tu única muerte fue justo antes de un objetivo rival."
+    rivales = sorted((minutos(o["t"]), o["nombre"]) for o in objetivos if not o["tuyo"])
+    # Las larvas van de una en una, pero son un solo objetivo.
+    cuales = {
+        nombre if nombre == "Larvas" else t
+        for m in caras
+        for t, nombre in [next((o for o in rivales if o[0] >= minutos(m["t"])), (0.0, ""))]
+    }
+    mismo = "" if len(cuales) == len(caras) else ", el mismo" if len(cuales) == 1 else f" ({len(cuales)} objetivos en total)"
+    fueron = "fue" if len(caras) == 1 else "fueron"
+    return f"{len(caras)} de tus {len(muertes)} muertes {fueron} justo antes de un objetivo rival{mismo}."
 
 
 def grafico(
