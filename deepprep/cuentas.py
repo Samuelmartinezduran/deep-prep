@@ -21,6 +21,9 @@ class Cuentas:
 
     El PUUID depende de la clave de aplicación: si al probar la clave cambia el de tu cuenta principal, la caché ya
     no vale y se vacía. al_recuperar_clave se llama cuando una clave rechazada vuelve a valer.
+
+    Al arrancar valen las que ya se conocen de otras veces (cargar_conocidas, sin red); poner_al_dia prueba la clave y
+    resuelve las demás, y lo repite hasta que sale bien.
     """
 
     def __init__(
@@ -37,7 +40,26 @@ class Cuentas:
         self.propias: dict[str, str] = {}  # puuid -> "Nombre#TAG" de las cuentas propias
         self.error_clave = ""
         self.ultima_prueba = 0.0  # última vez que se probó la clave
+        self.comprobada = False  # comprobar_clave ha llegado al final: la clave vale y se han buscado todas las cuentas
         self._al_recuperar = al_recuperar_clave
+
+    def cargar_conocidas(self) -> None:
+        """Las cuentas de config.json que ya se resolvieron otra vez, de la caché: sin red también se sabe quién eres."""
+        for rid in self.cfg["cuentas"]:
+            self.apuntar(rid, preguntar=False)
+
+    def completas(self) -> bool:
+        """Si se sabe el PUUID de todas tus cuentas. Si no, no se borra nada «de otros»: podría ser tuyo."""
+        guardadas = [self.cache.kv_get(f"cuenta:{rid.lower()}") for rid in self.cfg["cuentas"]]
+        return bool(guardadas) and all(g and g["puuid"] in self.propias for g in guardadas)
+
+    def quitar_las_demas(self) -> None:
+        """Deja de contar como tuyas las cuentas que ya no están en config.json (las has quitado en Ajustes)."""
+        rids = {rid.lower() for rid in self.cfg["cuentas"]}
+        siguen = {g["puuid"] for g in (self.cache.kv_get(f"cuenta:{rid}") for rid in rids) if g}
+        for puuid, visible in list(self.propias.items()):
+            if puuid not in siguen and visible.lower() not in rids:
+                self.propias.pop(puuid, None)
 
     def comprobar_clave(self) -> None:
         """Prueba la clave con la cuenta principal. Si el PUUID ha cambiado, la caché ya no vale."""
@@ -45,6 +67,7 @@ class Cuentas:
         if not self.cfg["cuentas"]:
             # Primera vez: las cuentas salen del cliente al abrirlo. De momento basta con saber que la clave vale.
             self.cliente.comprobar()
+            self.comprobada = True
             return
         principal = self.cfg["cuentas"][0]
         nombre, _, tag = principal.partition("#")
@@ -59,14 +82,17 @@ class Cuentas:
             self.propias[puuid] = visible
         for rid in self.cfg["cuentas"][1:]:
             self.apuntar(rid)
+        self.quitar_las_demas()  # si se ha quitado alguna en Ajustes mientras se buscaban
+        self.comprobada = True
 
-    def reprobar_clave(self, ahora: float) -> bool:
-        """Con la clave rechazada, la vuelve a probar si ya toca. False si aún no toca; si sigue sin valer, lanza."""
-        if ahora - self.ultima_prueba < REINTENTO_CLAVE_S:
-            return False
-        self.comprobar_clave()
-        self.clave_recuperada()
-        return True
+    def poner_al_dia(self, ahora: float) -> bool:
+        """Prueba la clave si está rechazada o si aún no se ha podido probar (sin red), cada REINTENTO_CLAVE_S. Devuelve
+        si se puede preguntar a Riot; si al probarla falla, lanza."""
+        if (self.error_clave or not self.comprobada) and ahora - self.ultima_prueba >= REINTENTO_CLAVE_S:
+            self.comprobar_clave()
+            if self.error_clave:
+                self.clave_recuperada()
+        return not self.error_clave
 
     def clave_recuperada(self) -> None:
         self.error_clave = ""
@@ -94,20 +120,20 @@ class Cuentas:
         self.cache.kv_set(f"cuenta:{rid.lower()}", {"puuid": cuenta["puuid"], "rid": visible})
         return cuenta["puuid"], visible
 
-    def resolver(self, rid: str) -> tuple[str, str] | None:
-        """Riot ID -> (puuid, 'Nombre#TAG') o None si no existe."""
+    def resolver(self, rid: str, preguntar: bool = True) -> tuple[str, str] | None:
+        """Riot ID -> (puuid, 'Nombre#TAG') o None si no existe. Sin preguntar a Riot, solo las que ya se conocen."""
         guardada = self.cache.kv_get(f"cuenta:{rid.lower()}")
         if guardada:
             return guardada["puuid"], guardada["rid"]
         nombre, _, tag = rid.partition("#")
-        if not nombre or not tag:
+        if not nombre or not tag or not preguntar:
             return None
         cuenta = self.cliente.cuenta_por_riot_id(nombre.strip(), tag.strip())
         return self._registrar(rid, cuenta) if cuenta else None
 
-    def apuntar(self, rid: str, recordar: bool = False) -> str | None:
+    def apuntar(self, rid: str, recordar: bool = False, preguntar: bool = True) -> str | None:
         """Resuelve una cuenta propia y la apunta como tal; con recordar, también en config.json. Devuelve su PUUID."""
-        r = self.resolver(rid)
+        r = self.resolver(rid, preguntar)
         if not r:
             return None
         self.propias[r[0]] = r[1]

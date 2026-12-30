@@ -20,6 +20,9 @@ MAX_LINEAS = 300
 # Lo del clave/valor que caduca en horas (la liga, las maestrías y la lista de partidas de cada jugador de cada partida, y
 # cuándo se bajó tu historial): unas 30 entradas por partida que nadie vuelve a leer pasadas esas horas.
 CADUCAN = ("liga:", "maestrias:", "ids:", "sync:")
+# Del clave/valor, lo único que se queda si cambia la clave de aplicación (vaciar): tus revisiones (Riot no guarda para
+# siempre las partidas de las que salen), las que faltan por hacer y tu objetivo.
+SE_QUEDAN = ("revision:%", "revisiones", "revisiones_pendientes", "objetivo")
 # Partidas que se quitan de una vez al podar (y parámetros de una consulta, muy por debajo del tope de SQLite).
 POR_TANDA = 500
 
@@ -171,10 +174,13 @@ class Cache(BaseSQLite):
         return len(fuera), kv
 
     def vaciar(self) -> None:
-        """Borra todo. Hace falta si cambia la clave de aplicación, porque los PUUID dependen de ella."""
+        """Borra todo menos tus revisiones (SE_QUEDAN). Hace falta si cambia la clave de aplicación, porque los PUUID
+        dependen de ella."""
         with self._lock:
             self._partidas.clear()
             self._lineas.clear()
-            for tabla in ("kv", "partidas", "partida_jugador", "lineas"):
+            for tabla in ("partidas", "partida_jugador", "lineas"):
                 self._db.execute(f"DELETE FROM {tabla}")
+            fuera = " AND ".join("clave NOT LIKE ?" for _ in SE_QUEDAN)
+            self._db.execute(f"DELETE FROM kv WHERE {fuera}", SE_QUEDAN)
             self._db.commit()

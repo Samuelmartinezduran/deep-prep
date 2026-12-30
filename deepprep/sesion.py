@@ -1,5 +1,6 @@
 """Una partida en vivo: pide los datos de los diez jugadores y monta el panel."""
 
+import logging
 import threading
 import time
 from collections import Counter
@@ -21,10 +22,13 @@ from .constantes import (
     SOLO_DUO,
     modo_de,
 )
+from .riot import ErrorRiot
 from .tipos import Aviso, Etiqueta, Json, LigaUI, Linea, Panel, Partida
 
 if TYPE_CHECKING:
     from .app import App
+
+logger = logging.getLogger(__name__)
 
 Filas = dict[str | int, Json]  # puuid (o id() si el perfil está oculto) -> datos de trabajo del jugador
 PorPosicion = dict[str, dict[str, Json]]  # 'aliado'|'rival' -> {posición: jugador}
@@ -43,6 +47,8 @@ NIVELES = {
     "CHALLENGER": "Aspirante",
 }
 SIN_DIVISION = ("MASTER", "GRANDMASTER", "CHALLENGER")
+# Lo que se espera para volver a pedir algo que falló por la red o por Riot. Pasadas todas, se deja por imposible.
+REINTENTOS_S = (5, 15, 30, 60, 120)
 ORDEN_POS = {p: i for i, p in enumerate(an.POSICIONES)}
 
 
@@ -109,16 +115,30 @@ class Sesion:
     def _poner(self, prioridad: int, fn: Callable[..., None], *args: Any) -> None:
         with self._lock:
             self.total += 1
-        self.app.cola.poner(prioridad, self._ejecutar, fn, args)
+        self.app.cola.poner(prioridad, self._ejecutar, prioridad, fn, args, 0)
 
-    def _ejecutar(self, fn: Callable[..., None], args: tuple[Any, ...]) -> None:
+    def _ejecutar(self, prioridad: int, fn: Callable[..., None], args: tuple[Any, ...], fallos: int) -> None:
+        """Hace la tarea. Si falla la red o Riot, la vuelve a poner en la cola dentro de un rato (sin ocupar un hilo), y
+        mientras tanto cuenta como pendiente."""
+        espera: float | None = None
         try:
             if not self.cancelada:
                 fn(*args)
+        except ErrorRiot as e:
+            if self.cancelada or self.terminada or fallos >= len(REINTENTOS_S):
+                raise
+            espera = REINTENTOS_S[fallos]
+            logger.info("%s; se vuelve a pedir en %d s", e, espera)
         finally:
-            with self._lock:
-                self.hechas += 1
-                self._sucio = True
+            if espera is None:
+                with self._lock:
+                    self.hechas += 1
+                    self._sucio = True
+        if espera is not None:
+            tarea = (prioridad, self._ejecutar, prioridad, fn, args, fallos + 1)
+            reloj = threading.Timer(espera, self.app.cola.poner, tarea)
+            reloj.daemon = True
+            reloj.start()
 
     def lanzar(self) -> None:
         for j in self.jugadores:
@@ -139,7 +159,9 @@ class Sesion:
     def _t_liga(self, j: Json) -> None:
         cache = self.app.cache
         clave = f"liga:{j['puuid']}"
-        ligas = cache.kv_get(clave, max_edad=1800)
+        # La tuya se pide siempre: la guardada puede ser de antes de tu última partida, y entonces la revisión de esta no
+        # sabría los LP que has ganado o perdido (Revisor.cambio_lp).
+        ligas = None if j["puuid"] in self.app.cuentas else cache.kv_get(clave, max_edad=1800)
         if ligas is None:
             ligas = self.app.cliente.ligas(j["puuid"], cancelada=self._cancelada)
             if self.cancelada:

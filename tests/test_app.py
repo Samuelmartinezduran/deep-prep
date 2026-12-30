@@ -1,5 +1,6 @@
 """Pruebas del núcleo con un cliente del LoL y una API de Riot de mentira."""
 
+import importlib.util
 import json
 import threading
 import time
@@ -10,12 +11,14 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from deepprep import config, servidor
+from deepprep import config, partidas, servidor
 from deepprep import recolector as rec
 from deepprep.app import App
 from deepprep.base_duelos import BaseDuelos
 from deepprep.cache import Cache
 from deepprep.riot import ClaveInvalida, ErrorRiot, Limitador
+from deepprep.sesion import REINTENTOS_S
+from deepprep.vigia import FALLOS_CERRADO, SONDEO_CONFIRMAR_S
 from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
@@ -219,6 +222,288 @@ class Deteccion(unittest.TestCase):
         lol.fase = "InProgress"
         app.vigia.paso()
         self.assertEqual(riot.limitador.tope_fondo, 85)
+
+
+class SinRespuestaDelCliente(unittest.TestCase):
+    """El cliente del LoL se cierra a media partida o tarda en contestar: se sigue jugando, y lo que Riot no deja enseñar
+    durante la partida (y lo que no puede pasar, como instalar una actualización) no depende de que conteste."""
+
+    def jugando(self, **piezas):
+        app, riot, lol = montar(**piezas)
+        lol.fase, lol.segundos = "InProgress", 600.0
+        app.vigia.paso()
+        s = app.sesion
+        assert s is not None
+        self.assertTrue(esperar(s))
+        s.panel()
+        s._sucio = False
+        s._panel["plan"] = ["algo interpretativo"]
+        self.assertEqual((app.modo, app.estado()["panel"]["plan"]), ("juego", []))
+        return app, riot, lol
+
+    def test_cerrado_a_media_partida_se_sigue_en_partida(self):
+        abierta = [True]
+        for reloj, ventana in ((600.0, False), (None, True)):  # basta con una de las dos señales
+            with self.subTest(reloj=reloj, ventana=ventana):
+                abierta[0] = ventana
+                app, _, lol = self.jugando(ventana_juego=lambda: abierta[0])
+                s, armados = app.sesion, app.grabador.armados
+                lol.fase, lol.segundos = None, reloj
+                for _ in range(10):
+                    app.vigia.paso()
+                    self.assertEqual((app.fase, app.modo, app.estado()["panel"]["plan"]), ("InProgress", "juego", []))
+                    self.assertFalse(app._cuota_libre())
+                    self.assertIn("estás en partida", app.actualizador.que_estorba())
+                lol.fase = "None"  # el cliente, recién reabierto: aún no sabe que hay partida
+                app.vigia.paso()
+                self.assertEqual((app.fase, app.modo), ("InProgress", "juego"))
+                lol.fase = "Reconnect"
+                app.vigia.paso()
+                lol.fase = "InProgress"
+                app.vigia.paso()
+                self.assertIs(app.sesion, s)
+                self.assertFalse(s.terminada)
+                self.assertEqual(app.grabador.armados, armados)
+
+    def test_si_el_juego_tambien_se_cierra_la_partida_ha_acabado(self):
+        fin = []
+        app, _, lol = self.jugando()
+        app.sesiones._al_terminar = lambda s: fin.append(s.id)
+        lol.fase = lol.segundos = None
+        for _ in range(FALLOS_CERRADO - 1):
+            app.vigia.paso()
+            self.assertEqual((app.fase, app.modo), ("InProgress", "juego"))
+        app.vigia.paso()
+        self.assertEqual((app.fase, app.modo, app.sesion.terminada), (None, "previa", True))
+        self.assertEqual(fin, [app.sesion.id])
+
+    def test_con_el_cliente_contestando_manda_su_fase(self):
+        app, _, lol = self.jugando(ventana_juego=lambda: True)  # la ventana tarda en cerrarse
+        for fase in ("WaitingForStats", "None", "Lobby"):
+            lol.fase = fase
+            app.vigia.paso()
+            self.assertEqual((app.fase, app.modo), (fase, "previa"))
+
+    def test_si_empieza_mientras_el_cliente_no_contesta(self):
+        abierta = [False]
+        app, _, lol = montar(ventana_juego=lambda: abierta[0])
+        lol.fase = "ChampSelect"
+        app.vigia.paso()
+        lol.fase, lol.segundos, abierta[0] = None, 30.0, True
+        for _ in range(FALLOS_CERRADO):
+            app.vigia.paso()
+        self.assertEqual((app.fase, app.modo, app.grabador.armados), ("InProgress", "juego", 1))
+        self.assertEqual(app.sesion.origen, "propia")
+
+    def test_un_fallo_suelto_no_olvida_el_rol_elegido(self):
+        app, _, lol = montar()
+        lol.fase = "ChampSelect"
+        lol.eleccion = {"mio": 131, "aliados": [], "rivales": [], "cola": 420, "mapa": 11, "pos": "JUNGLE"}
+        app.vigia.paso()
+        app.elegir_rol("TOP")
+        lol.fase = None
+        app.vigia.paso()
+        self.assertEqual(app.estado()["seleccion"]["rol"]["actual"], "TOP")
+        lol.fase = "ChampSelect"
+        app.vigia.paso()
+        self.assertEqual(app.estado()["seleccion"]["rol"]["actual"], "TOP")
+        lol.fase = None  # cerrado de verdad
+        for _ in range(FALLOS_CERRADO):
+            app.vigia.paso()
+        self.assertEqual((app.fase, app.estado()["seleccion"]), (None, None))
+
+    def test_la_region_se_pregunta_hasta_que_contesta(self):
+        app, riot, lol = montar()
+        riot.poner_plataforma = lambda p, r: None
+        visto = mock.Mock()
+        app.vigia._al_ver_cliente = visto
+        lol.fase = "Lobby"
+        app.vigia.paso()
+        visto.assert_not_called()  # el recolector no puede arrancar con una región que no es
+        lol.region = "na1"
+        app.vigia.paso()
+        app.vigia.paso()
+        self.assertEqual(app.cfg["plataforma"], "na1")
+        visto.assert_called_once_with()
+
+    def test_en_vivo_segun_riot_sin_ver_el_cliente(self):
+        """Juegas en otro PC, o con el LoL donde no se encuentra: tampoco entonces se enseñan conclusiones."""
+        app, riot, _ = montar()
+        app.vigia.paso()
+        self.assertTrue(esperar(app.sesion))
+        app.sesion.panel()
+        app.sesion._sucio = False
+        app.sesion._panel["plan"] = ["algo interpretativo"]
+        self.assertEqual((app.fase, app.modo, app.estado()["panel"]["plan"]), (None, "juego", []))
+        self.assertIn("estás en partida", app.actualizador.que_estorba())
+        riot.juego, app.vigia.ultimo_sondeo = None, 0
+        app.vigia.paso()
+        self.assertEqual((app.modo, app.estado()["panel"]["plan"]), ("previa", ["algo interpretativo"]))
+
+    @unittest.skipUnless(importlib.util.find_spec("PySide6"), "sin PySide6")
+    def test_los_duelos_de_tus_campeones_no_salen_en_partida(self):
+        from deepprep.nativa import puente
+
+        app, _, lol = montar()
+        pedir = puente.Puente(app, lambda r: None).acciones()["campeon"]
+        with mock.patch.object(app.pool, "ficha", wraps=app.pool.ficha) as ficha:
+            for fase, oculto in (("Lobby", False), ("GameStart", True), ("InProgress", True), ("EndOfGame", False)):
+                lol.fase = fase
+                app.vigia.paso()
+                ficha.reset_mock()
+                v = pedir(131, "JUNGLE")
+                self.assertEqual((v["oculto"], ficha.called), (oculto, not oculto), fase)
+                self.assertEqual((v["id"], v["nombre"]), ("131:JUNGLE", "Campeón 131"))
+                if oculto:
+                    self.assertEqual((v["filas"], v["sub"], v["aviso"]), ([], "", puente.EN_PARTIDA_NO))
+
+
+class OtraPartida(unittest.TestCase):
+    def test_en_la_carga_ya_no_esta_el_panel_de_la_anterior(self):
+        app, riot, lol = montar()
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        lol.fase = "EndOfGame"
+        app.vigia.paso()
+        self.assertTrue(app.estado()["panel"]["terminada"])
+        riot.juego, lol.fase, app.vigia.ultimo_sondeo = None, "InProgress", 0
+        app.vigia.paso()  # Riot aún no da la nueva
+        self.assertEqual((app.modo, app.estado()["panel"]), ("carga", None))
+
+    def test_sin_haber_visto_acabar_la_anterior(self):
+        """El PC se suspende a media partida y se despierta en la siguiente: es otra, y la de antes se revisa."""
+        app, riot, lol = montar()
+        fin = []
+        app.sesiones._al_terminar = lambda s: fin.append(s.id)
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        primera = app.sesion.id
+        riot.juego = dict(riot.juego, gameId=999)
+        app.vigia.paso()
+        self.assertEqual(app.sesion.id, primera)  # solo se confirma de vez en cuando
+        app.vigia.ultimo_sondeo -= SONDEO_CONFIRMAR_S
+        app.vigia.paso()
+        self.assertEqual((app.sesion.id, fin, app.grabador.armados), (999, [primera], 2))
+
+    def test_los_lp_con_la_siguiente_antes_de_media_hora(self):
+        app, riot, lol = montar()
+        ganadas = [73]
+
+        def ligas(puuid, cancelada=None):
+            lp = 18 + 20 * (ganadas[0] - 72)
+            liga = {"queueType": "RANKED_SOLO_5x5", "tier": "DIAMOND", "rank": "IV", "leaguePoints": lp, "losses": 65}
+            return [dict(liga, wins=ganadas[0])]
+
+        riot.ligas = ligas
+        for i in range(2):
+            riot.juego = dict(riot.juego, gameId=100 + i)
+            lol.fase, app.vigia.ultimo_sondeo = "InProgress", 0
+            app.vigia.paso()
+            self.assertTrue(esperar(app.sesion))
+            panel = app.sesion.panel()
+            ganadas[0] += 1
+            self.assertEqual(app.revisor.cambio_lp("puuid-yo", panel, 420)["cambio"], 20)
+            lol.fase = "EndOfGame"
+            app.vigia.paso()
+
+
+class FallosEnLaCarga(unittest.TestCase):
+    """Un fallo de red mientras se carga el panel: se vuelve a pedir dentro de un rato, unas cuantas veces."""
+
+    def abrir(self, fallos):
+        """Abre la partida con la liga de los demás fallando esas veces. Devuelve (la sesión, las esperas)."""
+        app, riot, lol = montar()
+        riot.juego["participants"] = riot.juego["participants"][:1]
+        original, esperas, quedan = riot.ligas, [], [fallos]
+
+        def ligas(puuid, cancelada=None):
+            if quedan[0]:
+                quedan[0] -= 1
+                raise ErrorRiot("503")
+            return original(puuid)
+
+        def ya(espera, fn, args):
+            esperas.append(espera)
+            return mock.Mock(start=lambda: fn(*args))
+
+        riot.ligas = ligas
+        lol.fase = "InProgress"
+        with mock.patch("deepprep.sesion.threading.Timer", side_effect=ya), registro_de("deepprep"):
+            app.vigia.paso()
+            self.assertTrue(esperar(app.sesion))
+        return app.sesion, esperas
+
+    def test_se_vuelve_a_pedir(self):
+        s, esperas = self.abrir(2)
+        self.assertEqual(esperas, list(REINTENTOS_S[:2]))
+        self.assertIsNotNone(s.jugadores[0]["liga"])
+        self.assertEqual(s.hechas, s.total)
+
+    def test_con_un_tope(self):
+        s, esperas = self.abrir(99)
+        self.assertEqual(esperas, list(REINTENTOS_S))
+        self.assertIsNone(s.jugadores[0]["liga"])
+        self.assertEqual(s.hechas, s.total)  # la app no se queda cargando para siempre
+
+
+class LaMismaPartidaDosVeces(unittest.TestCase):
+    def pedir(self, primero, cancelar=False):
+        """Dos hilos piden la misma partida; al primero le pasa eso. Devuelve lo que recibe el segundo."""
+        app, riot, _ = montar()
+        dentro, seguir, esperando = threading.Event(), threading.Event(), threading.Event()
+        llamadas, recibido = [], []
+
+        def partida(id_, fondo=False, cancelada=None):
+            llamadas.append(id_)
+            if len(llamadas) == 1:
+                dentro.set()
+                seguir.wait(5)
+                return primero()
+            return {"id": id_}
+
+        class Peticion(partidas._Peticion):
+            def __init__(self):
+                super().__init__()
+                esperar = self.fin.wait
+
+                def avisar_y_esperar(s):
+                    esperando.set()
+                    return esperar(s)
+
+                self.fin = mock.Mock(set=self.fin.set, wait=avisar_y_esperar)
+
+        def el_primero():
+            try:
+                app.traer_partida("p1", lambda: cancelar and seguir.is_set())
+            except ErrorRiot:
+                pass
+
+        riot.partida = partida
+        reducida = {"id": "p1", "creacion": 1, "cola": 420, "jug": []}
+        with (
+            mock.patch("deepprep.partidas.an.reducir_partida", return_value=reducida),
+            mock.patch.object(partidas, "_Peticion", Peticion),
+        ):
+            uno = threading.Thread(target=el_primero)
+            uno.start()
+            self.assertTrue(dentro.wait(5))
+            dos = threading.Thread(target=lambda: recibido.append(app.traer_partida("p1", lambda: False)))
+            dos.start()
+            self.assertTrue(esperando.wait(5))
+            seguir.set()
+            uno.join(5)
+            dos.join(5)
+        return recibido, len(llamadas)
+
+    def test_si_el_primero_se_cancela_o_falla_la_pide_el_segundo(self):
+        def falla():
+            raise ErrorRiot("503")
+
+        self.assertEqual(self.pedir(lambda: None, cancelar=True)[0][0]["id"], "p1")
+        self.assertEqual(self.pedir(falla)[0][0]["id"], "p1")
+
+    def test_si_no_existe_no_se_pide_otra_vez(self):
+        self.assertEqual(self.pedir(lambda: None), ([None], 1))
 
 
 class Modo(unittest.TestCase):
@@ -654,6 +939,38 @@ class RevisionYAjustes(unittest.TestCase):
 
 
 class SeleccionDeCampeon(unittest.TestCase):
+    def test_elegir_rol_mientras_el_vigia_lee_la_seleccion(self):
+        app, _, lol = montar()
+        lol.fase = "ChampSelect"
+        lol.eleccion = {"mio": 131, "aliados": [], "rivales": [], "cola": 420, "mapa": 11, "pos": "JUNGLE"}
+        app.vigia.paso()
+        dentro, seguir, releida = threading.Event(), threading.Event(), threading.Event()
+        original, seleccion = app.comparador.pool_contra, app._seleccion
+
+        def lento(pos, *a):
+            if pos == "JUNGLE":
+                dentro.set()
+                seguir.wait(5)
+            return original(pos, *a)
+
+        def releer():
+            releida.set()
+            type(seleccion).releer(seleccion)
+
+        lol.eleccion = dict(lol.eleccion, rivales=[11])
+        with mock.patch.object(app.comparador, "pool_contra", lento), mock.patch.object(seleccion, "releer", releer):
+            vigia = threading.Thread(target=app.vigia.paso)
+            vigia.start()
+            self.assertTrue(dentro.wait(5))
+            elige = threading.Thread(target=app.elegir_rol, args=("TOP",))
+            elige.start()
+            self.assertTrue(releida.wait(5))
+            elige.join(0.2)  # sin el cerrojo acababa ya aquí, y el vigía la pisaba después
+            seguir.set()
+            vigia.join(5)
+            elige.join(5)
+        self.assertEqual(app.estado()["seleccion"]["rol"]["actual"], "TOP")
+
     def test_historial_contra_lo_que_eligen(self):
         app, _, lol = montar()
 
@@ -914,13 +1231,16 @@ class Arranque(unittest.TestCase):
             mock.patch.object(rec.Recolector, "arrancar", return_value=True),
         ):
             app.arrancar()
-        self.assertEqual(hilos, ["vigia", "fondo"])
+        self.assertEqual(hilos, ["vigia", "riot", "fondo"])
         self.assertIsNotNone(app.recolector)  # con cuentas ya se sabe la región
         # Con la clave rechazada al arrancar, se dice en el panel y la app sigue.
         app, riot, _ = montar()
         riot.clave_mala = True
         with mock.patch("deepprep.app.threading.Thread"), mock.patch.object(rec.Recolector, "arrancar", return_value=False):
             app.arrancar()
+        app.mis_cuentas.comprobada, app.mis_cuentas.ultima_prueba = False, 0.0
+        with mock.patch("deepprep.app.time.sleep", side_effect=SystemExit), self.assertRaises(SystemExit):
+            app._bucle(app.vigia.preguntar_a_riot, 1)
         self.assertEqual(app.estado()["clave"], {"ok": False, "error": "caducada"})
         self.assertIsNone(app.recolector)  # otro recolector en marcha (el suelto): este no
 
@@ -1032,8 +1352,116 @@ class BusquedaManual(unittest.TestCase):
         app.vigia.paso()
         self.assertEqual(app.sesion.origen, "propia")
 
+    def test_buscar_a_otro_no_pierde_tu_partida(self):
+        app, _, lol = montar()
+        fin = []
+        app.sesiones._al_terminar = lambda s: fin.append(s.origen)
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        mia = app.sesion
+        self.assertTrue(app.buscar("Otro#EUW")["ok"])
+        self.assertEqual((app.sesion.origen, mia.cancelada), ("manual", False))
+        app.volver()
+        self.assertIs(app.sesion, mia)  # al momento, sin volver a cargarla
+        app.buscar("Otro#EUW")
+        lol.fase = "EndOfGame"
+        app.vigia.paso()
+        self.assertEqual((fin, app.sesion.origen), (["propia"], "manual"))
+
+    def test_buscar_antes_de_que_riot_de_la_tuya(self):
+        app, riot, lol = montar()
+        juego, riot.juego = riot.juego, None
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        riot.juego = juego
+        app.buscar("Otro#EUW")
+        app.vigia.ultimo_sondeo = 0
+        app.vigia.paso()
+        self.assertEqual((app.sesion.origen, app.sesiones.propia.yo), ("manual", "puuid-yo"))
+
+    def test_buscarte_a_ti_ensena_tu_partida(self):
+        app, _, lol = montar()
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        mia = app.sesion
+        app.buscar("Otro#EUW")
+        self.assertTrue(app.buscar("Yo#EUW")["ok"])
+        self.assertIs(app.sesion, mia)
+
+
+class TusCuentas(unittest.TestCase):
+    def con_dos(self):
+        app, riot, lol = montar()
+        app.cfg["cuentas"] = ["Yo#EUW", "Dos#EUW"]
+        app.comprobar_clave()
+        return app, riot, lol
+
+    def test_arrancar_sin_red(self):
+        """Valen las cuentas que ya se conocían, sin esperar a Riot; las demás se buscan en cuanto hay red. Hasta entonces
+        no se borra ninguna partida: las de la cuenta que falta parecerían de otro."""
+        antes, _, _ = self.con_dos()
+        vieja = {"id": "EUW1_1", "creacion": 1, "cola": 420, "jug": [{"puuid": "puuid-tres"}]}
+        antes.cache.guardar_partida(vieja)
+        riot = RiotFalso(None)
+        cfg = dict(antes.cfg, cuentas=["Yo#EUW", "Dos#EUW", "Tres#EUW"])
+        app = crear(cfg, riot, LolFalso(), cache=antes.cache)
+        with (
+            mock.patch.object(riot, "cuenta_por_riot_id", side_effect=ErrorRiot("Sin conexión")) as pedir,
+            mock.patch("deepprep.app.threading.Thread"),
+            mock.patch.object(rec.Recolector, "arrancar", return_value=False),
+            mock.patch.object(rec.config, "cargar", dict),
+            mock.patch.object(app.actualizador, "arrancar"),
+        ):
+            app.arrancar()
+            pedir.assert_not_called()  # el hilo de la ventana no espera a la red
+            self.assertEqual(set(app.cuentas), {"puuid-yo", "puuid-dos"})
+            with self.assertRaises(ErrorRiot):
+                app.vigia.preguntar_a_riot()
+            app.podar_cache()
+        self.assertIsNotNone(app.cache.partida("EUW1_1"))
+        app.mis_cuentas.ultima_prueba = 0  # pasa el rato, con red
+        app.vigia.preguntar_a_riot()
+        self.assertEqual(set(app.cuentas), {"puuid-yo", "puuid-dos", "puuid-tres"})
+        app.podar_cache()
+        self.assertIsNotNone(app.cache.partida("EUW1_1"))
+
+    def test_quitar_una_cuenta_vale_al_momento(self):
+        app, _, _ = self.con_dos()
+        with mock.patch("deepprep.app.threading.Thread"):
+            self.assertTrue(app.guardar_ajustes({"cuentas": ["yo#euw"]})["ok"])
+        self.assertEqual(set(app.cuentas), {"puuid-yo"})
+
+    def test_la_clave_de_otra_aplicacion_no_borra_las_revisiones(self):
+        app, riot, _ = montar()
+        app.cache.kv_set("revision:X", {"id": "X"})
+        riot.cuenta_por_riot_id = lambda n, t: {"puuid": "OTRO", "gameName": n, "tagLine": t}
+        with registro_de("deepprep.cuentas"):
+            app.comprobar_clave()
+        self.assertEqual((set(app.cuentas), app.revision("X")["id"]), ({"OTRO"}, "X"))
+
 
 class Clave(unittest.TestCase):
+    def test_con_la_clave_rechazada_se_sigue_mirando_el_cliente(self):
+        app, riot, lol = montar()
+        fin = []
+        app.sesiones._al_terminar = lambda s: fin.append(s.id)
+        lol.fase = "InProgress"
+        app.vigia.paso()
+        primera = app.sesion.id
+        riot.clave_mala = True
+        app.mis_cuentas.error_clave, app.mis_cuentas.ultima_prueba = "caducada", time.time()
+        with mock.patch.object(riot, "partida_activa") as pedir:
+            for fase in ("EndOfGame", "Lobby", "ChampSelect", "InProgress"):
+                lol.fase = fase
+                app.vigia.paso()
+                self.assertEqual(app.fase, fase)
+            pedir.assert_not_called()
+        self.assertEqual((fin, app.grabador.armados, app.modo), ([primera], 2, "carga"))
+        riot.clave_mala, riot.juego = False, dict(riot.juego, gameId=999)
+        app.mis_cuentas.ultima_prueba = app.vigia.ultimo_sondeo = 0
+        app.vigia.paso()
+        self.assertEqual((app.sesion.id, app.error_clave), (999, ""))
+
     def test_formato_y_reintento(self):
         app, riot, _ = montar()
         self.assertFalse(app.poner_clave("hola")["ok"])
