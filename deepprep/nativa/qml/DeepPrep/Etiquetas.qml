@@ -26,7 +26,7 @@ Flow {
                 id: filaEtq
 
                 text: etq.modelData.t
-                color: etq.modelData.tono === "fuerte" ? Tema.bien : etq.modelData.tono === "flojo" ? Tema.mal : Tema.texto2
+                color: etq.modelData.tono === "fuerte" ? Tema.favor : etq.modelData.tono === "flojo" ? Tema.contra : Tema.texto2
                 font.family: Tema.sans
                 font.pixelSize: etiquetas.tamLetra
                 font.weight: Font.Medium

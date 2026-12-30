@@ -57,7 +57,7 @@ Caja {
 
                     Text {
                         text: linea.modelData.veredicto
-                        color: linea.modelData.tono === "bien" ? Tema.bien : linea.modelData.tono === "ojo" || linea.modelData.tono === "fallo" ? Tema.mal : Tema.texto2
+                        color: linea.modelData.tono === "bien" ? Tema.favor : linea.modelData.tono === "ojo" || linea.modelData.tono === "fallo" ? Tema.contra : Tema.texto2
                         font.family: Tema.sans
                         font.pixelSize: 13
                     }

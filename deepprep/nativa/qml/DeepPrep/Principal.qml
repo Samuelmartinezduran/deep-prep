@@ -65,6 +65,11 @@ Window {
     onClosing: cierre => cierre.accepted = ventanas.cerrar()
     onVistaChanged: bocadillo.visible = false
 
+    Binding {
+        target: Tema
+        property: "enJuego"
+        value: puente.modo === "juego"
+    }
     BarraLateral {
         id: lateral
 
@@ -134,6 +139,7 @@ Window {
 
             VistaPartida {
                 anchors.fill: parent
+                enabled: !reproductor.visible // debajo del vídeo, el tabulador no entra
                 visible: ventana.vista === "partida"
                 onVerRevision: id => ventana.verRevision(id)
                 onVerProgreso: ventana.vista = "revisiones"
@@ -146,20 +152,24 @@ Window {
                 id: pestanaCampeones
 
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "campeones"
             }
             Revisiones {
                 id: pestanaRevisiones
 
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "revisiones"
             }
             Grabaciones {
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "grabaciones"
             }
             Ajustes {
                 anchors.fill: parent
+                enabled: !reproductor.visible
                 visible: ventana.vista === "ajustes"
             }
             Reproductor {

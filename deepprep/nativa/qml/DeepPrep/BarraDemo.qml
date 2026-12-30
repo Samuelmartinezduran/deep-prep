@@ -20,6 +20,10 @@ Rectangle {
     height: Math.max(59, fila.implicitHeight + 20)
     color: Tema.panel
 
+    // La demo se abre en la pantalla de carga, y ahí Campeones está cerrada, como en la app: se sale de la partida.
+    onVistaChanged: if (vista === "campeones" && demo && demo.escena === "carga")
+        puente.llamar("escena", ["inicio"], () => {})
+
     Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width

@@ -299,7 +299,7 @@ Item {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 2
-                color: Tema.mal
+                color: Tema.contra
             }
         }
     }
@@ -470,7 +470,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 10
                 height: 2
-                color: Tema.mal
+                color: Tema.contra
             }
         }
     }

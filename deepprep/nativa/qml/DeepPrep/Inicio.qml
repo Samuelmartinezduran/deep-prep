@@ -117,6 +117,7 @@ Column {
             color: Tema.linea2
         }
         MouseArea {
+            // Con el teclado, a la revisión se va por su botón.
             id: zonaUltima
 
             anchors.fill: parent
@@ -151,7 +152,7 @@ Column {
 
                 Text {
                     text: inicio.ultima ? inicio.ultima.gana ? "Victoria" : "Derrota" : ""
-                    color: inicio.ultima && inicio.ultima.gana ? Tema.bien : Tema.mal
+                    color: inicio.ultima && inicio.ultima.gana ? Tema.favor : Tema.contra
                     font.family: Tema.sans
                     font.pixelSize: 17
                     font.weight: Font.Bold
@@ -255,7 +256,7 @@ Column {
                 visible: !!inicio.datos && inicio.datos.recientes.length > 0
                 width: inicio.mitad
                 titulo: "Últimas partidas"
-                sub: inicio.hoy ? `hoy, ${inicio.hoy.v}V ${inicio.hoy.d}D` + (inicio.hoy.lp ? ` · ${inicio.hoy.lp.txt}` : "") : ""
+                sub: inicio.hoy ? `hoy, contando la de arriba, ${inicio.hoy.v}V ${inicio.hoy.d}D` + (inicio.hoy.lp ? ` · ${inicio.hoy.lp.txt}` : "") : ""
 
                 Repeater {
                     model: inicio.datos ? inicio.datos.recientes : []
@@ -284,7 +285,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 16
                             text: partida.modelData.gana ? "V" : "D"
-                            color: partida.modelData.gana ? Tema.bien : Tema.mal
+                            color: partida.modelData.gana ? Tema.favor : Tema.contra
                             font.family: Tema.mono
                             font.pixelSize: 13
                             font.weight: Font.Bold
@@ -330,12 +331,11 @@ Column {
                             font.pixelSize: 12
                             elide: Text.ElideRight
                         }
-                        MouseArea {
+                        Pulsable {
                             id: zonaPartida
 
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: inicio.revision(partida.modelData.id)
+                            holgura: 0
+                            onPulsar: inicio.revision(partida.modelData.id)
                         }
                     }
                 }
@@ -406,12 +406,11 @@ Column {
                         font.family: Tema.mono
                         font.pixelSize: 14
                     }
-                    MouseArea {
+                    Pulsable {
                         id: zonaMio
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: inicio.campeon(mio.modelData.id)
+                        holgura: 0
+                        onPulsar: inicio.campeon(mio.modelData.id)
                     }
                 }
             }

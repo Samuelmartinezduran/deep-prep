@@ -32,7 +32,7 @@ Caja {
 
             Text {
                 text: historial.datos && historial.datos.cifra ? historial.datos.cifra.txt : ""
-                color: historial.datos && historial.datos.cifra ? (historial.datos.cifra.tono === "bien" ? Tema.bien : historial.datos.cifra.tono === "mal" ? Tema.mal : Tema.texto) : Tema.texto
+                color: historial.datos && historial.datos.cifra ? (historial.datos.cifra.tono === "bien" ? Tema.favor : historial.datos.cifra.tono === "mal" ? Tema.contra : Tema.texto) : Tema.texto
                 font.family: Tema.mono
                 font.pixelSize: 28
                 font.letterSpacing: -0.56
