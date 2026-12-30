@@ -25,6 +25,12 @@ QtObject {
     readonly property color bien: "#40cf8f"
     readonly property color mal: "#f2706a"
 
+    // Ya jugando, ni verde ni rojo: valorar durante la partida no lo permite Riot. Lo pone Principal; lo que juzga un dato
+    // usa favor, contra o tono(), y no bien y mal.
+    property bool enJuego: false
+    readonly property color favor: enJuego ? texto : bien
+    readonly property color contra: enJuego ? texto : mal
+
     readonly property string sans: "Space Grotesk"
     readonly property string mono: "IBM Plex Mono"
     // Los iconos de los botones de la ventana, los mismos que usa Windows (en Windows 10, su versión anterior).
@@ -36,7 +42,7 @@ QtObject {
     readonly property int altoBarra: 56
 
     function tono(t) {
-        return t === "bien" ? bien : t === "mal" ? mal : texto3;
+        return enJuego ? texto3 : t === "bien" ? bien : t === "mal" ? mal : texto3;
     }
     function alfa(c, a) {
         return Qt.rgba(c.r, c.g, c.b, a);

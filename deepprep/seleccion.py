@@ -1,5 +1,6 @@
 """La selección de campeón: tu duelo, tu pool contra su campeón, tu historial y tus notas, antes de empezar."""
 
+import threading
 import time
 from collections.abc import Callable, Collection, Iterable
 
@@ -42,23 +43,29 @@ class Seleccion:
         self.actual: Json | None = None
         self._clave: tuple[int, tuple[int, ...], int, str] | None = None
         self._abierta = False
+        # La leen el vigía y quien elige tu rol, cada uno en su hilo: de uno en uno. Si no, el vigía podía acabar después y
+        # dejar puesta la selección con el rol de antes.
+        self._cerrojo = threading.RLock()
         # La posición que te tocó en la última selección ('' si la cola no la da): sigue valiendo ya en la partida.
         self.pos_asignada = ""
 
     def cerrar(self) -> None:
         """Ya no hay selección (se ha salido de ella o el cliente está cerrado)."""
-        self.actual = None
-        self._abierta = False
+        with self._cerrojo:
+            self.actual = None
+            self._abierta = False
 
     def releer(self) -> None:
         """Ha cambiado algo de fuera (tu rol de hoy): se vuelve a montar aunque la selección no haya cambiado."""
-        self._clave = None
-        self.leer()
+        with self._cerrojo:
+            self._clave = None
+            self.leer()
 
     def leer(self) -> Json | None:
         """Lee la selección del cliente; si no ha cambiado desde la última vez, se queda con lo que ya había."""
-        self.actual = self._leer()
-        return self.actual
+        with self._cerrojo:
+            self.actual = self._leer()
+            return self.actual
 
     def _leer(self) -> Json | None:
         s = self.lcu.seleccion()

@@ -1,12 +1,11 @@
-"""En la revisión, la tabla de top o bot frente a lo que pasó: adónde fuiste, quién acabó por delante en cada línea, si
-chocasteis los junglas y dónde estaba el rival. Funciones puras.
+"""En la revisión, la tabla de top o bot frente a lo que pasó: adónde fuiste, quién acabó por delante en cada línea,
+quién llegó antes a nivel 4 y dónde estaba el rival. Funciones puras.
 
 No dice si la tabla «acertó»: un 55 % que no sale es lo normal en una partida suelta. Eso solo se ve con muchas
 (herramientas/validar_lados.py).
 """
 
 from collections.abc import Sequence
-from typing import Any
 
 from . import analisis as an
 from . import lados
@@ -29,10 +28,12 @@ def contrastar(tabla: Json | None, ruta: Json | None, equipo: int, nombres: Sequ
         tabla[lado] != {"mios": [mios[i] for i in pos], "suyos": [suyos[i] for i in pos]} for lado, pos in lados.LADOS.items()
     ):
         return None  # las posiciones que se supusieron en la carga no eran esas: hablaba de otros emparejamientos
+    if (tabla.get("yo", mios[lados.JUNGLA]), tabla["rival"]) != (mios[lados.JUNGLA], suyos[lados.JUNGLA]):
+        return None  # las líneas sí, pero el jungla era otro (el que se creía mid)
     signo = 1 if yo == 0 else -1
     mia, suya = (lados.inicio_y_cruce(ruta["pos"][i]) for i in (yo, 1 - yo))
     previstas = {f["id"]: f for f in tabla["filas"]}
-    filas = [_con(previstas["linea"], _lineas(ruta, signo)), _con(previstas["choque"], _choque(ruta, yo))]
+    filas = [_con(previstas["linea"], _lineas(ruta, signo))]
     if suya and (prevista := previstas.get(f"inicio_{suya[0]}")):
         # Solo la fila de por donde empezó de verdad.
         paso = {lado: {"txt": "estaba ahí" if lado == suya[1] else "no estaba", "tono": ""} for lado in lados.LADOS}
@@ -66,17 +67,8 @@ def _lineas(ruta: Json, signo: int) -> Json:
     return {lado: {"txt": f"{an.con_signo(x)} de oro", "tono": _tono(x)} for lado, x in oro.items()}
 
 
-def _choque(ruta: Json, yo: int) -> Json:
-    paso: dict[str, Any] = {lado: {"txt": "no chocasteis", "tono": "suave"} for lado in lados.LADOS}
-    if choque := lados.primer_choque(ruta):
-        lado, gana_azul = choque
-        ganas = bool(gana_azul) == (yo == 0)
-        paso[lado] = {"txt": "matasteis primero" if ganas else "mataron primero", "tono": "bien" if ganas else "mal"}
-    return paso
-
-
 def _ritmo(ruta: Json, signo: int, tabla: Json) -> str:
-    """'' si un jungla peleó antes de llegar a nivel 4: ya no dice nada de quién limpia más rápido."""
+    """También si hubo una pelea antes: la cifra de la tabla cuenta esas partidas. '' si alguno no llegó a nivel 4."""
     segundos = lados.ventaja_de_ritmo(ruta)
     if segundos is None:
         return ""

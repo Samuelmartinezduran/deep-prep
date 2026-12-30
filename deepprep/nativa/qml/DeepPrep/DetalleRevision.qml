@@ -7,6 +7,7 @@ Rectangle {
     id: detalle
 
     property var r
+    property string error: "" // no se ha podido abrir
 
     component Titulo: Row {
         id: titulo
@@ -55,7 +56,9 @@ Rectangle {
         id: vacio
 
         visible: !detalle.r
-        text: "Elige una partida de la lista."
+        width: detalle.width
+        text: detalle.error || "Elige una partida de la lista."
+        wrapMode: Text.Wrap
         color: Tema.texto3
         font.family: Tema.sans
         font.pixelSize: 14
@@ -98,7 +101,7 @@ Rectangle {
                     Text {
                         anchors.baseline: campeon.baseline
                         text: detalle.r ? detalle.r.resultado : ""
-                        color: detalle.r && detalle.r.gana ? Tema.bien : Tema.mal
+                        color: detalle.r && detalle.r.gana ? Tema.favor : Tema.contra
                         font.family: Tema.sans
                         font.pixelSize: 24
                         font.weight: Font.Bold
@@ -384,10 +387,10 @@ Rectangle {
                         width: 6
                         height: 6
                         radius: 3
-                        color: Tema.mal
+                        color: Tema.contra
                     }
                     Text {
-                        text: muerte.modelData.perdido || "sin objetivo perdido"
+                        text: muerte.modelData.perdido || "sin objetivo rival justo después"
                         color: muerte.modelData.perdido ? Tema.texto : Tema.texto3
                         font.family: Tema.sans
                         font.pixelSize: 14
@@ -453,6 +456,10 @@ Rectangle {
                     font.pixelSize: 14
                 }
                 Grid {
+                    id: comparada
+
+                    readonly property real anchoCelda: (width - 64) / 4
+
                     visible: !!detalle.r && !!detalle.r.comparacion
                     columns: 5
                     width: parent.width
@@ -465,7 +472,7 @@ Rectangle {
                             required property string modelData
                             required property int index
 
-                            width: index === 0 ? 64 : (parent.width - 64) / 4
+                            width: index === 0 ? 64 : comparada.anchoCelda
                             bottomPadding: 8
                             text: modelData
                         }
@@ -492,7 +499,7 @@ Rectangle {
                                 required property var modelData
                                 required property int index
 
-                                width: index === 0 ? 64 : (detalle.width - 48 > 700 ? ((detalle.width - 48 - 40) / 2 - 64) / 4 : (detalle.width - 48 - 64) / 4)
+                                width: index === 0 ? 64 : comparada.anchoCelda
                                 height: 37
 
                                 Rectangle {
@@ -526,7 +533,7 @@ Rectangle {
                 }
                 Text {
                     visible: !!detalle.r && detalle.r.prevision.length === 0
-                    text: "Sin datos del panel de esa partida."
+                    text: "El panel no destacó nada que se pueda comprobar."
                     color: Tema.texto3
                     font.family: Tema.sans
                     font.pixelSize: 14
@@ -571,7 +578,7 @@ Rectangle {
                                     width: 6
                                     height: 6
                                     radius: 3
-                                    color: prev.modelData.acierto ? Tema.bien : Tema.mal
+                                    color: prev.modelData.acierto ? Tema.favor : Tema.contra
                                 }
                                 Text {
                                     text: prev.modelData.acierto ? "Acertó" : "Falló"

@@ -95,6 +95,7 @@ Rectangle {
                     font.pixelSize: 14
                     clip: true
                     selectByMouse: true
+                    activeFocusOnTab: true
                     onAccepted: barra.buscar()
 
                     Text {

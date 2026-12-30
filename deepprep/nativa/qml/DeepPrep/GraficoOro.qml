@@ -249,7 +249,7 @@ Item {
         font.weight: Font.Medium
     }
 
-    // Los objetivos (del color del equipo que lo hizo) y tus muertes (la raya roja: costó un objetivo).
+    // Los objetivos (del color del equipo que lo hizo) y tus muertes (la raya roja: justo antes de uno rival).
     Repeater {
         model: g.datos ? g.datos.objetivos : []
 
@@ -299,7 +299,7 @@ Item {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 2
-                color: Tema.mal
+                color: Tema.contra
             }
         }
     }
@@ -465,12 +465,12 @@ Item {
             }
         }
         Marca {
-            texto: "Muerte que costó un objetivo"
+            texto: "Muerte justo antes de un objetivo rival"
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 10
                 height: 2
-                color: Tema.mal
+                color: Tema.contra
             }
         }
     }

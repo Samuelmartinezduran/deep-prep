@@ -11,6 +11,7 @@ Hoja {
     property string elegida: ""
     property var revision: null
     property string error: ""
+    property string errorRevision: ""
     property string filtro: "todas"
     property string deCampeon: ""
     property string dePos: ""
@@ -42,8 +43,11 @@ Hoja {
     function elegir(id) {
         elegida = id;
         puente.llamar("revision", [id], r => {
-            if (vista.elegida === id)
-                vista.revision = r;
+            if (vista.elegida !== id)
+                return;
+            const bien = !!r && r.ok !== false;
+            vista.revision = bien ? r : null;
+            vista.errorRevision = bien ? "" : "No se ha podido abrir esta revisión. Pulsa la partida para volver a intentarlo.";
         });
     }
 
@@ -147,7 +151,7 @@ Hoja {
                             Text {
                                 anchors.centerIn: parent
                                 text: parent.modelData ? "V" : "D"
-                                color: parent.modelData ? Tema.bien : Tema.mal
+                                color: parent.modelData ? Tema.favor : Tema.contra
                                 font.family: Tema.mono
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
@@ -369,12 +373,10 @@ Hoja {
                     fuente: porCampeon.modelData.retrato
                     opacity: !vista.deCampeon || porCampeon.activo ? 1 : 0.4
                 }
-                MouseArea {
+                Pulsable {
                     id: zonaCampeon
 
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: vista.deCampeon = porCampeon.activo ? "" : porCampeon.modelData.nombre
+                    onPulsar: vista.deCampeon = porCampeon.activo ? "" : porCampeon.modelData.nombre
                 }
                 Tip {
                     texto: porCampeon.modelData.nombre
@@ -473,7 +475,7 @@ Hoja {
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             text: item.modelData.gana ? "V" : "D"
-                            color: item.modelData.gana ? Tema.bien : Tema.mal
+                            color: item.modelData.gana ? Tema.favor : Tema.contra
                             font.family: Tema.mono
                             font.pixelSize: 12
                             font.weight: Font.Bold
@@ -527,12 +529,12 @@ Hoja {
                             font.family: Tema.mono
                             font.pixelSize: 12
                         }
-                        MouseArea {
+                        Pulsable {
                             id: zonaItem
 
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: vista.elegir(item.modelData.id)
+                            holgura: 0
+                            curva: 2
+                            onPulsar: vista.elegir(item.modelData.id)
                         }
                     }
                 }
@@ -541,6 +543,7 @@ Hoja {
         DetalleRevision {
             width: vista.estrecha ? vista.anchoContenido : vista.anchoContenido - 304 - 40
             r: vista.revision
+            error: vista.errorRevision
         }
     }
 }

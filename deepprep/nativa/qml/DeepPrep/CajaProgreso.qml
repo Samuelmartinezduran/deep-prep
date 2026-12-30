@@ -52,7 +52,7 @@ Caja {
 
             Etiqueta {
                 text: caja.meta ? `${caja.meta.conseguido ? "Objetivo conseguido" : "Tu objetivo"} · ${caja.meta.pos}` : ""
-                color: caja.meta && caja.meta.conseguido ? Tema.bien : Tema.acento
+                color: caja.meta && caja.meta.conseguido ? Tema.favor : Tema.acento
             }
             Text {
                 width: parent.width

@@ -13,12 +13,12 @@ Caja {
     readonly property int letra: compacto ? 13 : 14
 
     function color(tono) {
-        return tono === "bien" ? Tema.bien : tono === "mal" ? Tema.mal : tono === "suave" ? Tema.texto3 : Tema.texto;
+        return tono === "bien" ? Tema.favor : tono === "mal" ? Tema.contra : tono === "suave" ? Tema.texto3 : Tema.texto;
     }
 
     cerrada: compacto
     titulo: "¿Top o bot?"
-    sub: datos ? (compacto ? datos.sub.replace(/^.* de Master/, "Master") : datos.sub) : "" // compacta, sin cuántas: no cabe
+    sub: datos ? (compacto ? datos.sub.replace(/^.* de Master\+( \(.*?\))?/, "Master+") : datos.sub) : "" // compacta, sin cuántas: no cabe
 
     Text {
         visible: !!lados.datos && lados.datos.falta !== ""

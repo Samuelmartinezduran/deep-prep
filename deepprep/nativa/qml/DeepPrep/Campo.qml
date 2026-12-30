@@ -33,6 +33,7 @@ Rectangle {
         font.pixelSize: 14
         clip: true
         selectByMouse: true
+        activeFocusOnTab: true
         onTextEdited: campo.editado(text)
         onAccepted: campo.aceptado()
 

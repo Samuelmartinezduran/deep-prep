@@ -307,7 +307,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -381,7 +385,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -455,7 +463,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 24,
+   "despues_n": 48
   },
   "poco": false,
   "tu": {
@@ -529,7 +541,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 24,
+   "despues_n": 48
   },
   "poco": false,
   "tu": {
@@ -595,7 +611,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {
@@ -655,7 +675,11 @@
   },
   "peleas": {
    "antes": 50,
-   "despues": 50
+   "antes_v": 16,
+   "antes_n": 32,
+   "despues": 50,
+   "despues_v": 32,
+   "despues_n": 64
   },
   "poco": false,
   "tu": {

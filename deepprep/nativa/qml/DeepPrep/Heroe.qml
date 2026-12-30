@@ -138,7 +138,7 @@ Item {
         Rico {
             visible: heroe.sub !== ""
             width: parent.width
-            text: heroe.sub
+            text: heroe.sub.replace(/(\d)\u202f(?=\d)/g, "$1\u00a0") // por el espacio fino, Qt parte la cifra en dos líneas
             color: Tema.texto2
         }
     }

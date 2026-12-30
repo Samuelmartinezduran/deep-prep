@@ -29,7 +29,7 @@ Item {
                 width: 4
                 height: 7
                 y: modelData ? 1 : 9
-                color: racha.datos.neutro ? Tema.texto2 : modelData ? Tema.bien : Tema.mal
+                color: racha.datos.neutro ? Tema.texto2 : modelData ? Tema.favor : Tema.contra
                 opacity: 0.85
             }
         }

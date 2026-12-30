@@ -150,7 +150,7 @@ def revisar(
         "comparacion": _comparacion(linea, pid, directo, nombre_campeon) if directo else None,
         "recorrido": recorrido(linea, yo, jr, nombre_campeon),
         "objetivos": _objetivos(linea["monstruos"], pid, equipo),
-        "prevision": _prevision(panel, linea, partida, yo, jr),
+        "prevision": _prevision(panel, linea, partida, yo),
     }
 
 
@@ -241,7 +241,7 @@ def _tramo(oro: float) -> str:
     return "delante" if oro >= 300 else ("detras" if oro <= -300 else "igual")
 
 
-def _prevision(panel: Panel | None, linea: Linea, partida: Partida, yo: Jugador, jr: Jugador | None) -> list[Json]:
+def _prevision(panel: Panel | None, linea: Linea, partida: Partida, yo: Jugador) -> list[Json]:
     """Lo que el panel decía al empezar frente a lo que pasó."""
     if not panel:
         return []
@@ -260,17 +260,6 @@ def _prevision(panel: Panel | None, linea: Linea, partida: Partida, yo: Jugador,
                 "dijo": f"{an.con_signo(al10['oro'])} de oro de media frente a su rival",
                 "paso": f"{an.con_signo(suyo - mio)} de oro frente a ti",
                 "acierto": _tramo(al10["oro"]) == _tramo(suyo - mio),
-            }
-        )
-    gank = panel.get("gank")
-    if gank and jr:
-        real = an.primer_gank(linea, jr["pid"])
-        filas.append(
-            {
-                "tema": "Primer gank del jungla rival",
-                "dijo": f"{gank['linea']} ({gank['veces']} de {gank['n']} partidas)",
-                "paso": f"{real[1]} al {an.mmss(real[0])}" if real else "ninguno antes del 10",
-                "acierto": real is not None and real[1] == gank["linea"],
             }
         )
     lineas = panel.get("lineas") or []

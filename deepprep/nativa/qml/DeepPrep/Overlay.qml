@@ -12,10 +12,17 @@ Window {
     id: ov
 
     readonly property var d: puente.overlay
-    readonly property bool conLados: !!d && !!d.lados // ir a top o a bot: ocupa el sitio del duelo
-    readonly property bool conDuelo: !!d && !!d.duelo
+    readonly property bool conLados: !basico && !!d && !!d.lados // ir a top o a bot: ocupa el sitio del duelo
+    readonly property bool conDuelo: !basico && !!d && !!d.duelo
     readonly property bool tres: conLados || conDuelo // tres cajas abajo en vez de dos
     readonly property bool basico: !!d && !!d.basico // fuera de la Grieta: ni jungla ni rival de línea
+
+    // En una pantalla pequeña (o con mucha escala de Windows) la ventana es menor: se encoge todo, sin cortar nada.
+    readonly property real escala: Math.min(1, width / 1180, height / 640)
+    // Fuera de la Grieta puede haber más de cinco por lado (Arena): las filas se estrechan y lo de abajo cede sitio.
+    readonly property int jugadores: Math.max(5, d && d.aliado ? d.aliado.length : 0, d && d.rival ? d.rival.length : 0)
+    readonly property real altoFila: jugadores === 5 ? 54 : Math.min(54, Math.floor(436 / jugadores))
+    readonly property real altoEquipo: 30 + jugadores * altoFila
 
     width: 1180
     height: 640
@@ -28,8 +35,9 @@ Window {
         id: fila
 
         property var datos
+        readonly property bool baja: height < 40 // una sola línea
 
-        height: 54
+        height: ov.altoFila
 
         Rectangle {
             anchors.fill: parent
@@ -51,7 +59,7 @@ Window {
         Retrato {
             x: 40
             anchors.verticalCenter: parent.verticalCenter
-            tam: 36
+            tam: Math.min(36, fila.height - 6)
             fuente: fila.datos ? fila.datos.retrato : ""
         }
         Column {
@@ -85,7 +93,7 @@ Window {
                 }
             }
             Etiquetas {
-                visible: !!fila.datos && fila.datos.etiquetas.length > 0
+                visible: !fila.baja && !!fila.datos && fila.datos.etiquetas.length > 0
                 width: parent.width
                 spacing: 12
                 tamLetra: 12
@@ -97,6 +105,7 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             width: (fila.width - 88 - 64 - 24) * 0.45
             tamIcono: 22
+            unaLinea: fila.baja
             datos: fila.datos ? fila.datos.rango : null
         }
         Column {
@@ -107,12 +116,12 @@ Window {
             Text {
                 anchors.right: parent.right
                 text: !fila.datos ? "" : fila.datos.wr.cargando ? "…" : fila.datos.wr.txt
-                color: fila.datos && !fila.datos.wr.cargando ? (fila.datos.wr.tono === "bien" ? Tema.bien : fila.datos.wr.tono === "mal" ? Tema.mal : Tema.texto) : Tema.texto3
+                color: fila.datos && !fila.datos.wr.cargando ? (fila.datos.wr.tono === "bien" ? Tema.favor : fila.datos.wr.tono === "mal" ? Tema.contra : Tema.texto) : Tema.texto3
                 font.family: Tema.mono
                 font.pixelSize: 14
             }
             Text {
-                visible: !!fila.datos && !fila.datos.wr.cargando
+                visible: !fila.baja && !!fila.datos && !fila.datos.wr.cargando
                 anchors.right: parent.right
                 text: fila.datos && !fila.datos.wr.cargando ? fila.datos.wr.linea2 : ""
                 color: Tema.texto3
@@ -128,7 +137,7 @@ Window {
         property color marca
         property var filas: []
 
-        height: 30 + 5 * 54
+        height: ov.altoEquipo
         color: Tema.panel
         border.color: Tema.linea
         radius: Tema.radio
@@ -158,23 +167,24 @@ Window {
             Repeater {
                 model: equipo.filas
 
-                Column {
+                Item {
                     id: f
 
                     required property var modelData
                     required property int index
 
                     width: equipo.width
+                    height: ov.altoFila
 
+                    FilaOv {
+                        width: parent.width
+                        datos: f.modelData
+                    }
                     Rectangle {
                         visible: f.index > 0
                         width: parent.width
                         height: 1
                         color: Tema.linea
-                    }
-                    FilaOv {
-                        width: parent.width
-                        datos: f.modelData
                     }
                 }
             }
@@ -184,8 +194,10 @@ Window {
     Rectangle {
         // Al tamaño de la ventana (no de su contentItem, que escondida mide 0). Opaca: la opacidad de Qt la funde con
         // el juego entera.
-        width: ov.width
-        height: ov.height
+        width: ov.width / ov.escala
+        height: ov.height / ov.escala
+        scale: ov.escala
+        transformOrigin: Item.TopLeft
         color: Tema.fondo
         border.color: Tema.linea2
 
@@ -292,7 +304,7 @@ Window {
             Row {
                 id: pie
 
-                readonly property real alto: parent.height - 24 - 12 - (30 + 5 * 54) - 12
+                readonly property real alto: parent.height - 24 - 12 - ov.altoEquipo - 12
 
                 width: parent.width
                 height: alto
@@ -317,8 +329,12 @@ Window {
                         Text {
                             required property var modelData
 
+                            // Lo que no cabe entero no sale; una nota larguísima, hasta donde llegue.
+                            opacity: y + height - bottomPadding <= destacado.altoDentro ? 1 : 0
+                            maximumLineCount: Math.max(1, Math.floor(destacado.altoDentro / (font.pixelSize * 1.35)))
+                            elide: Text.ElideRight
                             width: destacado.anchoDentro
-                            bottomPadding: 10
+                            bottomPadding: 6
                             textFormat: Text.StyledText
                             text: `<b><font color="${modelData.rival ? Tema.rival : Tema.aliado}">${modelData.campeon.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</font></b> ` + modelData.texto.replace(/&/g, "&amp;").replace(/</g, "&lt;")
                             color: Tema.texto
@@ -328,6 +344,7 @@ Window {
                         }
                     }
                     Lista {
+                        tope: destacado.altoDentro - y
                         visible: !!destacado.dd && destacado.dd.plan.length > 0
                         width: destacado.anchoDentro
                         marca: "numero"
@@ -335,6 +352,7 @@ Window {
                         elementos: destacado.dd ? destacado.dd.plan : []
                     }
                     Lista {
+                        tope: destacado.altoDentro - y
                         width: destacado.anchoDentro
                         tamLetra: destacado.letra
                         elementos: destacado.dd ? destacado.dd.avisos : []

@@ -13,7 +13,13 @@ Hoja {
     property int rival: -1
     property var duelo: null // {duelo, aviso}
     property bool cargandoDuelo: false
+    property int turno: 0 // sube al cambiar de campeón o de momento: las respuestas de antes ya no valen
     property string error: ""
+    property bool oculto: false // la app ha dicho que ahora no
+    // Desde la pantalla de carga no se enseña nada de esto, diga lo que diga la app: son porcentajes con su color y mejores
+    // y peores.
+    readonly property string modo: puente.modo
+    readonly property bool cerrada: modo !== "previa" || oculto
     property string orden: "tocan"
     property string busca: ""
     property bool todos: false
@@ -28,7 +34,11 @@ Hoja {
     }
 
     function cargar() {
+        if (puente.modo !== "previa")
+            return;
         puente.llamar("campeones", [], d => {
+            if (puente.modo !== "previa")
+                return;
             if (!d || d.ok === false) {
                 vista.error = d && d.error ? d.error : "No se han podido cargar tus campeones.";
                 return;
@@ -40,30 +50,49 @@ Hoja {
                 vista.elegir(sigue);
         });
     }
+    // Fuera todo lo leído: al volver a pedirlo se elige lo mismo. Lo que aún estuviera en camino llega tarde (turno).
+    function olvidar() {
+        turno++;
+        ficha = null;
+        rival = -1;
+        duelo = null;
+        cargandoDuelo = false;
+        oculto = false;
+    }
     function elegir(c) {
-        const otro = elegido !== c.id;
-        elegido = c.id;
-        if (otro) {
-            rival = -1;
-            duelo = null;
+        if (puente.modo !== "previa")
+            return;
+        if (elegido !== c.id || !ficha || ficha.id !== c.id) {
+            olvidar();
             busca = "";
             todos = false;
         }
+        elegido = c.id;
+        const este = turno;
         puente.llamar("campeon", [c.campeon, c.pos], f => {
-            if (!f || f.id !== vista.elegido)
+            if (vista.turno !== este)
                 return;
+            if (!f || f.ok === false || f.oculto) {
+                vista.olvidar();
+                vista.oculto = !f || !!f.oculto; // la app no da los duelos en partida, ni en la pantalla de carga
+                vista.error = vista.oculto ? "" : f.error || "No se ha podido leer este campeón.";
+                return;
+            }
+            vista.error = "";
             vista.ficha = f;
             if (vista.rival < 0 && f.filas.length)
                 vista.verDuelo(f.filas[0].campeon);
         });
     }
     function verDuelo(b) {
-        const c = pool.pool.find(x => x.id === elegido);
-        const de = elegido;
+        const c = pool ? pool.pool.find(x => x.id === elegido) : null;
+        if (puente.modo !== "previa" || !c)
+            return;
+        const este = turno;
         rival = b;
         cargandoDuelo = true;
         puente.llamar("duelo", [c.campeon, c.pos, b], d => {
-            if (vista.rival !== b || vista.elegido !== de)
+            if (vista.turno !== este || vista.rival !== b)
                 return;
             vista.cargandoDuelo = false;
             vista.duelo = d && d.ok !== false ? d : {
@@ -78,8 +107,32 @@ Hoja {
     onVisibleChanged: if (visible)
         cargar()
 
+    onModoChanged: {
+        // Al empezar y al acabar la partida, lo que había deja de valer.
+        olvidar();
+        if (visible)
+            cargar();
+    }
+
+    Connections {
+        target: puente
+        function onEstadoCambiado() {
+            if (vista.visible && vista.oculto)
+                vista.cargar();
+        }
+    }
+
     Text {
-        visible: text !== ""
+        visible: vista.cerrada
+        width: vista.anchoContenido
+        text: "Durante la partida no se enseñan los duelos ni los porcentajes de tus campeones. Vuelve al acabar."
+        color: Tema.texto2
+        font.family: Tema.sans
+        font.pixelSize: 14
+        wrapMode: Text.Wrap
+    }
+    Text {
+        visible: !vista.cerrada && text !== ""
         width: vista.anchoContenido
         text: vista.error || (vista.pool ? vista.pool.vacio : "")
         textFormat: Text.PlainText
@@ -90,7 +143,7 @@ Hoja {
     }
     Flow {
         // Tu pool, de más a menos jugado.
-        visible: !!vista.pool && vista.pool.pool.length > 0
+        visible: !vista.cerrada && !!vista.pool && vista.pool.pool.length > 0
         width: vista.anchoContenido
         spacing: 8
 
@@ -139,18 +192,16 @@ Hoja {
                         elide: Text.ElideRight
                     }
                 }
-                MouseArea {
+                Pulsable {
                     id: zonaFicha
 
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: vista.elegir(ficha.modelData)
+                    onPulsar: vista.elegir(ficha.modelData)
                 }
             }
         }
     }
     Heroe {
-        visible: !!vista.ficha
+        visible: !vista.cerrada && !!vista.ficha
         width: vista.anchoContenido
         retrato: vista.ficha ? vista.ficha.retrato : ""
         suelto: true
@@ -160,7 +211,7 @@ Hoja {
         sub: vista.ficha ? vista.ficha.sub : ""
     }
     Grid {
-        visible: !!vista.ficha
+        visible: !vista.cerrada && !!vista.ficha
         columns: vista.estrecha ? 1 : 2
         columnSpacing: 40
         rowSpacing: 24
@@ -314,12 +365,11 @@ Hoja {
                             font.pixelSize: 14
                         }
                     }
-                    MouseArea {
+                    Pulsable {
                         id: zonaFila
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: vista.verDuelo(fila.modelData.campeon)
+                        holgura: 0
+                        onPulsar: vista.verDuelo(fila.modelData.campeon)
                     }
                 }
             }

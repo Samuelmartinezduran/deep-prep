@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -184,6 +185,11 @@ class QuienMudaLosDatos(ConCarpetaTemporal):
             self.assertEqual(config.elegir_datos(self.entorno, []), self.programa)  # desde el código, la RAIZ
 
 
+def poner_manifiesto(carpeta):
+    """El manifiesto que escribe publicar.py, con lo que haya en la carpeta."""
+    cargar_publicar().escribir_manifiesto(carpeta)
+
+
 def acceso_de_mentira(acceso, carpeta):
     """Un .lnk que lleva a esa carpeta: la ruta va dentro en UTF-16, como la escribe Windows."""
     acceso.parent.mkdir(parents=True, exist_ok=True)
@@ -212,12 +218,14 @@ class ConInstalaciones(ConCarpetaTemporal):
             self.creados.append((Path(destino), Path(objetivo), argumentos))
             Path(destino).write_bytes(b"L")
 
-        self.popen = mock.MagicMock()
+        self.salida: int | None = None  # el código con que se cierra al arrancar la versión recién puesta (None: arranca)
+        self.popen = mock.MagicMock(side_effect=self.abrir)
         self.cfg = {"siempre_en_marcha": True}
         self.parches: list[Any] = [
             mock.patch.object(act, "CARPETA_PROGRAMA", self.nueva),
             mock.patch.object(act, "CARPETA_PROGRAMA_VIEJA", self.vieja),
-            mock.patch.object(act, "FALLO", self.tmp / "fallo.txt"),
+            mock.patch.object(act, "FALLO", self.tmp / "datos" / "actualizacion" / "fallo.txt"),
+            mock.patch.object(act, "CARPETA_DESCARGA", self.tmp / "datos" / "actualizacion"),
             mock.patch.object(act, "ESCRITORIO", self.escritorio / "Deep Prep.lnk"),
             mock.patch.object(act, "ESCRITORIO_VIEJO", self.escritorio / "Porofesor.lnk"),
             mock.patch.object(inicio_windows, "ACCESO", self.inicio / "Deep Prep.lnk"),
@@ -236,6 +244,12 @@ class ConInstalaciones(ConCarpetaTemporal):
             p.stop()
         super().tearDown()
 
+    def abrir(self, orden, cwd=None, **_):
+        """Como la app de verdad: si arranca deja su marca; si no, se cierra con un código de error."""
+        if self.salida is None and Path(orden[0]).name == "DeepPrep.exe":
+            (Path(cwd) / act.ARRANCADA).write_text("x", encoding="utf-8")
+        return mock.Mock(poll=lambda: self.salida)
+
     @staticmethod
     def carpeta_de_mentira(carpeta, puente=False):
         """Lo que deja PyInstaller (una carpeta: el .exe y _internal al lado) y, en el zip puente, Porofesor.exe."""
@@ -244,6 +258,7 @@ class ConInstalaciones(ConCarpetaTemporal):
         (carpeta / "DeepPrep.exe").write_bytes(b"MZ deep prep")
         (carpeta / "_internal" / "base_library.zip").write_bytes(b"zip")
         (carpeta / "ffmpeg" / "ffmpeg.exe").write_bytes(b"MZ ffmpeg")
+        poner_manifiesto(carpeta)
         if puente:
             shutil.copyfile(carpeta / "DeepPrep.exe", carpeta / "Porofesor.exe")
 
@@ -298,12 +313,13 @@ class InstalacionDesdePorofesor(ConInstalaciones):
 
     def test_si_no_se_puede_instalar_abre_la_de_antes(self):
         with (
-            mock.patch.object(act.shutil, "copytree", side_effect=OSError("disco lleno")),
+            mock.patch.object(act, "_copiar_al_disco", side_effect=OSError("en uso")),
             mock.patch.object(act.time, "sleep"),
             registro_de("deepprep.actualizador"),
         ):
             self.assertFalse(act.terminar_actualizacion("0", str(self.vieja), "--oculta"))
-        self.assertEqual(self.lanzado(), ([str(self.vieja / "Porofesor.exe"), "--oculta"], str(self.vieja)))
+        # A la vista: esa versión no sabe que ha fallado y, escondida, la bajaría y la instalaría una y otra vez.
+        self.assertEqual(self.lanzado(), ([str(self.vieja / "Porofesor.exe")], str(self.vieja)))
         self.assertTrue((self.vieja / "Porofesor.exe").is_file())
         self.assertTrue((self.escritorio / "Porofesor.lnk").exists())
         self.assertEqual(self.creados, [])
@@ -320,7 +336,7 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         self.assertTrue((self.vieja / "Porofesor.exe").is_file())
         self.assertTrue((self.escritorio / "Porofesor.lnk").exists())
         self.assertEqual(self.creados, [])
-        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
+        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe"), act.ESTRENO])
 
     def test_quita_lo_que_la_version_nueva_ya_no_trae(self):
         self.carpeta_de_mentira(self.nueva)
@@ -341,6 +357,7 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         """Una Deep Prep anterior ya instalada, con un .exe distinto del de la nueva."""
         self.carpeta_de_mentira(self.nueva)
         (self.nueva / "DeepPrep.exe").write_bytes(b"MZ la de antes")
+        poner_manifiesto(self.nueva)
 
     def no_se_instala(self):
         with mock.patch.object(act.time, "sleep"), registro_de("deepprep.actualizador"):
@@ -356,7 +373,13 @@ class InstalacionDesdePorofesor(ConInstalaciones):
             self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--mostrar"))
         self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
         self.assertEqual(self.al_lado(), ["DeepPrep", "DeepPrep.anterior"])
-        act._quitar_apartadas()
+        aqui = types.SimpleNamespace(executable=str(self.nueva / "DeepPrep.exe"))
+        with (
+            mock.patch.object(act, "sys", aqui),
+            mock.patch.object(config, "CONGELADA", True),
+            mock.patch.object(act, "CARPETA_DESCARGA", self.tmp / "datos" / "actualizacion"),
+        ):
+            act._limpiar()
         self.assertEqual(self.al_lado(), ["DeepPrep"])
 
     def test_si_la_copia_se_corta_la_instalada_no_se_toca(self):
@@ -366,7 +389,7 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         def cortarse(origen, destino):
             copiados.append(destino)
             if len(copiados) % 2 == 0:
-                raise OSError("disco lleno")
+                raise OSError("en uso")
             return shutil.copy2(origen, destino)
 
         with mock.patch.object(act, "_copiar_al_disco", cortarse):
@@ -379,7 +402,7 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         renombrar = os.rename
 
         def sin_la_nueva(origen, destino):
-            if Path(origen).name == "DeepPrep.nueva":
+            if "DeepPrep.nueva" in Path(origen).parts:  # la carpeta y, uno a uno, lo que lleva
                 raise PermissionError("en uso")
             renombrar(origen, destino)
 
@@ -421,14 +444,185 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         self.instalada()
         self.assertEqual(self.abrir_desde_un_zip(), (True, False))
         self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
-        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe")])
+        self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe"), act.ESTRENO])
 
     def test_abrir_el_zip_sin_poder_instalar(self):
-        with mock.patch.object(act.shutil, "copytree", side_effect=OSError("disco lleno")):
+        with mock.patch.object(act, "_copiar_al_disco", side_effect=OSError("en uso")):
             self.assertEqual(self.abrir_desde_un_zip(), (False, False))  # no hay otra: funciona desde ahí
             self.instalada()
             self.assertEqual(self.abrir_desde_un_zip(), (True, True))  # se abre la que ya estaba, entera
         self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+
+    # --- la versión nueva, entera (manifiesto) -----------------------------------------------------------------
+    def intentos(self, de_quien="_preparar"):
+        """Cuenta las veces que se intenta, sin esperar entre una y otra."""
+        self.enterContext(mock.patch.object(act.time, "sleep"))
+        return self.enterContext(mock.patch.object(act, de_quien, side_effect=getattr(act, de_quien)))
+
+    def test_si_falta_algo_en_la_descarga_no_se_instala(self):
+        self.instalada()
+        estropear = {
+            "falta": lambda: (self.descarga / "_internal" / "base_library.zip").unlink(),
+            "del mismo tamaño, pero otro": lambda: (self.descarga / "_internal" / "base_library.zip").write_bytes(b"ZIP"),
+            "sin manifiesto": lambda: (self.descarga / act.MANIFIESTO).unlink(),
+        }
+        for caso, hacer in estropear.items():
+            with self.subTest(caso):
+                hacer()
+                preparar = self.intentos()
+                self.no_se_instala()
+                self.assertEqual(preparar.call_count, 1)  # volver a copiarla no lo arregla
+                self.assertEqual(self.al_lado(), ["DeepPrep"])
+                self.popen.reset_mock()
+
+    def test_si_se_borra_algo_mientras_se_copia_no_se_instala(self):
+        """Lo que hacía abrir la app a la vez: borraba la descarga que se estaba copiando."""
+        self.instalada()
+
+        def copiar(origen, destino):
+            shutil.copy2(origen, destino)
+            shutil.rmtree(self.descarga / "ffmpeg", ignore_errors=True)
+            return destino
+
+        with mock.patch.object(act, "_copiar_al_disco", copiar):
+            self.no_se_instala()
+
+    def test_solo_se_instala_lo_del_paquete(self):
+        (self.descarga / "otra cosa.txt").write_text("de Descargas", encoding="utf-8")
+        self.assertIsNone(act._poner(self.descarga, self.nueva))
+        self.assertFalse((self.nueva / "otra cosa.txt").exists())
+
+    def test_con_el_disco_lleno_no_insiste(self):
+        self.instalada()
+        preparar = self.intentos()
+        with mock.patch.object(act.shutil, "disk_usage", return_value=mock.Mock(free=10)):
+            with mock.patch.object(act, "_copiar_al_disco") as copiar:
+                self.no_se_instala()
+            copiar.assert_not_called()  # se mira antes de copiar nada
+        self.assertEqual(preparar.call_count, 1)
+        self.popen.reset_mock()
+        with mock.patch.object(act, "_copiar_al_disco", side_effect=OSError(28, "No space left on device")) as copiar:
+            self.no_se_instala()
+        self.assertEqual(copiar.call_count, 1)
+
+    # --- si la nueva no arranca ---------------------------------------------------------------------------------
+    def no_arranca(self, modo="--oculta"):
+        with mock.patch.object(act.time, "sleep"), registro_de("deepprep.actualizador"):
+            self.assertFalse(act.terminar_actualizacion("0", str(self.nueva), modo))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        self.assertEqual(self.al_lado(), ["DeepPrep"])
+        self.assertTrue(act._fallo_hace_poco())
+        return self.popen.call_args.args[0]
+
+    def test_si_se_cierra_al_arrancar_vuelve_la_de_antes(self):
+        self.instalada()
+        self.salida = 1
+        self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe"), "--oculta"])
+        self.assertEqual(self.popen.call_count, 2)
+
+    def test_si_windows_no_deja_abrirla_vuelve_la_de_antes(self):
+        self.instalada()
+        self.popen.side_effect = [OSError("el antivirus"), mock.Mock()]
+        self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe"), "--oculta"])
+
+    def test_la_que_no_sabe_que_ha_fallado_se_abre_a_la_vista(self):
+        """La 2.3.0 no mira fallo.txt: escondida la volvería a bajar y a instalar sin parar."""
+        self.instalada()
+        (self.nueva / act.MANIFIESTO).unlink()
+        self.salida = 1
+        self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe")])
+        # Sin ventana (o al cerrarla) lo vuelve a intentar. A la segunda ya no puede ni guardar ese zip, y se la deja escondida.
+        self.assertEqual(self.no_arranca(), [str(self.nueva / "DeepPrep.exe"), "--oculta"])
+        with self.assertRaises(OSError):  # lo que hace la 2.3.0 antes de descomprimir y cerrarse
+            (act.CARPETA_DESCARGA / f"DeepPrep-{__version__}.zip").write_bytes(b"zip")
+        (act.CARPETA_DESCARGA / "DeepPrep-99.0.0.zip").write_bytes(b"zip")  # la siguiente versión sí pasa
+
+    def test_a_la_que_sabe_que_ha_fallado_no_se_le_tapa_la_descarga(self):
+        self.instalada()
+        self.salida = 1
+        for _ in range(2):
+            self.no_arranca()
+        self.assertEqual(list(act.CARPETA_DESCARGA.glob("*.zip")), [])
+
+    def test_si_se_va_la_luz_moviendo_uno_a_uno_no_se_pierde_nada(self):
+        """Lo de la persona queda repartido entre las dos carpetas, y ninguna de las dos arranca."""
+        cosas = ("1.txt", "notas.txt", "zeta.txt")
+        cortes: list[int] = []
+        for hechas in range(1, 15):  # en el primer cambio y en el segundo
+            with self.subTest(hechas=hechas):
+                shutil.rmtree(self.nueva.parent)
+                self.instalada()
+                for cosa in cosas:
+                    (self.nueva / cosa).write_text(cosa, encoding="utf-8")
+                renombrar = os.rename
+                movidas: list[str] = []
+
+                def cortar(origen, destino, renombrar=renombrar, movidas=movidas, hechas=hechas):
+                    if self.nueva in (Path(origen), Path(destino)):
+                        raise PermissionError("en uso")
+                    if len(movidas) == hechas:
+                        cortes.append(hechas)
+                        raise KeyboardInterrupt  # la luz: ni deshace ni reintenta
+                    renombrar(origen, destino)
+                    movidas.append(Path(origen).name)
+
+                with mock.patch.object(act.os, "rename", cortar), contextlib.suppress(KeyboardInterrupt):
+                    act._poner(self.descarga, self.nueva)
+                self.assertEqual(movidas[0], "_internal")
+                self.assertIsNone(act._poner(self.descarga, self.nueva))
+                for cosa in cosas:
+                    self.assertTrue((self.nueva / cosa).is_file(), cosa)
+                self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+        self.assertEqual(cortes, [*range(1, 15)])
+
+    def test_la_lenta_no_se_toca(self):
+        self.instalada()
+        self.popen.side_effect = lambda *a, **k: mock.Mock(poll=lambda: None)  # abierta, sin marca
+        with mock.patch.object(act, "ESPERA_ARRANQUE_S", 0), registro_de("deepprep.actualizador"):
+            self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--oculta"))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+        self.assertEqual(self.al_lado(), ["DeepPrep", "DeepPrep.anterior"])
+
+    def test_cerrarla_enseguida_no_es_un_fallo(self):
+        self.instalada()
+        self.popen.side_effect = lambda *a, **k: mock.Mock(poll=lambda: 0)
+        with registro_de("deepprep.actualizador"):
+            self.assertTrue(act.terminar_actualizacion("0", str(self.nueva), "--oculta"))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+
+    def test_la_marca_de_la_de_antes_no_pasa_a_la_nueva(self):
+        self.instalada()
+        (self.nueva / act.ARRANCADA).write_text("2", encoding="utf-8")
+        self.salida = 1
+        self.no_arranca()
+
+    def test_dos_instaladores_a_la_vez(self):
+        self.instalada()
+        dentro, soltar = threading.Event(), threading.Event()
+
+        def otro():
+            with act._turno() as mio:
+                self.assertTrue(mio)
+                dentro.set()
+                soltar.wait(10)
+
+        hilo = threading.Thread(target=otro)
+        hilo.start()
+        dentro.wait(10)
+        try:
+            with act._turno(0) as mio:
+                self.assertFalse(mio)
+            with mock.patch.object(act, "_turno", lambda turno=act._turno: turno(0)):
+                with registro_de("deepprep.actualizador"):
+                    self.assertFalse(act.terminar_actualizacion("0", str(self.nueva), "--oculta"))
+                self.assertEqual(self.abrir_desde_un_zip(), (True, False))
+        finally:
+            soltar.set()
+            hilo.join()
+        self.popen.assert_not_called()
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        with act._turno(0) as mio:
+            self.assertTrue(mio)
 
     def test_no_toca_carpetas_que_no_son_una_instalacion(self):
         codigo = self.tmp / "codigo" / "Porofesor"
@@ -451,6 +645,56 @@ class InstalacionDesdePorofesor(ConInstalaciones):
         self.assertFalse((self.inicio / "Porofesor.lnk").exists())
 
 
+class CarpetaActualDeOtro(ConInstalaciones):
+    """Un programa abierto desde la app tiene la carpeta del programa como carpeta actual: Windows no deja renombrarla."""
+
+    def setUp(self):
+        super().setUp()
+        self.carpeta_de_mentira(self.nueva)
+        (self.nueva / "DeepPrep.exe").write_bytes(b"MZ la de antes")
+        self.popen_de_verdad = self.parches[10].temp_original
+        self.otro = self.popen_de_verdad(
+            [os.path.join(os.environ["SYSTEMROOT"], "System32", "PING.EXE"), "-n", "60", "127.0.0.1"],
+            cwd=self.nueva,
+            stdout=subprocess.DEVNULL,
+            creationflags=act.SIN_VENTANA,
+        )
+        time.sleep(0.5)  # hasta que no arranca del todo no la tiene cogida
+
+    def tearDown(self):
+        self.otro.kill()
+        self.otro.wait()
+        super().tearDown()
+
+    def test_se_instala_igual(self):
+        with self.assertRaises(OSError):
+            os.rename(self.nueva, self.nueva.with_name("otra"))
+        self.assertIsNone(act._poner(self.descarga, self.nueva))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ deep prep")
+        self.assertEqual((self.nueva.with_name("DeepPrep.anterior") / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        self.assertFalse(self.nueva.with_name("DeepPrep.nueva").exists())
+
+    def test_y_vuelve_atras_si_no_arranca(self):
+        self.salida = 1
+        with mock.patch.object(act.time, "sleep"), registro_de("deepprep.actualizador"):
+            self.assertFalse(act.terminar_actualizacion("0", str(self.nueva), "--oculta"))
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+        self.assertTrue((self.nueva / "_internal" / "base_library.zip").is_file())
+
+    def test_si_algo_no_se_puede_mover_vuelve_lo_movido(self):
+        renombrar, antes = os.rename, sorted(p.name for p in self.nueva.iterdir())
+
+        def menos_ffmpeg(origen, destino):
+            if Path(origen) == self.nueva / "ffmpeg":
+                raise PermissionError("en uso")
+            renombrar(origen, destino)
+
+        with mock.patch.object(act.os, "rename", menos_ffmpeg), mock.patch.object(act.time, "sleep"):
+            self.assertIsInstance(act._poner(self.descarga, self.nueva), PermissionError)
+        self.assertEqual(sorted(p.name for p in self.nueva.iterdir()), antes)
+        self.assertEqual((self.nueva / "DeepPrep.exe").read_bytes(), b"MZ la de antes")
+
+
 class ProgramaEnMarcha(unittest.TestCase):
     def test_con_el_programa_abierto_no_se_cambia_nada(self):
         """Con un proceso de verdad: Windows no deja renombrar la carpeta, y la instalada se queda como estaba."""
@@ -460,6 +704,7 @@ class ProgramaEnMarcha(unittest.TestCase):
                 carpeta.mkdir()
                 shutil.copy(Path(os.environ["SYSTEMROOT"]) / "System32" / "PING.EXE", carpeta / "DeepPrep.exe")
             (destino / "la de antes.txt").write_text("sí", encoding="utf-8")
+            poner_manifiesto(origen)
             p = subprocess.Popen(
                 [str(destino / "DeepPrep.exe"), "-n", "30", "127.0.0.1"],
                 stdout=subprocess.DEVNULL,
@@ -546,6 +791,7 @@ class ZipPuente(ConInstalaciones):
         self.dist = self.tmp / "dist" / "DeepPrep"
         self.carpeta_de_mentira(self.dist)
         (self.dist / "LEEME.txt").write_text("Deep Prep", encoding="utf-8")
+        poner_manifiesto(self.dist)
 
     def comprimir(self, puente):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -593,7 +839,8 @@ class ZipPuente(ConInstalaciones):
         with mock.patch.object(act, "sys", types.SimpleNamespace(executable=str(exe))), registro_de("deepprep.actualizador"):
             self.assertTrue(act.terminar_actualizacion("0", str(self.vieja), "--oculta"))
         self.assertEqual(
-            sorted(p.name for p in self.nueva.iterdir()), ["DeepPrep.exe", "LEEME.txt", "_internal", "ffmpeg", "version.txt"]
+            sorted(p.name for p in self.nueva.iterdir()),
+            ["DeepPrep.exe", "LEEME.txt", "_internal", act.ARRANCADA, "ffmpeg", act.MANIFIESTO, "version.txt"],
         )
         self.assertFalse(self.vieja.exists())
         self.assertEqual(self.lanzado()[0], [str(self.nueva / "DeepPrep.exe"), "--oculta"])

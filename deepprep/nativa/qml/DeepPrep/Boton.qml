@@ -52,11 +52,9 @@ Rectangle {
             font.weight: boton.primario ? Font.Bold : Font.Normal
         }
     }
-    MouseArea {
+    Pulsable {
         id: zona
 
-        anchors.fill: parent
-        hoverEnabled: true
-        onClicked: boton.pulsar()
+        onPulsar: boton.pulsar()
     }
 }

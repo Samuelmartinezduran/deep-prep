@@ -50,12 +50,12 @@ Rectangle {
                     font.pixelSize: selector.mono ? 12 : 13
                     font.weight: Font.Medium
                 }
-                MouseArea {
+                Pulsable {
                     id: zona
 
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: selector.elegir(opcion.modelData.id)
+                    holgura: 0
+                    curva: 2
+                    onPulsar: selector.elegir(opcion.modelData.id)
                 }
             }
         }

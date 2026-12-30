@@ -114,7 +114,7 @@ Column {
                         horizontalAlignment: Text.AlignRight
                         anchors.verticalCenter: parent.verticalCenter
                         text: linea.modelData.v
-                        color: linea.modelData.tono === "bien" ? Tema.bien : linea.modelData.tono === "mal" ? Tema.mal : linea.modelData.tono === "suave" ? Tema.texto3 : Tema.texto
+                        color: linea.modelData.tono === "bien" ? Tema.favor : linea.modelData.tono === "mal" ? Tema.contra : linea.modelData.tono === "suave" ? Tema.texto3 : Tema.texto
                         font.family: Tema.mono
                         font.pixelSize: 12
                     }

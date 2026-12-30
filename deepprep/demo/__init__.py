@@ -322,7 +322,7 @@ class AppDemo:
             equipos=dict(panel["equipos"], aliado=aliados),
             rival_linea=caja,
             avisos=datos["avisos"],
-            plan=plan_de_linea(self.rol, rival["campeon"], datos["al10"], panel.get("gank"), None),
+            plan=plan_de_linea(rival["campeon"], datos["al10"], None),
             duelo=None,
             lados=None,
         )
@@ -395,7 +395,11 @@ class AppDemo:
         return {"nombre": self.datos.nombre(c), "icono": self.datos.icono(c)}
 
     def campeon(self, a: int, pos: str) -> Json:
-        """Los rivales de ese campeón, inventados: siempre los mismos, porque el azar va con semilla."""
+        """Los rivales de ese campeón, inventados: siempre los mismos, porque el azar va con semilla. En partida no
+        salen, como en la app."""
+        if self.modo != "previa":
+            nada = {"n": 0, "v": 0, "contado": True, "master_n": 0, "master_v": 0, "rivales": []}
+            return {"campeon": a, "pos": pos, **self._campeon(a), **nada, "oculto": True}
         mio = next((f for f in self.campeones()["pool"] if f["campeon"] == a), {"n": 0, "v": 0})
         azar = random.Random(a)
         contados: dict[int, list[int]] = {}
@@ -431,10 +435,13 @@ class AppDemo:
             "master_n": sum(x[0] for x in contados.values()),
             "master_v": sum(x[1] for x in contados.values()),
             "rivales": rivales,
+            "oculto": False,
         }
 
     def duelo_de(self, a: int, pos: str, b: int) -> Json | None:
-        """El duelo de ejemplo con los nombres de los que elijas: enseña cómo se ve, no cómo es ese duelo."""
+        """El duelo de ejemplo con los nombres de los que elijas: enseña cómo se ve, no cómo es ese duelo. En partida, no."""
+        if self.modo != "previa":
+            return None
         ejemplo = self._seleccion["duelo"]
         fila = next((f for f in self.campeon(a, pos)["rivales"] if f["campeon"] == b), None)
         if not fila:
