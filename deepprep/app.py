@@ -49,6 +49,10 @@ DIAS_PARTIDAS_AJENAS = 90  # las partidas de otros jugadores, de su historial en
 DIAS_KV = 2  # lo que caduca en horas (ligas, maestrías, listas de partidas)
 # Cada cuánto se mira si hay datos nuevos de Data Dragon (si no han caducado, no se pide nada: ddragon.Datos.refrescar).
 CADA_DATOS_S = 3600
+# Contar las partidas de duelos.db es leer entera la tabla de las ya miradas (unos 170 MB), y solo sale en /api/estado.
+CADA_RESUMEN_S = 3600
+# Lo que el recolector deja de pedir a Riot cada vez que el vigía ve que se está jugando (mira cada 2,5 s).
+FRENO_RECOLECTOR_S = 10.0
 
 
 def sin_ventana_del_juego() -> bool:
@@ -141,7 +145,7 @@ class App:
         self.al_mostrar: Callable[[], None] | None = None  # lo pone la ventana principal: otra copia arrancada pide enseñarla
         self.al_salir: Callable[[], None] | None = None  # lo ponen las ventanas: cierra la app del todo
         self.ventana_visible: Callable[[], bool] | None = None  # lo ponen las ventanas: ¿está la principal a la vista?
-        self._resumen_duelos: tuple[float, Json | None] = (0.0, None)
+        self._resumen_duelos: tuple[float, Json] = (0.0, {})  # (cuándo se contó, cuántas partidas tiene duelos.db)
         self._ventana_juego: tuple[float, str | None] = (0.0, None)  # (cuándo se leyó, WindowMode del juego)
         self._arranco = False  # arrancar() ya se llamó (las pruebas usan la app sin arrancarla)
         self._podada = 0.0  # última vez que se podó cache.db
@@ -214,6 +218,11 @@ class App:
         return self.vigia.reloj
 
     @property
+    def reloj_leido(self) -> float:
+        """Cuándo se leyó el reloj (time.time()): desde entonces ha seguido andando."""
+        return self.vigia.reloj_leido
+
+    @property
     def cuenta_activa(self) -> str | None:
         return self.vigia.cuenta_activa
 
@@ -242,7 +251,7 @@ class App:
         self._arranco = True
         # Sin esperar a Riot, que sin red tarda (y la ventana con él): la clave la prueba el hilo «riot» (Cuentas.poner_al_dia).
         self.mis_cuentas.cargar_conocidas()
-        threading.Thread(target=self._bucle, args=(self.vigia.mirar_cliente, 2.5), name="vigia", daemon=True).start()
+        threading.Thread(target=self._bucle, args=(self._vigilar, 2.5), name="vigia", daemon=True).start()
         threading.Thread(target=self._bucle, args=(self.vigia.preguntar_a_riot, 2.5), name="riot", daemon=True).start()
         threading.Thread(target=self._bucle, args=(self._fondo, 20), name="fondo", daemon=True).start()
         # Con cuentas ya conocidas la región también lo es; si no (app recién instalada), el recolector
@@ -252,6 +261,20 @@ class App:
         self.actualizador.arrancar()
         if config.CONGELADA and self.cfg.get("siempre_en_marcha") and not inicio_windows.activo():
             inicio_windows.poner(True)
+
+    def _vigilar(self) -> None:
+        try:
+            self.vigia.mirar_cliente()
+        finally:
+            self._frenar_recolector()
+
+    def _frenar_recolector(self) -> None:
+        """Mientras juegas, el recolector espera, también en las regiones de cuota propia: leer cada partida (1 MB de JSON) y
+        guardarla es procesador y disco. Lo que estuviera pidiendo se queda a la espera, no se pierde."""
+        if self.recolector and self.jugando:
+            for c in self.recolector.clientes:
+                for host in (c.region, c.plataforma):
+                    c.limitador.penalizar(host, FRENO_RECOLECTOR_S)
 
     def _al_ver_cliente(self) -> None:
         if self.recolector is None and self._arranco:
@@ -325,6 +348,8 @@ class App:
             self._podada = time.time() - (0 if completas else CADA_PODA_S - REINTENTO_PODA_S)
             self.podar_cache()
         if self.recolector and self.fase not in PARTIDA_CERCA + EN_JUEGO:
+            if time.time() - self._resumen_duelos[0] > CADA_RESUMEN_S:
+                self._resumen_duelos = (time.time(), self.duelos.resumen())
             self.calculadora.poner_al_dia()
         if self.cuentas and self.fase not in PARTIDA_CERCA + EN_JUEGO:
             self.pool.poner_al_dia(ocupada=lambda: self.fase in PARTIDA_CERCA + EN_JUEGO)
@@ -514,13 +539,13 @@ class App:
             )
         return {"activo": True, "atajo": self.cfg.get("atajo_overlay", ""), "aviso": aviso}
 
-    def _estado_recolector(self) -> Json | None:
-        if time.time() - self._resumen_duelos[0] > 30:
-            r: Json = self.duelos.resumen()
-            r["activo"] = bool(self.recolector)
-            r["pool"] = [{"campeon": self.datos.nombre(c), "pos": an.NOMBRE_POS.get(p, p)} for c, p in self.partidas.pool()]
-            self._resumen_duelos = (time.time(), r)
-        return self._resumen_duelos[1]
+    def _estado_recolector(self) -> Json:
+        """Solo para mirarlo (/api/estado). Las partidas las cuenta el hilo de fondo: aquí la ventana esperaría."""
+        return {
+            **self._resumen_duelos[1],
+            "activo": bool(self.recolector),
+            "pool": [{"campeon": self.datos.nombre(c), "pos": an.NOMBRE_POS.get(p, p)} for c, p in self.partidas.pool()],
+        }
 
     def estado(self, contar: bool = True) -> Json:
         # El overlay también pide el estado, pero estar escondido encima del juego no es "mirar el panel".

@@ -1,7 +1,9 @@
 """Lo que la interfaz nativa lee de la app y lo que le pide.
 
 - El estado: se pregunta a la app cada segundo (app.estado), en otro hilo para no frenar la
-  ventana. Solo si ha cambiado se rehacen las vistas (vistas.py) y se avisa a la interfaz (estadoCambiado).
+  ventana. Solo si ha cambiado se rehacen las vistas (vistas.py), y a la interfaz se le avisa solo de las que son
+  distintas: cada aviso rehace todas sus piezas, también las de las ventanas escondidas. El reloj de la partida avanza
+  solo (Reloj.qml): se le dice cuándo empezó, y otra vez si se desvía (una pausa).
 - Lo que se pide: puente.llamar("buscar", [riot_id], r => ...). Va a un hilo aparte (buscar a un jugador o guardar
   los ajustes pueden tardar: hablan con Riot) y la respuesta vuelve al hilo de la interfaz, a esa función. Solo se
   puede pedir lo que hay en acciones().
@@ -29,6 +31,10 @@ logger = logging.getLogger(__name__)
 
 # Cada cuánto se pregunta el estado a la app.
 CADA_S = 1.0
+# Lo que se puede desviar el reloj de la partida sin ponerlo en hora (cada lectura tarda un poco distinto).
+DESVIO_RELOJ_MS = 500
+# Del estado, lo que cambia solo y no es de ninguna vista: el reloj va aparte y el recuento del recolector no se enseña.
+APARTE = ("reloj", "recolector")
 # Al cerrar, lo que se espera a que acabe lo que se estuviera haciendo (guardar unos ajustes, por ejemplo).
 ESPERA_AL_CERRAR_S = 3.0
 EN_PARTIDA_NO = "Durante la partida no se enseñan los duelos de tus campeones. Vuelve al acabar."
@@ -89,7 +95,12 @@ class Trabajo:
 class Puente(QObject):
     """La app, para la interfaz. oro_de(revisión) da la diferencia de oro de esa partida (None si no se sabe)."""
 
-    estadoCambiado = Signal()
+    estadoCambiado = Signal()  # algo ha cambiado en la app, salga o no en una vista (después de los de cada una)
+    comunCambiado = Signal()
+    partidaCambiada = Signal()
+    overlayCambiado = Signal()
+    modoCambiado = Signal()
+    inicioCambiado = Signal()
     respuestaLista = Signal(int)
     _nuevoEstado = Signal(object)
     _hecho = Signal(int, object)
@@ -106,7 +117,12 @@ class Puente(QObject):
         self._overlay: Json = {"esperando": True}
         self._modo = "previa"
         self._inicio = 0.0
+        # Lo último que se ha mandado a la interfaz: el estado, cada vista y cuándo empezó la partida.
         self._ultimo = ""
+        self._mandado: dict[str, str] = {}
+        self._inicio_mandado = 0.0
+        self._lectura: tuple[Any, Any] = (None, None)  # el último reloj visto y cuándo lo leyó la app
+        self._leyendo = threading.Lock()  # si se lee desde dos hilos, que no llegue antes lo más nuevo
         self._campeones: list[Json] = []
         self._turno = 0
         self._funciones = QJSValue()  # {turno: la función de QML que espera} y {turno: su respuesta}, en el motor
@@ -139,33 +155,50 @@ class Puente(QObject):
             self._hilo.join(timeout=3)
 
     def refrescar(self) -> None:
-        """Lee el estado ya (en el hilo en el que se llame) y, si ha cambiado, rehace las vistas."""
-        try:
-            e = self._app.estado()
-        except Exception:  # un fallo de la app no puede tumbar la interfaz: se vuelve a intentar al poco
-            logger.exception("No se pudo leer el estado de la app")
-            return
-        texto = json.dumps(e, sort_keys=True, ensure_ascii=False, default=str)
-        if texto == self._ultimo:
-            return
-        self._ultimo = texto
-        self._nuevoEstado.emit(self.vistas_de(e))
+        """Lee el estado ya (en el hilo en el que se llame) y manda a la interfaz las vistas que hayan cambiado."""
+        with self._leyendo:
+            try:
+                e = self._app.estado()
+            except Exception:  # un fallo de la app no puede tumbar la interfaz: se vuelve a intentar al poco
+                logger.exception("No se pudo leer el estado de la app")
+                return
+            cambios: Json = {}
+            lectura = (e.get("reloj"), getattr(self._app, "reloj_leido", None))  # en la demo no se lee ningún reloj
+            # Con la misma lectura no hay nada que poner en hora (la de la demo es fija: su reloj no andaría).
+            inicio = self._inicio_mandado if lectura[0] and lectura == self._lectura else self.inicio_de(e, lectura[1])
+            self._lectura = lectura
+            if bool(inicio) != bool(self._inicio_mandado) or abs(inicio - self._inicio_mandado) > DESVIO_RELOJ_MS:
+                cambios["inicio"] = self._inicio_mandado = inicio
+            texto = _texto({k: v for k, v in e.items() if k not in APARTE})
+            distinto = texto != self._ultimo
+            if distinto:
+                nuevas = self.vistas_de(e)
+                self._ultimo = texto
+                for nombre, vista in nuevas.items():
+                    t = _texto(vista)
+                    if t != self._mandado.get(nombre):
+                        self._mandado[nombre] = t
+                        cambios[nombre] = vista
+            if distinto or cambios:
+                self._nuevoEstado.emit(cambios)
 
     @staticmethod
     def vistas_de(e: Json) -> Json:
-        reloj = e.get("reloj")
-        p = e.get("panel")
-        if reloj:
-            inicio = time.time() * 1000 - float(reloj) * 1000
-        else:
-            inicio = float(p["inicio"]) if p and not p.get("terminada") and e.get("modo") == "juego" and p.get("inicio") else 0.0
         return {
             "comun": vistas.comun(e),
             "partida": vistas.partida(e),
             "overlay": vistas.overlay(e),
             "modo": e.get("modo") or "previa",
-            "inicio": inicio,
         }
+
+    @staticmethod
+    def inicio_de(e: Json, leido: float | None = None) -> float:
+        """Cuándo empezó la partida, en ms desde 1970 (0, sin reloj): según el del juego, contando desde que se leyó (leido)."""
+        reloj = e.get("reloj")
+        if reloj:
+            return ((leido or time.time()) - float(reloj)) * 1000
+        p = e.get("panel")
+        return float(p["inicio"]) if p and not p.get("terminada") and e.get("modo") == "juego" and p.get("inicio") else 0.0
 
     def _mirar(self) -> None:
         while not self._parar.is_set():
@@ -176,8 +209,21 @@ class Puente(QObject):
 
     @Slot(object)
     def _poner_estado(self, v: Json) -> None:
-        self._comun, self._partida, self._overlay = v["comun"], v["partida"], v["overlay"]
-        self._modo, self._inicio = v["modo"], v["inicio"]
+        # Primero, todo en su sitio; luego, los avisos: quien atiende uno puede leer lo demás.
+        self._comun = v.get("comun", self._comun)
+        self._partida = v.get("partida", self._partida)
+        self._overlay = v.get("overlay", self._overlay)
+        self._modo = v.get("modo", self._modo)
+        self._inicio = v.get("inicio", self._inicio)
+        for nombre, aviso in (
+            ("modo", self.modoCambiado),
+            ("comun", self.comunCambiado),
+            ("partida", self.partidaCambiada),
+            ("overlay", self.overlayCambiado),
+            ("inicio", self.inicioCambiado),
+        ):
+            if nombre in v:
+                aviso.emit()
         self.estadoCambiado.emit()
 
     def _get_comun(self) -> Json:
@@ -195,11 +241,11 @@ class Puente(QObject):
     def _get_inicio(self) -> float:
         return self._inicio
 
-    comun = Property(dict, _get_comun, notify=estadoCambiado)
-    partida = Property(dict, _get_partida, notify=estadoCambiado)
-    overlay = Property(dict, _get_overlay, notify=estadoCambiado)
-    modo = Property(str, _get_modo, notify=estadoCambiado)
-    inicioPartida = Property(float, _get_inicio, notify=estadoCambiado)  # ms desde 1970; 0 = sin reloj
+    comun = Property(dict, _get_comun, notify=comunCambiado)
+    partida = Property(dict, _get_partida, notify=partidaCambiada)
+    overlay = Property(dict, _get_overlay, notify=overlayCambiado)
+    modo = Property(str, _get_modo, notify=modoCambiado)
+    inicioPartida = Property(float, _get_inicio, notify=inicioCambiado)  # ms desde 1970; 0 = sin reloj
 
     # --- lo que se pide -------------------------------------------------------------------------------------
     def acciones(self) -> dict[str, Callable[..., Any]]:
@@ -346,6 +392,11 @@ class Puente(QObject):
         r = dict(self._app.guardar_ajustes(cambios))
         self._despertar.set()
         return r
+
+
+def _texto(x: Any) -> str:
+    """Para saber si algo ha cambiado. Una copia no valdría: el panel se modifica en el sitio."""
+    return json.dumps(x, sort_keys=True, ensure_ascii=False, default=str)
 
 
 def imagen_ddragon(id_: str, version: str) -> QImage:

@@ -170,8 +170,6 @@
  },
  "apagada": null,
  "recolector": {
-  "partidas": 875,
-  "miradas": 875,
   "activo": false,
   "pool": []
  },

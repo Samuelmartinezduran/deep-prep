@@ -7,6 +7,7 @@ Lo de Qt (marco, puente) solo se prueba si PySide6 está instalado; vistas.py y 
 
 import copy
 import importlib.util
+import itertools
 import json
 import re
 import subprocess
@@ -1022,10 +1023,45 @@ class PuenteConLaApp(unittest.TestCase):
         v = self.p.vistas_de(self.app.estado())
         self.assertEqual(v["modo"], "carga")
         self.assertEqual(v["partida"]["vista"], "panel")
-        self.assertEqual(v["inicio"], 0.0)  # en la carga no hay reloj
+        self.assertEqual(self.p.inicio_de(self.app.estado()), 0.0)  # en la carga no hay reloj
         self.app.elegir_escena("juego")
-        v = self.p.vistas_de(self.app.estado())
-        self.assertGreater(v["inicio"], 0)
+        self.assertGreater(self.p.inicio_de(self.app.estado()), 0)
+
+    def cambios(self, estado) -> list[str]:
+        """Lo que se manda a la interfaz al leer ese estado."""
+        mandado: list[dict[str, Any]] = []
+        self.p._nuevoEstado.disconnect()
+        self.p._nuevoEstado.connect(mandado.append)
+        with mock.patch.object(self.app, "estado", lambda: estado):
+            self.p.refrescar()
+        self.assertLessEqual(len(mandado), 1)
+        return sorted(mandado[0]) if mandado else []
+
+    def test_solo_se_avisa_de_lo_que_ha_cambiado(self):
+        """Cada aviso rehace las piezas de las dos ventanas aunque estén escondidas: en partida, uno por segundo."""
+        self.app.elegir_escena("juego")
+        e = {**self.app.estado(), "reloj": 600.0}
+        self.app.reloj_leido = 10_000.0  # type: ignore[attr-defined]  # la app de verdad lo tiene
+        self.assertEqual(self.cambios(e), ["comun", "inicio", "modo", "overlay", "partida"])
+        self.assertEqual(self.cambios(e), [])
+        self.app.reloj_leido = 10_010.0  # type: ignore[attr-defined]
+        e = {**e, "reloj": 610.1, "recolector": {"partidas": 3}}  # el reloj avanza
+        self.assertEqual(self.cambios(e), [])
+        self.app.reloj_leido = 10_020.0  # type: ignore[attr-defined]
+        e = {**e, "reloj": 612.0}  # ha habido una pausa: se pone en hora
+        self.assertEqual(self.cambios(e), ["inicio"])
+        e = {**e, "cuota": {"usadas": 90, "tope": 96, "espera": 0.0}}
+        self.assertEqual(self.cambios(e), ["comun"])
+        e = {**e, "modo": "previa", "reloj": None}
+        self.assertIn("modo", self.cambios(e))
+
+    def test_el_reloj_de_la_demo_anda(self):
+        """Su lectura es siempre la misma: con ella no se vuelve a poner en hora."""
+        self.app.elegir_escena("juego")
+        e = self.app.estado()
+        with mock.patch("deepprep.nativa.puente.time.time", side_effect=itertools.count(1000.0, 5.0).__next__):
+            self.assertIn("inicio", self.cambios(e))
+            self.assertEqual(self.cambios(e), [])
 
     def test_una_revision_con_su_grafico(self):
         rid = self.app.revisiones()["lista"][0]["id"]

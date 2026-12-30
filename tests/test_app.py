@@ -14,12 +14,12 @@ from unittest import mock
 
 from deepprep import config, partidas, servidor
 from deepprep import recolector as rec
-from deepprep.app import App
+from deepprep.app import FRENO_RECOLECTOR_S, App
 from deepprep.base_duelos import BaseDuelos
 from deepprep.cache import Cache
 from deepprep.riot import ClaveInvalida, ErrorRiot, Limitador
 from deepprep.sesion import REINTENTOS_S
-from deepprep.vigia import FALLOS_CERRADO, SIN_CONFIRMAR_S, SIN_CUENTA_S, SONDEO_CONFIRMAR_S
+from deepprep.vigia import FALLOS_CERRADO, RELOJ_JUGANDO_S, SIN_CONFIRMAR_S, SIN_CUENTA_S, SONDEO_CONFIRMAR_S
 from tests import registro_de
 
 DATOS = Path(__file__).parent / "datos"
@@ -580,6 +580,23 @@ class Modo(unittest.TestCase):
         lol.segundos = 0.25  # empieza la partida: en cuanto el reloj se mueve, fuera la vista de carga
         app.actualizar_modo()
         self.assertEqual((app.modo, app.reloj), ("juego", 0.25))
+
+    def test_ya_jugando_el_reloj_se_lee_de_vez_en_cuando(self):
+        """Lo lee el propio juego, que atiende cada conexión: en la carga hace falta a menudo; jugando, no."""
+        app, _, lol = montar()
+        lol.fase, lol.segundos = "InProgress", 30.0
+        with mock.patch("deepprep.vigia.time.time") as hora, mock.patch.object(lol, "reloj", side_effect=lol.reloj) as leer:
+            hora.return_value = 1000.0
+            app.vigia.mirar_cliente()
+            self.assertEqual((app.modo, app.reloj, app.reloj_leido), ("juego", 30.0, 1000.0))
+            leidas, lol.segundos = leer.call_count, 39.0
+            hora.return_value += RELOJ_JUGANDO_S - 1
+            app.vigia.mirar_cliente()
+            app.actualizar_modo()
+            self.assertEqual((leer.call_count, app.reloj), (leidas, 30.0))
+            hora.return_value += 1
+            app.actualizar_modo()
+            self.assertEqual((leer.call_count, app.reloj), (leidas + 1, 39.0))
 
     def test_si_el_reloj_se_pone_a_cero_tambien_ha_empezado(self):
         app, _, lol = montar()
@@ -1367,6 +1384,38 @@ class Arranque(unittest.TestCase):
         app.vigia.paso()
         app.partidas.sync = {"hechas": 1, "total": 5}  # aún bajando tu historial
         self.assertFalse(app._cuota_libre())
+
+    def test_mientras_juegas_el_recolector_espera(self):
+        app, _, lol = montar()
+        fuera = mock.Mock(region="asia.api.riotgames.com", plataforma="kr.api.riotgames.com", limitador=Limitador())
+        app.recolector = mock.Mock(clientes=[fuera])
+        lol.fase = "Lobby"
+        app._vigilar()
+        self.assertEqual(fuera.limitador._espera(fuera.region, False), 0)
+        lol.fase = "InProgress"
+        app._vigilar()
+        for host in (fuera.region, fuera.plataforma):
+            self.assertGreater(fuera.limitador._espera(host, False), 5)
+        lol.fase = "EndOfGame"
+        app._vigilar()
+        self.assertLessEqual(fuera.limitador._espera(fuera.region, False), FRENO_RECOLECTOR_S)  # no se alarga más
+
+    def test_las_partidas_de_duelos_se_cuentan_de_fondo_y_sin_jugar(self):
+        """Contarlas es leer la tabla entera (170 MB con la base de verdad): ni al leer el estado ni en partida."""
+        app, _, lol = montar()
+        app.recolector = mock.Mock(clientes=[])
+        with mock.patch.object(app.duelos, "resumen", return_value={"partidas": 2, "miradas": 5}) as contar:
+            self.assertEqual(app.estado()["recolector"], {"activo": True, "pool": []})
+            lol.fase = "InProgress"
+            app.vigia.mirar_cliente()
+            app._fondo()
+            contar.assert_not_called()
+            lol.fase = "Lobby"
+            app.vigia.mirar_cliente()
+            app._fondo()
+            app._fondo()
+            contar.assert_called_once_with()
+            self.assertEqual(app.estado()["recolector"]["miradas"], 5)
 
     def test_lo_que_cambia_al_guardar_los_ajustes(self):
         app, _, lol = montar()

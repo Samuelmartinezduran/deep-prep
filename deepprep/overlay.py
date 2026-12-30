@@ -45,6 +45,9 @@ MODO_SIN_BORDES = "2"
 MODO_EN_CARGA_S, MODO_CADA_S = 0.2, 1.0
 # Cada cuánto se vuelve a leer, en partida, si el juego va en ventana sin bordes (se puede cambiar jugando).
 VENTANA_CADA_S = 5.0
+# Lo que descansa el bucle: con una partida en marcha, lo justo para que el atajo responda al momento; sin ella no hay nada
+# que enseñar (y así está casi todo el día).
+PAUSA_S, PAUSA_SIN_PARTIDA_S = 0.03, 0.25
 
 
 def parsear_atajo(texto: str | None) -> list[int] | None:
@@ -141,14 +144,17 @@ class Controlador:
             self.visible = quiere
             self.ventana.mostrar() if quiere else self.ventana.ocultar()
 
-    def bucle(self, pausa: float = 0.03) -> None:
+    def pausa(self) -> float:
+        return PAUSA_SIN_PARTIDA_S if self.app.modo == "previa" and not self.visible else PAUSA_S
+
+    def bucle(self) -> None:
         while True:
             try:
                 self.paso()
             except Exception:  # el hilo del overlay no puede morir por un fallo suelto
                 logger.exception("Fallo en el overlay")
                 time.sleep(1)
-            time.sleep(pausa)
+            time.sleep(self.pausa())
 
 
 # --- Windows ------------------------------------------------------------------------------------

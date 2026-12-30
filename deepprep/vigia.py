@@ -52,6 +52,9 @@ FALLOS_CERRADO = 3
 # EMPEZADA_S (la app se abre a media partida). Cuanto menos cambio haga falta, antes se quita la vista de carga.
 RELOJ_CAMBIO_S = 0.2
 RELOJ_EMPEZADA_S = 3.0
+# Ya jugando, el reloj solo sirve para el del panel, que avanza solo: basta con ponerlo en hora de vez en cuando (por si
+# hay una pausa). Cada lectura es una conexión cifrada nueva, y es el propio juego quien tiene que atenderla.
+RELOJ_JUGANDO_S = 10.0
 # Cuánto de la ventana de 2 minutos de cuota pueden gastar las tareas de fondo según cómo esté el cliente.
 FONDO_SIN_CLIENTE, FONDO_PARTIDA_CERCA, FONDO_NORMAL = 40, 0, 85
 
@@ -220,6 +223,7 @@ class Vigia:
         # Lo que dicen el cliente y el reloj del juego (ver modo).
         self._modo = "previa"
         self.reloj: float | None = None  # segundos de partida según el propio juego (None hasta que empieza)
+        self.reloj_leido = 0.0  # cuándo se leyó (time.time())
         self._reloj_en_carga: float | None = None  # la primera lectura del reloj en la pantalla de carga
         # actualizar_modo lo llaman el vigía y el overlay, cada uno desde su hilo: uno solo a la vez.
         self._cerrojo_modo = threading.Lock()
@@ -444,6 +448,8 @@ class Vigia:
             with self._cerrojo_modo:
                 self._modo, self.reloj, self._reloj_en_carga = "previa", None, None
             return
+        if self._modo == "juego" and self.reloj is not None and 0 <= time.time() - self.reloj_leido < RELOJ_JUGANDO_S:
+            return
         if not self._cerrojo_modo.acquire(blocking=False):
             return
         try:
@@ -464,4 +470,5 @@ class Vigia:
         if self._modo != "juego":
             self._modo, self.reloj = "carga", None
         elif lectura is not None:
+            self.reloj_leido = time.time()
             self.reloj = lectura
