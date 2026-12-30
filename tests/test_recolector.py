@@ -116,6 +116,24 @@ class Recogida(unittest.TestCase):
         self.riot.ligas["masterleagues"] = ["otro"]
         self.assertNotIn("otro", self.r._semillas(self.cliente, propia=False))
 
+    def test_con_las_ligas_vacias_espera(self):
+        """Al empezar la temporada no hay nadie en Master+: sin pausa, se volvían a pedir sin parar."""
+        self.riot.ligas = {liga: [] for liga in self.riot.ligas}
+        with mock.patch.object(self.r.parar, "wait") as esperar:
+            self.r._vuelta(self.cliente, propia=False)
+        esperar.assert_called_once_with(rec.SIN_LIGAS_S)
+        self.riot.ligas["masterleagues"] = ["puuid-master"]  # no se han guardado vacías para todo el día
+        self.assertEqual(self.r._semillas(self.cliente, propia=False), ["puuid-master"])
+
+    def test_sin_todas_tus_cuentas_no_se_limpia(self):
+        """Los duelos de la cuenta que falta parecerían de otro y se borrarían."""
+        self.r.cuentas_completas = lambda: False
+        with mock.patch.object(self.base, "podar", return_value=(0, 0)) as podar:
+            self.assertFalse(self.r.limpiar())
+            podar.assert_not_called()
+            self.r.cuentas_completas = lambda: True
+            self.assertTrue(self.r.limpiar())
+
     def test_sin_pool_espera(self):
         self.pool = []
         with mock.patch.object(self.r.parar, "wait", side_effect=lambda s: self.r.parar.set()):

@@ -38,6 +38,7 @@ DIAS = 45  # solo partidas recientes: el juego cambia con los parches
 DIAS_RUTAS = 20  # los primeros minutos se guardan de todas las partidas: con 20 días hay de sobra (unos 240 MB)
 PARTIDAS_SEMILLA = 4  # de cada jugador cualquiera se miran pocas; de uno que juega tu campeón, todas
 CADA_LIMPIEZA_S = 6 * 3600  # se quitan los duelos de más de DIAS días
+SIN_LIGAS_S = 300  # Riot da las tres ligas vacías (pasa al empezar la temporada): lo que se espera para volver a pedirlas
 REINTENTO_LIMPIEZA_S = 300  # sin tu pool todavía, o con la partida cerca
 
 
@@ -80,12 +81,14 @@ class Recolector:
         cuota_libre: Callable[[], bool] = lambda: False,
         regiones: Iterable[tuple[str, str]] = (),
         referencias: Callable[[], list[Json]] = list,
+        cuentas_completas: Callable[[], bool] = lambda: True,
     ) -> None:
         self.base = base
         self.legendarios = legendarios
         self.pool = pool
         self.mis_partidas = mis_partidas
         self.mis_puuids = mis_puuids
+        self.cuentas_completas = cuentas_completas  # si mis_puuids() ya son todos: si faltan, no se borra nada
         self.cuota_libre = cuota_libre
         self.referencias = referencias  # [{'puuid', 'region', 'campeon'}]: jugadores con los que te comparas
         cfg = config.cargar()
@@ -131,7 +134,7 @@ class Recolector:
         se guardaron antes de la 2.1.1. False si aún no se puede: sin tu pool ni tus cuentas no se sabe qué se
         lee, y con la partida cerca no se ocupa la base, que la necesita el panel."""
         pool, mias = set(self.pool()), self.mis_puuids()
-        if not pool or not mias or not self.cuota_libre():
+        if not pool or not mias or not self.cuentas_completas() or not self.cuota_libre():
             return False
         inicio = time.time()
         if self.base.reducir(pool, mias, self._puuids_referencias()):
@@ -208,7 +211,7 @@ class Recolector:
             for liga in LIGAS:
                 datos = cliente.liga_de_elite(liga, fondo=propia, cancelada=corte) or {}
                 ligas.update({e["puuid"]: NIVEL_LIGA[liga] for e in datos.get("entries", []) if e.get("puuid")})
-            if not self._cortada(corte):  # a medias no se guarda: valdría 24 h con ligas de menos
+            if ligas and not self._cortada(corte):  # a medias no se guarda: valdría 24 h con ligas de menos
                 self.base.kv_set(clave, ligas)
         return list(ligas)
 
@@ -241,6 +244,10 @@ class Recolector:
     def _vuelta(self, cliente: Cliente, propia: bool) -> None:
         """Recorre jugadores de Master+; cuando sale alguien con un campeón de tu pool, sigue su historial."""
         semillas = self._semillas(cliente, propia)
+        if not semillas:
+            if not (propia and not self.cuota_libre()):  # si es por la cuota, ya espera _bucle
+                self.parar.wait(SIN_LIGAS_S)  # sin pausa, se pedirían otra vez al momento, sin parar
+            return
         random.shuffle(semillas)
         seguir: deque[str] = deque()  # jugadores que juegan un campeón de tu pool en su posición
         seguidos: set[str] = set()
@@ -327,6 +334,7 @@ def main() -> None:
         pool=lambda: an.pool_de(mias(), set(app.cuentas)),
         mis_partidas=mias,
         mis_puuids=lambda: set(app.cuentas),
+        cuentas_completas=app.mis_cuentas.completas,
         cliente_propio=None if {"--sin-propia", "--sin-europa"} & set(sys.argv) else app.cliente,
         cuota_libre=lambda: True,
         regiones=de_fuera(app.cfg["region"]),
