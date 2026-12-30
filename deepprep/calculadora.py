@@ -16,7 +16,7 @@ from .tipos import Json
 logger = logging.getLogger(__name__)
 
 CLAVE = "modelo_lados"  # en el clave/valor de duelos.db
-VERSION = 3  # la del ajuste (lados.ajustar): si el guardado es de otra, se rehace en cuanto se pueda
+VERSION = 4  # la del ajuste (lados.ajustar): si el guardado es de otra, se rehace en cuanto se pueda
 MINIMO = 2000  # partidas de Master+; con menos no se enseña ninguna cifra
 DE_SOBRA = 50_000  # hasta aquí cada partida nueva se nota: se rehace más a menudo
 CADA_S, CADA_POCAS_S = 12 * 3600, 3600

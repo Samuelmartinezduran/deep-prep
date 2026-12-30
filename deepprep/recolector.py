@@ -1,5 +1,8 @@
 """Recolector de duelos: partidas de Master+ con línea de tiempo en las que sale tu campeón en tu rol.
 
+De Master+ quiere decir que jugó alguien que está en las listas de Maestro, Gran Maestro o Challenger de su plataforma:
+solo se miran los historiales de esos jugadores. Riot no dice el rango de los otros nueve.
+
 Va por Europa, Corea, Norteamérica y Asia-Pacífico. Las regiones que no son la tuya tienen cuota propia (Riot
 cuenta cada host aparte), así que no le quitan nada al panel de tu partida. La tuya comparte cuota con el panel:
 solo se usa con el cliente quieto y empieza por tus propias partidas (para comparar tus números con los de Master+).
@@ -40,6 +43,7 @@ DIAS_RUTAS = 20  # los primeros minutos se guardan de todas las partidas: con 20
 # no tu pool, hasta tener estas: con ellas ya se sabe de sobra cómo se juega en ella, y la cuota vuelve a los duelos.
 RUTAS_PROPIAS = 20_000
 PARTIDAS_SEMILLA = 4  # de cada jugador cualquiera se miran pocas; de uno que juega tu campeón, todas
+CADA_LIGAS_S = 24 * 3600  # lo que valen las listas de Master+: la mitad de los nombres cambia en un par de meses
 CADA_LIMPIEZA_S = 6 * 3600  # se quitan los duelos de más de DIAS días
 SIN_LIGAS_S = 300  # Riot da las tres ligas vacías (pasa al empezar la temporada): lo que se espera para volver a pedirlas
 REINTENTO_LIMPIEZA_S = 300  # sin tu pool todavía, o con la partida cerca
@@ -98,6 +102,7 @@ class Recolector:
         self.clientes = [Cliente(dict(cfg, plataforma=p, region=r), leer_clave) for p, r in regiones]
         self.cliente_propio = cliente_propio
         self.parar = threading.Event()
+        self._en_lista: dict[str, set[str]] = {}  # por plataforma, los jugadores de sus listas de Master+
         self.estado: Json = {"nuevas": 0, "error": ""}
         self._cerrojo: IO[str] | None = None
 
@@ -207,7 +212,7 @@ class Recolector:
     def _semillas(self, cliente: Cliente, propia: bool) -> list[str]:
         """Jugadores de Master+ de la plataforma; de paso se apunta el nivel de cada uno (para compararte con Challenger)."""
         clave = f"ligas:{cliente.plataforma}"
-        ligas: dict[str, str] | None = self.base.kv_get(clave, max_edad=86400)
+        ligas: dict[str, str] | None = self.base.kv_get(clave, max_edad=CADA_LIGAS_S)
         if not ligas:
             ligas = {}
             corte = self._corte(propia)
@@ -216,6 +221,7 @@ class Recolector:
                 ligas.update({e["puuid"]: NIVEL_LIGA[liga] for e in datos.get("entries", []) if e.get("puuid")})
             if ligas and not self._cortada(corte):  # a medias no se guarda: valdría 24 h con ligas de menos
                 self.base.kv_set(clave, ligas)
+        self._en_lista[cliente.plataforma] = set(ligas)
         return list(ligas)
 
     def _referencias(self, cliente: Cliente, propia: bool) -> None:
@@ -241,21 +247,32 @@ class Recolector:
                 if m is None or not suyo or otro or m["info"].get("gameDuration", 0) < DURACION_MINIMA_S:
                     self.base.marcar(id_, False)
                     continue
-                self._bajar(cliente, id_, False, propia, partida=m)
+                # Puede ser de cualquier rango: solo cuenta como de Master+ si jugó alguien de las listas.
+                en_lista = self._en_lista.get(cliente.plataforma, set())
+                lista = any(p["puuid"] in en_lista for p in m["info"]["participants"])
+                self._bajar(cliente, id_, False, propia, partida=m, lista=lista)
             self.base.kv_set(f"ref_al_dia:{ref['puuid']}", len(ids))
 
     def _vuelta(self, cliente: Cliente, propia: bool) -> None:
-        """Recorre jugadores de Master+; cuando sale alguien con un campeón de tu pool, sigue su historial."""
+        """Recorre las listas de Master+; cuando sale alguien de ellas con un campeón de tu pool, mira su historial entero.
+
+        Solo alguien de ellas: siguiendo a cualquiera, y a quien saliera en sus partidas, y así sin volver a las listas, a
+        las pocas horas casi nadie era ya de Master+. Se deja a las CADA_LIGAS_S, para volver a pedirlas."""
+        inicio = time.time()
         semillas = self._semillas(cliente, propia)
         if not semillas:
             if not (propia and not self.cuota_libre()):  # si es por la cuota, ya espera _bucle
                 self.parar.wait(SIN_LIGAS_S)  # sin pausa, se pedirían otra vez al momento, sin parar
             return
+        en_lista = set(semillas)
+        if n := self.base.confirmar_de(en_lista):
+            logger.info("Recolector %s: %d partidas guardadas son de Master+", cliente.region, n)
         random.shuffle(semillas)
-        seguir: deque[str] = deque()  # jugadores que juegan un campeón de tu pool en su posición
+        seguir: deque[str] = deque()  # los de las listas que juegan un campeón de tu pool en su posición
         seguidos: set[str] = set()
+        pedidas = 0
         desde = int(time.time()) - DIAS * 86400
-        while (seguir or semillas) and not self.parar.is_set():
+        while (seguir or semillas) and not self.parar.is_set() and time.time() - inicio < CADA_LIGAS_S:
             if propia and not self.cuota_libre():
                 return
             self._referencias(cliente, propia)
@@ -265,11 +282,17 @@ class Recolector:
                 continue
             puuid, todas = (seguir.popleft(), True) if seguir else (semillas.pop(), False)
             ids = cliente.ids_partidas(puuid, cola=SOLO_DUO, n=20, desde=desde, fondo=propia) or []
-            for id_ in ids if todas else ids[:PARTIDAS_SEMILLA]:
-                if self.parar.is_set() or self.base.vista(id_):
+            for i, id_ in enumerate(ids):
+                if self.parar.is_set():
+                    return
+                if self.base.vista(id_):
+                    self.base.confirmar(id_)  # si se guardó sin saberlo, ya se sabe, y sin pedir nada
+                    continue
+                if not todas and i >= PARTIDAS_SEMILLA:
                     continue
                 corte = self._corte(propia)
                 m = cliente.partida(id_, fondo=propia, cancelada=corte)
+                pedidas += 1
                 if not m:
                     if self._cortada(corte):
                         return
@@ -282,15 +305,20 @@ class Recolector:
                     continue
                 self._bajar(cliente, id_, False, propia, partida=m)
                 for p in aciertos:
-                    if p["puuid"] not in seguidos:
+                    if p["puuid"] in en_lista and p["puuid"] not in seguidos:
                         seguidos.add(p["puuid"])
                         seguir.append(p["puuid"])
+        if not pedidas:  # ya se ha visto todo lo suyo: sin pausa, se pedirían los mismos historiales sin parar
+            self.parar.wait(SIN_LIGAS_S)
 
     def _faltan_rutas(self, cliente: Cliente) -> bool:
         """Si de esa plataforma aún hay menos de RUTAS_PROPIAS partidas con sus primeros minutos."""
         return self.base.cuantas_rutas(cliente.plataforma.split(".")[0].upper()) < RUTAS_PROPIAS
 
-    def _bajar(self, cliente: Cliente, id_: str, mia: bool, propia: bool, partida: Json | None = None) -> None:
+    def _bajar(
+        self, cliente: Cliente, id_: str, mia: bool, propia: bool, partida: Json | None = None, lista: bool = True
+    ) -> None:
+        """lista: si jugó alguien de las listas de Master+. Sin él, los primeros minutos no se guardan."""
         corte = self._corte(propia)
         partida = partida or cliente.partida(id_, fondo=propia, cancelada=corte)
         linea = cliente.linea(id_, fondo=propia, cancelada=corte) if partida else None
@@ -304,9 +332,9 @@ class Recolector:
             logger.warning("Partida %s con formato inesperado: %r", id_, e)
             registros = []
         # De las tuyas no: no son de Master+, y sus líneas de tiempo ya están en cache.db.
-        ruta = None if mia else self._ruta(id_, partida, linea)
+        ruta = None if mia or not lista else self._ruta(id_, partida, linea)
         if registros or ruta:  # sin registros: una de tu región sin nadie de tu pool (_faltan_rutas)
-            self.base.guardar(id_, registros, du.fecha(partida), ruta)
+            self.base.guardar(id_, registros, du.fecha(partida), ruta, lista=lista and not mia)
             self.estado["nuevas"] += bool(registros)
         else:
             self.base.marcar(id_, False)

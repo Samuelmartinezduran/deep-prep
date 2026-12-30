@@ -442,7 +442,7 @@ class Revisor:
         if not mio:
             return None
         # Solo el tuyo: los otros nueve jugadores no son de Master+ y se mezclarían con los que sí lo son.
-        self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo))
+        self.duelos.guardar(crudo["metadata"]["matchId"], [dict(mio)], du.fecha(crudo), lista=False)
         ref, nombre = self.comparador.referencia(mio["a"], mio["pos"], mio["b"])
         return du.comparar([mio], ref, mio["pos"], nombre, minimo=3)
 

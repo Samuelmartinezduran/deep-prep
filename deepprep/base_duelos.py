@@ -8,6 +8,10 @@ Cada registro lleva la fecha de su partida (t, en segundos) y el recolector quit
 (podar). Hasta la 2.1.1 se guardaban los diez duelos de cada partida y para siempre: unos 95 MB al día, y casi
 nueve de cada diez registros no los leía nada. Esos registros viejos no tienen fecha; reducir() los deja, una vez,
 en lo que se lee.
+
+Una partida es de Master+ si jugó alguien que estaba en las listas de Maestro, Gran Maestro o Challenger al recogerla
+(o al comprobarla después): columna lista = 1. Las de antes de mirarlo la tienen vacía: no se borran, pero ni los
+duelos ni la tabla de los dos lados las cuentan hasta que se comprueban (confirmar).
 """
 
 import json
@@ -28,7 +32,7 @@ RUTAS_POR_LECTURA = 2000
 
 TABLA_REG = """
     CREATE TABLE IF NOT EXISTS {} (id TEXT, pos TEXT, a INTEGER, b INTEGER, puuid TEXT, datos BLOB NOT NULL, t REAL,
-        PRIMARY KEY (id, pos, a));
+        lista INTEGER, PRIMARY KEY (id, pos, a));
 """
 INDICES_REG = """
     CREATE INDEX IF NOT EXISTS ix_duelo ON reg (a, pos, b);
@@ -43,7 +47,7 @@ class BaseDuelos(BaseSQLite):
         {TABLA_REG.format("reg")}
         {INDICES_REG}
         CREATE TABLE IF NOT EXISTS vista (id TEXT PRIMARY KEY, util INTEGER, ts REAL);
-        CREATE TABLE IF NOT EXISTS rutas (id TEXT PRIMARY KEY, datos BLOB NOT NULL, t REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS rutas (id TEXT PRIMARY KEY, datos BLOB NOT NULL, t REAL NOT NULL, lista INTEGER);
         CREATE INDEX IF NOT EXISTS ix_rutas_t ON rutas (t);
     """
 
@@ -51,13 +55,14 @@ class BaseDuelos(BaseSQLite):
         # El recolector y la app la usan a la vez desde dos procesos (con el recolector suelto): se espera más.
         super().__init__(ruta, espera=30)
         with self._lock:
-            if "t" not in {fila[1] for fila in self._db.execute("PRAGMA table_info(reg)")}:
-                # Una base de antes de la 2.1.2. Añadir la columna no reescribe la tabla: es instantáneo.
-                try:
-                    self._db.execute("ALTER TABLE reg ADD COLUMN t REAL")
-                    self._db.commit()
-                except sqlite3.OperationalError:  # el recolector suelto la ha añadido a la vez
-                    pass
+            # Una base de antes de la 2.1.2 (t) o de la 3.0 (lista). Añadir una columna no reescribe la tabla: es instantáneo.
+            for tabla, columna in (("reg", "t REAL"), ("reg", "lista INTEGER"), ("rutas", "lista INTEGER")):
+                if columna.split()[0] not in {fila[1] for fila in self._db.execute(f"PRAGMA table_info({tabla})")}:
+                    try:
+                        self._db.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna}")
+                        self._db.commit()
+                    except sqlite3.OperationalError:  # el recolector suelto la ha añadido a la vez
+                        pass
 
     def vista(self, id_: str) -> bool:
         with self._lock:
@@ -68,19 +73,55 @@ class BaseDuelos(BaseSQLite):
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, int(util), time.time()))
             self._db.commit()
 
-    def guardar(self, id_: str, registros: list[Registro], cuando: float | None = None, ruta: Json | None = None) -> None:
+    def guardar(
+        self,
+        id_: str,
+        registros: list[Registro],
+        cuando: float | None = None,
+        ruta: Json | None = None,
+        lista: bool = True,
+    ) -> None:
         """Los registros de una partida. cuando: su fecha, en segundos (sin ella, ahora). ruta: sus primeros minutos.
-        Sin registros (solo la ruta) no cuenta como partida con duelos (resumen)."""
+        lista: si jugó alguien de las listas de Master+. Sin registros (solo la ruta) no cuenta como partida con duelos
+        (resumen)."""
         t = time.time() if cuando is None else cuando
         with self._lock:
             self._db.executemany(
-                "INSERT OR REPLACE INTO reg (id, pos, a, b, puuid, datos, t) VALUES (?,?,?,?,?,?,?)",
-                [(id_, r["pos"], r["a"], r["b"], r.pop("puuid", ""), empaquetar(r), t) for r in registros],
+                "INSERT OR REPLACE INTO reg (id, pos, a, b, puuid, datos, t, lista) VALUES (?,?,?,?,?,?,?,?)",
+                [(id_, r["pos"], r["a"], r["b"], r.pop("puuid", ""), empaquetar(r), t, lista or None) for r in registros],
             )
             if ruta:
-                self._db.execute("INSERT OR REPLACE INTO rutas (id, datos, t) VALUES (?,?,?)", (id_, empaquetar(ruta), t))
+                self._db.execute(
+                    "INSERT OR REPLACE INTO rutas (id, datos, t, lista) VALUES (?,?,?,?)",
+                    (id_, empaquetar(ruta), t, lista or None),
+                )
             self._db.execute("INSERT OR REPLACE INTO vista VALUES (?,?,?)", (id_, int(bool(registros)), time.time()))
             self._db.commit()
+
+    # --- cuáles son de Master+ ------------------------------------------------------------------
+    def confirmar(self, id_: str) -> None:
+        """Una partida ya guardada en la que jugó alguien de las listas: desde ahora cuenta."""
+        with self._lock:
+            for tabla in ("reg", "rutas"):
+                self._db.execute(f"UPDATE {tabla} SET lista = 1 WHERE id = ? AND lista IS NULL", (id_,))
+            self._db.commit()
+
+    def confirmar_de(self, puuids: Collection[str]) -> int:
+        """Lo mismo con todas las que ya tienen un registro de esos jugadores. De POR_CONSULTA en POR_CONSULTA, soltando la
+        base entre una y otra. Devuelve cuántas partidas."""
+        lista, n = sorted(puuids), 0
+        for i in range(0, len(lista), POR_CONSULTA):
+            trozo = lista[i : i + POR_CONSULTA]
+            marcas = ",".join("?" * len(trozo))
+            with self._lock:
+                ids = self._db.execute(
+                    f"SELECT DISTINCT id FROM reg WHERE puuid IN ({marcas}) AND lista IS NULL", trozo
+                ).fetchall()
+                for tabla in ("reg", "rutas"):
+                    self._db.executemany(f"UPDATE {tabla} SET lista = 1 WHERE id = ? AND lista IS NULL", ids)
+                self._db.commit()
+            n += len(ids)
+        return n
 
     # --- lo que ocupa ---------------------------------------------------------------------------
     def podar(self, limite: float, conservar: Collection[str], limite_rutas: float | None = None) -> tuple[int, int]:
@@ -134,8 +175,8 @@ class BaseDuelos(BaseSQLite):
             self._db.execute("BEGIN IMMEDIATE")
             self._db.execute(TABLA_REG.format("reg_nueva"))
             self._db.execute(
-                f"""INSERT INTO reg_nueva (id, pos, a, b, puuid, datos, t)
-                    SELECT r.id, r.pos, r.a, r.b, r.puuid, r.datos, COALESCE(r.t, v.ts, ?)
+                f"""INSERT INTO reg_nueva (id, pos, a, b, puuid, datos, t, lista)
+                    SELECT r.id, r.pos, r.a, r.b, r.puuid, r.datos, COALESCE(r.t, v.ts, ?), r.lista
                     FROM reg r LEFT JOIN vista v ON v.id = r.id
                     WHERE r.t IS NOT NULL OR r.puuid IN ({m}) OR r.puuid IN ({o})
                        OR (({en_pool}) AND r.id NOT IN (SELECT id FROM reg WHERE puuid IN ({m})))""",
@@ -152,9 +193,12 @@ class BaseDuelos(BaseSQLite):
             raise
 
     def duelo(self, a: int, pos: str, b: int, excluir: Collection[str] = ()) -> list[Registro]:
-        """Registros de a contra b en pos (de cualquiera menos de las cuentas en excluir); '_p' es el jugador."""
+        """Registros de a contra b en pos en partidas de Master+ (de cualquiera menos de las cuentas en excluir); '_p' es el
+        jugador."""
         with self._lock:
-            filas = self._db.execute("SELECT puuid, datos FROM reg WHERE a=? AND pos=? AND b=?", (a, pos, b)).fetchall()
+            filas = self._db.execute(
+                "SELECT puuid, datos FROM reg WHERE a=? AND pos=? AND b=? AND lista=1", (a, pos, b)
+            ).fetchall()
         return [dict(desempaquetar(d), _p=p) for p, d in filas if p not in excluir]
 
     def rivales(self, a: int, pos: str) -> list[int]:
@@ -224,7 +268,8 @@ class BaseDuelos(BaseSQLite):
         while True:
             with self._lock:
                 filas = self._db.execute(
-                    "SELECT rowid, id, datos FROM rutas WHERE rowid > ? ORDER BY rowid LIMIT ?", (ultima, RUTAS_POR_LECTURA)
+                    "SELECT rowid, id, datos FROM rutas WHERE rowid > ? AND lista = 1 ORDER BY rowid LIMIT ?",
+                    (ultima, RUTAS_POR_LECTURA),
                 ).fetchall()
             if not filas:
                 return
@@ -233,10 +278,10 @@ class BaseDuelos(BaseSQLite):
                 yield dict(desempaquetar(datos), plataforma=id_.split("_")[0])
 
     def cuantas_rutas(self, plataforma: str) -> int:
-        """Las partidas de esa plataforma ('EUW1') con sus primeros minutos guardados. Sale del índice."""
+        """Las partidas de esa plataforma ('EUW1') de Master+ con sus primeros minutos guardados."""
         with self._lock:
             n: int = self._db.execute(
-                "SELECT COUNT(*) FROM rutas WHERE id >= ? AND id < ?", (f"{plataforma}_", f"{plataforma}`")
+                "SELECT COUNT(*) FROM rutas WHERE id >= ? AND id < ? AND lista = 1", (f"{plataforma}_", f"{plataforma}`")
             ).fetchone()[0]  # el ` es el carácter que va detrás del _
         return n
 

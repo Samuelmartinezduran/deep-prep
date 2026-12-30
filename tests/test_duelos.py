@@ -265,6 +265,8 @@ class Base(unittest.TestCase):
             self.assertEqual(
                 quedan, [("M1", "master", 1000.0), ("NUEVA", "otro", 3000.0), ("REF", "ref", 1000.0), ("TUYA", "yo", 1000.0)]
             )
+            self.assertEqual(b.duelo(131, "JUNGLE", 64), [])  # no se sabe el rango: no cuenta hasta comprobarlo
+            self.assertEqual(b.confirmar_de({"master", "nadie"}), 1)
             self.assertEqual(len(b.duelo(131, "JUNGLE", 64)), 1)
             self.assertTrue(b.vista("NADA"))  # lo ya mirado se sigue recordando
             self.assertFalse(b.reducir({(131, "JUNGLE")}, {"yo"}, {"ref"}))  # solo una vez
