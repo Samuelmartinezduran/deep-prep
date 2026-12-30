@@ -25,6 +25,7 @@ from PySide6.QtCore import (
     QEvent,
     QMessageLogContext,
     QObject,
+    QSize,
     Qt,
     QTimer,
     QtMsgType,
@@ -49,6 +50,8 @@ RUTA_QML = AQUI / "qml"
 RUTA_FUENTES = AQUI / "fuentes"
 MINUTOS_PARA_SALIR = 5
 ANCHO_OVERLAY, ALTO_OVERLAY = 1180, 640
+# Lo mínimo de la ventana principal. En una pantalla en la que no cabe (1366x768 al 125 %), lo que haya, hasta MINIMO_JUSTO.
+MINIMO, MINIMO_JUSTO = (1100, 700), (1000, 540)
 # Las cachés de Qt (QML compilado y lo preparado para la gráfica): en la carpeta de datos de la app (la de la demo,
 # en la demo), y no en la que elegiría Qt, %LOCALAPPDATA%\Deep Prep.
 CACHE_QT = config.DATOS / "qt"
@@ -80,6 +83,22 @@ def oro_guardado(r: Revision) -> list[int] | None:
     return [int(x) for x in d] if isinstance(d, list) and d else None
 
 
+def sitio_del_overlay(x: float, y: float, w: float, h: float, ancho: int, alto: int) -> tuple[int, int, int, int]:
+    """Dónde va el overlay sobre el juego (x, y, w, h): centrado y algo por debajo del borde de arriba, que deja ver el
+    marcador. Si no cabe, más pequeño y con la misma forma (Overlay.qml encoge lo de dentro)."""
+    arriba, margen = max(0.0, h * 0.07), 8
+    escala = min(1.0, (w - 2 * margen) / ancho, (h - arriba - margen) / alto)
+    ancho, alto = int(ancho * escala), int(alto * escala)
+    return int(x + (w - ancho) / 2), int(y + arriba), ancho, alto
+
+
+def ajustar_a_la_pantalla(ventana: QQuickWindow, ancho: int, alto: int) -> None:
+    """El tamaño y el mínimo de la ventana principal, sin pasarse del sitio que hay en la pantalla (sin la barra de tareas)."""
+    minimo = [max(justo, min(normal, hay)) for normal, justo, hay in zip(MINIMO, MINIMO_JUSTO, (ancho, alto), strict=True)]
+    ventana.setMinimumSize(QSize(*minimo))
+    ventana.resize(max(minimo[0], min(ventana.width(), ancho)), max(minimo[1], min(ventana.height(), alto)))
+
+
 class VentanaQt(QObject):
     """La ventana del overlay para overlay.Controlador (mostrar, ocultar, opacidad), desde cualquier hilo."""
 
@@ -107,7 +126,6 @@ class VentanaQt(QObject):
         if que == "opacidad":
             v.setOpacity(max(60 / 255, min(1.0, valor)))
         elif que == "mostrar":
-            # Centrada sobre el juego, algo por debajo del borde de arriba (deja ver el marcador del juego).
             pantalla = v.screen()  # la del juego, o la principal
             escala = pantalla.devicePixelRatio()
             juego = overlay.rect_del_juego()  # en píxeles de la pantalla: a los de Qt
@@ -116,7 +134,7 @@ class VentanaQt(QObject):
             else:
                 g = pantalla.geometry()
                 x, y, w, h = g.x(), g.y(), g.width(), g.height()
-            v.setGeometry(int(x + (w - self.ancho) / 2), int(y + max(0, h * 0.07)), self.ancho, self.alto)
+            v.setGeometry(*sitio_del_overlay(x, y, w, h, self.ancho, self.alto))
             v.show()
             v.raise_()
         elif que == "ocultar":
@@ -221,6 +239,8 @@ class VentanasQt(QObject):
         self.app.al_mostrar = self._mostrar.emit
         self.app.al_salir = self._salir.emit
         self.app.ventana_visible = lambda: self.oculta_desde is None
+        hay = principal.screen().availableGeometry()
+        ajustar_a_la_pantalla(principal, hay.width(), hay.height())
         self.marco.instalar(principal)
         if oculta:
             self.oculta_desde = time.time()

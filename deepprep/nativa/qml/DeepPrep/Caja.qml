@@ -13,6 +13,7 @@ Rectangle {
     readonly property int arriba: cerrada ? 12 : 20
     default property alias contenido: cuerpo.data
     readonly property real anchoDentro: width - 2 * relleno
+    readonly property real altoDentro: height - arriba - cuerpo.y - relleno // con alto fijo: lo que cabe
 
     implicitHeight: columna.implicitHeight + arriba + (cerrada ? 12 : 8)
     color: cerrada ? Tema.panel : "transparent"
@@ -32,7 +33,7 @@ Rectangle {
         x: caja.relleno
         y: caja.arriba
         width: caja.anchoDentro
-        spacing: 16
+        spacing: caja.cerrada ? 12 : 16
 
         Flow {
             visible: caja.titulo !== ""
